@@ -157,8 +157,8 @@ _INVENTORY_OWNERSHIP_SNAPSHOTS: dict[str, tuple[str, int, str]] = {
         _OWNED_HELPERS,
     ),
     "src/clients/**": (
-        "eac60acba9b4b6b117e59bb309083bc46d03b9fcd4124bf9a486f543771075fc",
-        1,
+        "412ff867f4b7eec235dfcdc28ef580e8fe03502b93c791135b35b6dcb25dd57d",
+        2,
         _OWNED_HELPERS,
     ),
     "src/telemetry/providers/**": (
