@@ -7,7 +7,8 @@ description: Local CLI pointed at the gx-10 API through its Caddy front end
 # /etc/hosts maps gx10.home.arpa to Caddy's fixed bridge address.
 #
 # One-time setup (docs/PROFILES.md#gx10-cliyaml):
-#   - copy Caddy's root CA to ~/.config/aca/gx10-caddy-root.crt
+#   - install Caddy's root CA root-owned at /etc/aca/gx10-caddy-root.crt: it is
+#     the CLI's only trust anchor, so the user must not be able to replace it
 #   - set API_BASIC_AUTH_USERNAME / API_BASIC_AUTH_PASSWORD (the UI login)
 #   - set ADMIN_API_KEY to the gx-10 admin key
 settings:
@@ -16,7 +17,7 @@ settings:
     api_timeout: 300
     api_basic_auth_username: "${API_BASIC_AUTH_USERNAME:-}"
     api_basic_auth_password: "${API_BASIC_AUTH_PASSWORD:-}"
-    api_ca_bundle: "${API_CA_BUNDLE:-~/.config/aca/gx10-caddy-root.crt}"
+    api_ca_bundle: "${API_CA_BUNDLE:-/etc/aca/gx10-caddy-root.crt}"
 
   api_keys:
     admin_api_key: "${ADMIN_API_KEY:-}"

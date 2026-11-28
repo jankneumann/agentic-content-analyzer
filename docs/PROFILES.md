@@ -604,18 +604,28 @@ The CLI sends three credentials:
 |---|---|---|
 | `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login. Only its hash is on the host (`caddy_password_hash`) |
 | `ADMIN_API_KEY` | The API (`X-Admin-Key`) | The `admin_api_key` field of `secret/newsletter/gx10/runtime` |
-| `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `~/.config/aca/gx10-caddy-root.crt` |
+| `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `/etc/aca/gx10-caddy-root.crt` |
 
-One-time setup on the gx-10. The root CA is a public certificate; copying it
-exposes no secret:
+One-time setup on the gx-10:
 
 ```bash
-mkdir -p ~/.config/aca
-sudo cat /srv/aca/caddy-data/caddy/pki/authorities/local/root.crt > ~/.config/aca/gx10-caddy-root.crt
+sudo install -m 0644 -o root -g root \
+  /srv/aca/caddy-data/caddy/pki/authorities/local/root.crt /etc/aca/gx10-caddy-root.crt
 ```
 
-Put the three secrets in `.secrets.yaml` (`KEY: value`, not `KEY=value`) or
-export them, then:
+The root CA is a public certificate, so copying it exposes no secret. What
+matters is **integrity**: the bundle is the CLI's only trust anchor, so whoever
+can replace the file decides which server the CLI trusts. Hence it is root-owned
+and outside your home directory, where any process running as you could swap it.
+
+Never add it to the system trust store. Caddy's local CA signs certificates for
+any hostname, and its private key lives on a service data volume
+(`/srv/aca/caddy-data`). Trusting it system-wide would let a compromise of that
+volume intercept every TLS connection on the host.
+
+Export the three secrets for the shell, then run a command. Do not keep these
+production values in `.secrets.yaml`: it is plaintext and sits in the repository
+directory, where every coding-agent session can read it.
 
 ```bash
 PROFILE=gx10-cli aca operations list
