@@ -47,6 +47,7 @@ class WorkflowCliState:
 
 
 def default_client_factory() -> WorkflowApiClient:
+    from src.clients.api_connection import api_connection_options
     from src.config.settings import get_settings
 
     settings = get_settings()
@@ -55,6 +56,7 @@ def default_client_factory() -> WorkflowApiClient:
         admin_key=settings.admin_api_key,
         timeout=float(settings.api_timeout),
         follow_redirects=os.environ.get("ACA_RELEASE_SMOKE") != "1",
+        **api_connection_options(settings),
     )
 
 

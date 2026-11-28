@@ -590,6 +590,55 @@ Supabase cloud deployment:
 - Neo4j uses AuraDB
 - Full cloud configuration
 
+### gx10-cli.yaml
+
+Points the local CLI at the gx-10 API. The API sits behind Caddy, which does
+two things before any request reaches it:
+- **Basic auth.** Caddy demands its own login.
+- **Its own certificate.** Caddy signs it with a private internal CA
+  (`tls internal`), which no system trust store contains.
+
+The CLI sends three credentials:
+
+| Credential | Checked by | Comes from |
+|---|---|---|
+| `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login. Only its hash is on the host (`caddy_password_hash`) |
+| `ADMIN_API_KEY` | The API (`X-Admin-Key`) | The `admin_api_key` field of `secret/newsletter/gx10/runtime` |
+| `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `~/.config/aca/gx10-caddy-root.crt` |
+
+One-time setup on the gx-10. The root CA is a public certificate; copying it
+exposes no secret:
+
+```bash
+mkdir -p ~/.config/aca
+sudo cat /srv/aca/caddy-data/caddy/pki/authorities/local/root.crt > ~/.config/aca/gx10-caddy-root.crt
+```
+
+Put the three secrets in `.secrets.yaml` (`KEY: value`, not `KEY=value`) or
+export them, then:
+
+```bash
+PROFILE=gx10-cli aca operations list
+```
+
+When `API_CA_BUNDLE` is set, it is the **only** trust anchor for API calls.
+A certificate from any other CA is rejected, including one in the system
+store. The CLI also refuses to send the basic-auth pair over plain `http://`
+to a non-loopback host.
+
+| Symptom | Cause |
+|---|---|
+| `CERTIFICATE_VERIFY_FAILED` | Wrong or stale root CA in the bundle. Caddy's CA changes if `/srv/aca/caddy-data` is wiped |
+| `api_ca_bundle ... is not a file` | The root CA was not copied (setup above) |
+| HTTP 401 | The basic-auth pair is wrong |
+| HTTP 403 | `ADMIN_API_KEY` is wrong |
+| Connection refused or no route | You are off the host: see below |
+
+**Reachability.** `gx10.home.arpa` resolves only on the gx-10, through
+`/etc/hosts`, to Caddy's address on an internal podman bridge. No path from
+another machine exists yet: `tailscale serve` is not configured (see
+[TAILNET.md](TAILNET.md)). Override `API_BASE_URL` once one does.
+
 ## Creating Custom Profiles
 
 ### Template

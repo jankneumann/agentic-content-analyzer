@@ -1003,6 +1003,12 @@ class Settings(BaseSettings):
     # Override via profile settings.api.api_base_url or API_BASE_URL env var.
     api_base_url: str = "http://localhost:8000"
     api_timeout: int = 300  # seconds (5 min default for long-running ingestion)
+    # An API behind an authenticating TLS proxy, such as the gx-10's Caddy
+    # (basic_auth + `tls internal`). Empty values mean "not set". When
+    # api_ca_bundle is set, that PEM file is the ONLY trust anchor for API calls.
+    api_basic_auth_username: str | None = None
+    api_basic_auth_password: SecretStr | None = None
+    api_ca_bundle: str | None = None
 
     # Test / Hoverfly API Simulation Configuration
     # Set these to route HTTP clients through Hoverfly during integration tests.
@@ -1070,6 +1076,29 @@ class Settings(BaseSettings):
         if self.failed_job_retention_days < self.job_retention_days:
             raise ValueError(
                 "failed_job_retention_days must be greater than or equal to job_retention_days"
+            )
+        return self
+
+    @field_validator(
+        "api_basic_auth_username", "api_basic_auth_password", "api_ca_bundle", mode="before"
+    )
+    @classmethod
+    def blank_api_connection_option_is_unset(cls, value: object) -> object:
+        """Profiles write unset options as ``${VAR:-}``, which interpolates to ""."""
+
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, SecretStr) and not value.get_secret_value().strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def validate_api_basic_auth_pair(self) -> Settings:
+        """A username without a password (or the reverse) is a half-configured proxy login."""
+
+        if (self.api_basic_auth_username is None) != (self.api_basic_auth_password is None):
+            raise ValueError(
+                "api_basic_auth_username and api_basic_auth_password must be set together"
             )
         return self
 
