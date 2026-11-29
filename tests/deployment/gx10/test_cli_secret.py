@@ -252,6 +252,7 @@ def test_the_cli_profile_takes_its_credentials_from_the_cli_path(
     import base64
     from unittest.mock import MagicMock, patch
 
+    import certifi
     import httpx
 
     from src.clients.api_connection import api_connection_options
@@ -266,6 +267,8 @@ def test_the_cli_profile_takes_its_credentials_from_the_cli_path(
     monkeypatch.setenv("BAO_SECRET_PATH", "newsletter/gx10/cli")
     monkeypatch.setenv("BAO_ROLE_ID", "role-123")
     monkeypatch.setenv("BAO_SECRET_ID", "SECRET-ID-xyz")
+    # The profile defaults to /etc/aca/gx10-caddy-root.crt, which CI runners lack.
+    monkeypatch.setenv("API_CA_BUNDLE", certifi.where())
 
     client = MagicMock()
     client.auth.approle.login.return_value = {"auth": {"lease_duration": 900}}
