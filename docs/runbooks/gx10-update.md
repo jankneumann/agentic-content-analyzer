@@ -160,6 +160,9 @@ sudo podman exec aca-gx10_api_1 alembic heads
 sudo podman logs --since 15m aca-gx10_api_1 2>&1 | grep -c "Telemetry shut down"
 ```
 
+From the CLI, once the [`gx10-cli` profile](../PROFILES.md#gx10-cliyaml) is set
+up, `PROFILE=gx10-cli aca operations list` shows the API answering through Caddy.
+
 Then open Langfuse and confirm new traces arrive after a request. For a deeper
 check, run the smoke verifier in
 [gx10-observability.md](gx10-observability.md#deterministic-smoke-verifier).

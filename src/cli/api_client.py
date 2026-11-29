@@ -8,6 +8,7 @@ authenticates via X-Admin-Key header. Durable workflow commands use
 from __future__ import annotations
 
 import logging
+import ssl
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -51,6 +52,8 @@ class ApiClient:
         base_url: str,
         admin_key: str | None = None,
         timeout: float = 300.0,
+        auth: httpx.Auth | None = None,
+        verify: ssl.SSLContext | bool = True,
     ):
         headers: dict[str, str] = {}
         if admin_key:
@@ -59,6 +62,8 @@ class ApiClient:
             base_url=base_url,
             timeout=httpx.Timeout(timeout, connect=10.0),
             headers=headers,
+            auth=auth,
+            verify=verify,
             # FastAPI's redirect_slashes issues a 307 from no-slash to
             # trailing-slash collection routes (e.g. /api/v1/digests ->
             # /api/v1/digests/). httpx does not follow redirects by default,
@@ -382,8 +387,10 @@ class ApiClient:
 def get_api_client() -> ApiClient:
     """Create an ApiClient from current Settings.
 
-    Reads api_base_url and admin_api_key from the active profile/env.
+    Reads api_base_url, admin_api_key and any proxy basic-auth / CA bundle
+    from the active profile/env.
     """
+    from src.clients.api_connection import api_connection_options
     from src.config.settings import get_settings
 
     settings = get_settings()
@@ -391,4 +398,5 @@ def get_api_client() -> ApiClient:
         base_url=settings.api_base_url,
         admin_key=getattr(settings, "admin_api_key", None),
         timeout=float(settings.api_timeout),
+        **api_connection_options(settings),
     )

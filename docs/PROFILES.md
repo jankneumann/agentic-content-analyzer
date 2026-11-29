@@ -590,6 +590,65 @@ Supabase cloud deployment:
 - Neo4j uses AuraDB
 - Full cloud configuration
 
+### gx10-cli.yaml
+
+Points the local CLI at the gx-10 API. The API sits behind Caddy, which does
+two things before any request reaches it:
+- **Basic auth.** Caddy demands its own login.
+- **Its own certificate.** Caddy signs it with a private internal CA
+  (`tls internal`), which no system trust store contains.
+
+The CLI sends three credentials:
+
+| Credential | Checked by | Comes from |
+|---|---|---|
+| `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login. Only its hash is on the host (`caddy_password_hash`) |
+| `ADMIN_API_KEY` | The API (`X-Admin-Key`) | The `admin_api_key` field of `secret/newsletter/gx10/runtime` |
+| `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `/etc/aca/gx10-caddy-root.crt` |
+
+One-time setup on the gx-10:
+
+```bash
+sudo install -m 0644 -o root -g root \
+  /srv/aca/caddy-data/caddy/pki/authorities/local/root.crt /etc/aca/gx10-caddy-root.crt
+```
+
+The root CA is a public certificate, so copying it exposes no secret. What
+matters is **integrity**: the bundle is the CLI's only trust anchor, so whoever
+can replace the file decides which server the CLI trusts. Hence it is root-owned
+and outside your home directory, where any process running as you could swap it.
+
+Never add it to the system trust store. Caddy's local CA signs certificates for
+any hostname, and its private key lives on a service data volume
+(`/srv/aca/caddy-data`). Trusting it system-wide would let a compromise of that
+volume intercept every TLS connection on the host.
+
+Export the three secrets for the shell, then run a command. Do not keep these
+production values in `.secrets.yaml`: it is plaintext and sits in the repository
+directory, where every coding-agent session can read it.
+
+```bash
+PROFILE=gx10-cli aca operations list
+```
+
+When `API_CA_BUNDLE` is set, it is the **only** trust anchor for API calls.
+A certificate from any other CA is rejected, including one in the system
+store. The CLI also refuses to send the basic-auth pair over plain `http://`
+to a non-loopback host.
+
+| Symptom | Cause |
+|---|---|
+| `CERTIFICATE_VERIFY_FAILED` | Wrong or stale root CA in the bundle. Caddy's CA changes if `/srv/aca/caddy-data` is wiped |
+| `api_ca_bundle ... is not a file` | The root CA was not copied (setup above) |
+| HTTP 401 | The basic-auth pair is wrong |
+| HTTP 403 | `ADMIN_API_KEY` is wrong |
+| Connection refused or no route | You are off the host: see below |
+
+**Reachability.** `gx10.home.arpa` resolves only on the gx-10, through
+`/etc/hosts`, to Caddy's address on an internal podman bridge. No path from
+another machine exists yet: `tailscale serve` is not configured (see
+[TAILNET.md](TAILNET.md)). Override `API_BASE_URL` once one does.
+
 ## Creating Custom Profiles
 
 ### Template
