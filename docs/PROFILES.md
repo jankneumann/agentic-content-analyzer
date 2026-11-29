@@ -602,8 +602,8 @@ The CLI sends three credentials:
 
 | Credential | Checked by | Comes from |
 |---|---|---|
-| `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login. Only its hash is on the host (`caddy_password_hash`) |
-| `ADMIN_API_KEY` | The API (`X-Admin-Key`) | The `admin_api_key` field of `secret/newsletter/gx10/runtime` |
+| `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login, stored at `secret/newsletter/gx10/cli` (the runtime secret holds only its hash) |
+| `ADMIN_API_KEY` | The API (`X-Admin-Key`) | Copied into `secret/newsletter/gx10/cli` from `secret/newsletter/gx10/runtime` |
 | `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `/etc/aca/gx10-caddy-root.crt` |
 
 One-time setup on the gx-10:
@@ -623,13 +623,39 @@ any hostname, and its private key lives on a service data volume
 (`/srv/aca/caddy-data`). Trusting it system-wide would let a compromise of that
 volume intercept every TLS connection on the host.
 
-Export the three secrets for the shell, then run a command. Do not keep these
-production values in `.secrets.yaml`: it is plaintext and sits in the repository
-directory, where every coding-agent session can read it.
+**Credentials from OpenBao (recommended).** The CLI reads them from its own
+KV path, `secret/newsletter/gx10/cli`, through the `aca-gx10-cli` AppRole. That
+role can read those three values and nothing else, in particular not the runtime
+secret they are copied from. One-time operator steps:
 
 ```bash
+sudo /opt/aca/deploy/gx10/openbao/seed-cli-secret.sh     # prompts for the Caddy login
+sudo /opt/aca/deploy/gx10/openbao/issue-cli-secret-id.sh # prints the login environment once
+```
+
+`seed-cli-secret.sh` refuses to store anything until the live Caddy accepts
+the login you typed, because the host holds only its hash. Re-run it after
+rotating the admin key or the Caddy password.
+
+Put the four `BAO_*` lines from `issue-cli-secret-id.sh` in a password manager.
+`BAO_SECRET_ID` is the one credential the CLI holds, and it lives 90 days. Then
+export them per shell:
+
+```bash
+export BAO_ADDR=http://10.89.0.250:8200 BAO_SECRET_PATH=newsletter/gx10/cli
+export BAO_ROLE_ID=... BAO_SECRET_ID=...      # from the password manager
 PROFILE=gx10-cli aca operations list
 ```
+
+Each OpenBao token lives 15 minutes, renewable to 1 hour, and every read lands
+in OpenBao's audit log. Revoke a leaked secret ID by the accessor printed at issue:
+`sudo .../issue-cli-secret-id.sh --revoke <accessor>`.
+
+**Fallback: exported values.** `API_BASIC_AUTH_USERNAME`,
+`API_BASIC_AUTH_PASSWORD` and `ADMIN_API_KEY` in the environment override
+OpenBao. Do not keep these production values in `.secrets.yaml`: it is
+plaintext and sits in the repository directory, where every coding-agent
+session can read it.
 
 When `API_CA_BUNDLE` is set, it is the **only** trust anchor for API calls.
 A certificate from any other CA is rejected, including one in the system
