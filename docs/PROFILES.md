@@ -638,10 +638,13 @@ the login you typed, because the host holds only its hash. Re-run it after
 rotating the admin key or the Caddy password.
 
 Put the four `BAO_*` lines from `issue-cli-secret-id.sh` in a password manager.
-`BAO_SECRET_ID` is the one credential the CLI holds, and it lives 90 days. Then
-export them per shell:
+`BAO_SECRET_ID` is the one credential the CLI holds, and it lives 90 days.
+Install the OpenBao client once (it is an optional extra), then export the
+lines per shell:
 
 ```bash
+uv sync --frozen --inexact --extra vault      # --inexact keeps other extras installed
+source .venv/bin/activate
 export BAO_ADDR=http://10.89.0.250:8200 BAO_SECRET_PATH=newsletter/gx10/cli
 export BAO_ROLE_ID=... BAO_SECRET_ID=...      # from the password manager
 PROFILE=gx10-cli aca operations list
@@ -666,9 +669,14 @@ to a non-loopback host.
 |---|---|
 | `CERTIFICATE_VERIFY_FAILED` | Wrong or stale root CA in the bundle. Caddy's CA changes if `/srv/aca/caddy-data` is wiped |
 | `api_ca_bundle ... is not a file` | The root CA was not copied (setup above) |
-| HTTP 401 | The basic-auth pair is wrong |
+| HTTP 401 | The basic-auth pair is wrong or was never sent: `BAO_*` not exported in this shell, or `hvac` missing (install the `vault` extra; without it `BAO_*` is ignored, with a `bao.connection_error` warning) |
 | HTTP 403 | `ADMIN_API_KEY` is wrong |
 | Connection refused or no route | You are off the host: see below |
+
+**Telemetry is off in this profile.** The gx-10 API and worker do the work and
+trace it to the gx-10's own Langfuse. The CLI cannot export there through
+Caddy, because basic auth and Langfuse's API keys both use the `Authorization`
+header.
 
 **Reachability.** `gx10.home.arpa` resolves only on the gx-10, through
 `/etc/hosts`, to Caddy's address on an internal podman bridge. No path from
