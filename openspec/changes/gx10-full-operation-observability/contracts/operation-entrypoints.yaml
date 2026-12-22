@@ -138,3 +138,5 @@ explicit_exclusions:
     reason: "container lifecycle wrapper invoked by systemd units; it starts runtime processes that are independently instrumented"
   - pattern: "scripts/gx10/verify_observability.py"
     reason: "pure bounded evidence verifier over a captured snapshot; it does not query a backend"
+  - pattern: "scripts/gx10/daily_pipeline.py"
+    reason: "stdlib-only host submitter; each day runs as an API-owned durable pipeline operation, and a failure alerts through its unit's OnFailure= hook"
