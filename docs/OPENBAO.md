@@ -74,7 +74,7 @@ The application resolves secrets from OpenBao automatically. If OpenBao is unava
 pip install '.[vault]'
 ```
 
-The `hvac` library is an optional dependency. Without it, OpenBao integration is silently skipped.
+The `hvac` library is an optional dependency. Without it, OpenBao is skipped; if `BAO_ADDR` is set, a `bao.connection_error` warning says so.
 
 ### 5. Push a Single Secret From the CLI
 

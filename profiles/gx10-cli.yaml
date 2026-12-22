@@ -11,7 +11,18 @@ description: Local CLI pointed at the gx-10 API through its Caddy front end
 #     the CLI's only trust anchor, so the user must not be able to replace it
 #   - set API_BASIC_AUTH_USERNAME / API_BASIC_AUTH_PASSWORD (the UI login)
 #   - set ADMIN_API_KEY to the gx-10 admin key
+
+# This CLI sends requests; the gx-10 API and worker do the work and trace it to
+# the gx-10's own Langfuse. Without this the CLI inherits base's Langfuse Cloud
+# host. It cannot export to the gx-10 Langfuse either: Caddy's basic auth and
+# Langfuse's API keys both need the one Authorization header.
+providers:
+  observability: noop
+
 settings:
+  observability:
+    otel_enabled: false
+
   api:
     api_base_url: "${API_BASE_URL:-https://gx10.home.arpa}"
     api_timeout: 300

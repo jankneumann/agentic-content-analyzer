@@ -88,7 +88,7 @@ remaining resolution sources rather than failing application startup.
 
 **Given** `BAO_ADDR` is set but the `hvac` package is not installed
 **When** the `BaoSettingsSource` attempts to load secrets
-**Then** it SHALL log a DEBUG-level message: "hvac not installed — install with: pip install '.[vault]'"
+**Then** it SHALL log one WARNING saying that `BAO_ADDR` is set, `hvac` is not installed, OpenBao secrets are ignored, and how to install the `vault` extra
 **And** return an empty dict.
 
 ### Requirement: Seeding From Local Configuration

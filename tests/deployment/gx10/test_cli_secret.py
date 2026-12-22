@@ -303,3 +303,20 @@ def test_the_cli_profile_takes_its_credentials_from_the_cli_path(
         request.headers["Authorization"]
         == "Basic " + base64.b64encode(b"operator:caddy-pass").decode()
     )
+
+
+def test_the_cli_profile_exports_no_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The base profile's Langfuse Cloud host must not receive gx-10 CLI traces."""
+    from src.config.bao_secrets import clear_bao_cache
+    from src.config.settings import Settings
+
+    for name in ("OBSERVABILITY_PROVIDER", "OTEL_ENABLED", "BAO_ADDR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PROFILE", "gx10-cli")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-for-ci")
+
+    clear_bao_cache()
+    settings = Settings(_env_file=None)
+
+    assert settings.observability_provider == "noop"
+    assert settings.otel_enabled is False

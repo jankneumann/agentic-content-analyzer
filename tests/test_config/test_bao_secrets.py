@@ -58,13 +58,21 @@ class TestGracefulDegradation:
             _load_bao_secrets()
         assert caplog.records == []
 
-    def test_hvac_not_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """spec .8: hvac missing -> debug log, empty dict."""
+    def test_hvac_not_installed(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """spec .8: hvac missing while BAO_ADDR is set -> one WARNING, empty dict."""
         monkeypatch.setenv("BAO_ADDR", "http://localhost:8200")
         monkeypatch.setenv("BAO_TOKEN", "dev-root-token")
-        with patch("src.config.bao_secrets.hvac", None):
-            result = _load_bao_secrets()
-        assert result == {}
+        with (
+            patch("src.config.bao_secrets.hvac", None),
+            caplog.at_level("WARNING", logger="src.config.bao_secrets"),
+        ):
+            assert _load_bao_secrets() == {}
+            assert _load_bao_secrets() == {}
+        (record,) = caplog.records
+        assert "hvac is not installed" in record.getMessage()
+        assert "dev-root-token" not in record.getMessage()
 
     def test_connection_failure_returns_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """spec .7: Unreachable OpenBao -> WARNING, empty dict."""
