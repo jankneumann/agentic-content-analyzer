@@ -103,6 +103,7 @@ def _latest(current: datetime | None, candidate: datetime | None) -> datetime | 
 def _lookup_via_api(
     command_keys: Sequence[str], timeout_s: float, transport: Any | None = None
 ) -> dict[str, datetime | None]:
+    from src.clients.api_connection import api_connection_options
     from src.clients.workflow_api_client import WorkflowApiClient
     from src.config.settings import get_settings
 
@@ -113,6 +114,7 @@ def _lookup_via_api(
         admin_key=settings.admin_api_key,
         timeout=timeout_s,
         transport=transport,
+        **api_connection_options(settings),
     ) as client:
         for key in command_keys:
             latest: datetime | None = None

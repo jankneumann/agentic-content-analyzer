@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import ssl
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -88,6 +89,8 @@ class WorkflowApiClient:
         timeout: float = 30.0,
         transport: httpx.BaseTransport | None = None,
         follow_redirects: bool = True,
+        auth: httpx.Auth | None = None,
+        verify: ssl.SSLContext | bool = True,
     ) -> None:
         headers = {"X-Admin-Key": admin_key} if admin_key else None
         self._client = httpx.Client(
@@ -96,6 +99,8 @@ class WorkflowApiClient:
             timeout=httpx.Timeout(timeout, connect=min(timeout, 10.0)),
             follow_redirects=follow_redirects,
             transport=transport,
+            auth=auth,
+            verify=verify,
         )
 
     def __enter__(self) -> WorkflowApiClient:

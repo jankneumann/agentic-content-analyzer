@@ -154,8 +154,9 @@ def _load_bao_secrets() -> dict[str, str]:
             return {}
 
         if hvac is None:
-            logger.debug(
-                "bao.connection_error: hvac not installed -- install with: pip install '.[vault]'"
+            logger.warning(
+                "bao.connection_error: BAO_ADDR is set but hvac is not installed, so OpenBao "
+                "secrets are ignored -- install with: uv sync --inexact --extra vault"
             )
             _bao_checked = True
             return {}

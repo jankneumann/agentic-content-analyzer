@@ -590,6 +590,99 @@ Supabase cloud deployment:
 - Neo4j uses AuraDB
 - Full cloud configuration
 
+### gx10-cli.yaml
+
+Points the local CLI at the gx-10 API. The API sits behind Caddy, which does
+two things before any request reaches it:
+- **Basic auth.** Caddy demands its own login.
+- **Its own certificate.** Caddy signs it with a private internal CA
+  (`tls internal`), which no system trust store contains.
+
+The CLI sends three credentials:
+
+| Credential | Checked by | Comes from |
+|---|---|---|
+| `API_BASIC_AUTH_USERNAME` / `API_BASIC_AUTH_PASSWORD` | Caddy | The UI login, stored at `secret/newsletter/gx10/cli` (the runtime secret holds only its hash) |
+| `ADMIN_API_KEY` | The API (`X-Admin-Key`) | Copied into `secret/newsletter/gx10/cli` from `secret/newsletter/gx10/runtime` |
+| `API_CA_BUNDLE` | The CLI, against Caddy's certificate | Caddy's root CA; defaults to `/etc/aca/gx10-caddy-root.crt` |
+
+One-time setup on the gx-10:
+
+```bash
+sudo install -m 0644 -o root -g root \
+  /srv/aca/caddy-data/caddy/pki/authorities/local/root.crt /etc/aca/gx10-caddy-root.crt
+```
+
+The root CA is a public certificate, so copying it exposes no secret. What
+matters is **integrity**: the bundle is the CLI's only trust anchor, so whoever
+can replace the file decides which server the CLI trusts. Hence it is root-owned
+and outside your home directory, where any process running as you could swap it.
+
+Never add it to the system trust store. Caddy's local CA signs certificates for
+any hostname, and its private key lives on a service data volume
+(`/srv/aca/caddy-data`). Trusting it system-wide would let a compromise of that
+volume intercept every TLS connection on the host.
+
+**Credentials from OpenBao (recommended).** The CLI reads them from its own
+KV path, `secret/newsletter/gx10/cli`, through the `aca-gx10-cli` AppRole. That
+role can read those three values and nothing else, in particular not the runtime
+secret they are copied from. One-time operator steps:
+
+```bash
+sudo /opt/aca/deploy/gx10/openbao/seed-cli-secret.sh     # prompts for the Caddy login
+sudo /opt/aca/deploy/gx10/openbao/issue-cli-secret-id.sh # prints the login environment once
+```
+
+`seed-cli-secret.sh` refuses to store anything until the live Caddy accepts
+the login you typed, because the host holds only its hash. Re-run it after
+rotating the admin key or the Caddy password.
+
+Put the four `BAO_*` lines from `issue-cli-secret-id.sh` in a password manager.
+`BAO_SECRET_ID` is the one credential the CLI holds, and it lives 90 days.
+Install the OpenBao client once (it is an optional extra), then export the
+lines per shell:
+
+```bash
+uv sync --frozen --inexact --extra vault      # --inexact keeps other extras installed
+source .venv/bin/activate
+export BAO_ADDR=http://10.89.0.250:8200 BAO_SECRET_PATH=newsletter/gx10/cli
+export BAO_ROLE_ID=... BAO_SECRET_ID=...      # from the password manager
+PROFILE=gx10-cli aca operations list
+```
+
+Each OpenBao token lives 15 minutes, renewable to 1 hour, and every read lands
+in OpenBao's audit log. Revoke a leaked secret ID by the accessor printed at issue:
+`sudo .../issue-cli-secret-id.sh --revoke <accessor>`.
+
+**Fallback: exported values.** `API_BASIC_AUTH_USERNAME`,
+`API_BASIC_AUTH_PASSWORD` and `ADMIN_API_KEY` in the environment override
+OpenBao. Do not keep these production values in `.secrets.yaml`: it is
+plaintext and sits in the repository directory, where every coding-agent
+session can read it.
+
+When `API_CA_BUNDLE` is set, it is the **only** trust anchor for API calls.
+A certificate from any other CA is rejected, including one in the system
+store. The CLI also refuses to send the basic-auth pair over plain `http://`
+to a non-loopback host.
+
+| Symptom | Cause |
+|---|---|
+| `CERTIFICATE_VERIFY_FAILED` | Wrong or stale root CA in the bundle. Caddy's CA changes if `/srv/aca/caddy-data` is wiped |
+| `api_ca_bundle ... is not a file` | The root CA was not copied (setup above) |
+| HTTP 401 | The basic-auth pair is wrong or was never sent: `BAO_*` not exported in this shell, or `hvac` missing (install the `vault` extra; without it `BAO_*` is ignored, with a `bao.connection_error` warning) |
+| HTTP 403 | `ADMIN_API_KEY` is wrong |
+| Connection refused or no route | You are off the host: see below |
+
+**Telemetry is off in this profile.** The gx-10 API and worker do the work and
+trace it to the gx-10's own Langfuse. The CLI cannot export there through
+Caddy, because basic auth and Langfuse's API keys both use the `Authorization`
+header.
+
+**Reachability.** `gx10.home.arpa` resolves only on the gx-10, through
+`/etc/hosts`, to Caddy's address on an internal podman bridge. No path from
+another machine exists yet: `tailscale serve` is not configured (see
+[TAILNET.md](TAILNET.md)). Override `API_BASE_URL` once one does.
+
 ## Creating Custom Profiles
 
 ### Template

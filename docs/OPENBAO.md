@@ -74,7 +74,7 @@ The application resolves secrets from OpenBao automatically. If OpenBao is unava
 pip install '.[vault]'
 ```
 
-The `hvac` library is an optional dependency. Without it, OpenBao integration is silently skipped.
+The `hvac` library is an optional dependency. Without it, OpenBao is skipped; if `BAO_ADDR` is set, a `bao.connection_error` warning says so.
 
 ### 5. Push a Single Secret From the CLI
 
@@ -133,6 +133,7 @@ BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=$ADMIN_TOKEN \
 | AppRole | Policies | Who uses it | Token TTL / max | Secret-id TTL |
 |---------|----------|-------------|-----------------|---------------|
 | `newsletter-workstation` | `newsletter-session-writer` | `aca auth ... --to bao` on the operator's workstation | 15 min / 1 h | 90 days |
+| `aca-gx10-cli` | `aca-gx10-cli` (read `secret/newsletter/gx10/cli` only) | the `gx10-cli` CLI profile; created by `deploy/gx10/openbao/seed-cli-secret.sh`, not this script ([setup](PROFILES.md#gx10-cliyaml)) | 15 min / 1 h | 90 days |
 | `newsletter-app` | `newsletter-read` + `newsletter-worker` | API and worker on gx-10 (rotated `ct0` write-back, [API session endpoint](TAILNET.md#browser-session-sync-endpoint)) | `BAO_TOKEN_TTL` (1 h) / 24 h | unset |
 
 Capabilities (default mount `secret`, path `newsletter`; both follow
