@@ -132,6 +132,8 @@ explicit_exclusions:
     reason: "pure podman-compose config hash reader used by the start wrappers"
   - pattern: "scripts/gx10/ensure_service.sh"
     reason: "container lifecycle wrapper invoked by systemd units; it starts runtime processes that are independently instrumented"
+  - pattern: "scripts/gx10/update.sh"
+    reason: "operator deploy sequencer that stops the database it would report to; the backup it starts is independently instrumented"
   - pattern: "scripts/gx10/podman-compose.sh"
     reason: "fixed-argument podman-compose wrapper; no domain operation"
   - pattern: "scripts/gx10/podman-runtime.sh"
