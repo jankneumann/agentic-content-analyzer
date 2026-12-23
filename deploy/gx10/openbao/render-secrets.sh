@@ -179,6 +179,9 @@ PROXY_USERNAME="$(fetch "$PROXY_PATH" username)"; PROXY_PASSWORD="$(fetch "$PROX
 [[ "$PROXY_USERNAME" =~ ^[A-Za-z0-9._~-]+$ && "$PROXY_PASSWORD" =~ ^[A-Za-z0-9._~-]{32,}$ ]] || { echo "gx10 proxy credentials invalid" >&2; exit 1; }
 printf 'GX10_PROXY_USERNAME=%s\nGX10_PROXY_PASSWORD=%s\n' "$PROXY_USERNAME" "$PROXY_PASSWORD" >>"$PROXY_TMP"
 printf 'HTTP_PROXY=http://%s:%s@squid:3128\nHTTPS_PROXY=http://%s:%s@squid:3128\nALL_PROXY=http://%s:%s@squid:3128\n' "$PROXY_USERNAME" "$PROXY_PASSWORD" "$PROXY_USERNAME" "$PROXY_PASSWORD" "$PROXY_USERNAME" "$PROXY_PASSWORD" >>"$PROXY_TMP"
+# gRPC (X search through xai-sdk) reads only lowercase names. Not https_proxy or
+# http_proxy: trafilatura takes a lowercase http_proxy for a SOCKS proxy.
+printf 'grpc_proxy=http://%s:%s@squid:3128\n' "$PROXY_USERNAME" "$PROXY_PASSWORD" >>"$PROXY_TMP"
 # The alert sink ignores *_PROXY on purpose (no ambient proxy for an SSRF-bounded client).
 printf 'WORKFLOW_ALERT_PROXY_URL=http://%s:%s@squid:3128\n' "$PROXY_USERNAME" "$PROXY_PASSWORD" >>"$PROXY_TMP"
 PROXY_HASH="$(printf '%s\n' "$PROXY_PASSWORD" | openssl passwd -apr1 -stdin)"

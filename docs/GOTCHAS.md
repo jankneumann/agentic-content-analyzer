@@ -46,6 +46,7 @@ Things that will bite you if ignored. Organized by area.
 |-------|----------|
 | Railway custom image build slow | Use GHCR pre-built image; Rust extensions take ~20 min to compile |
 | Railway MinIO auto-discovery | Set `RAILWAY_PUBLIC_DOMAIN` or explicit `RAILWAY_MINIO_ENDPOINT` |
+| A library ignores `HTTPS_PROXY` | gx-10 app containers reach the internet only through Squid, so a client that skips the proxy fails with `Network is unreachable`. `httpx`, `requests` and `feedparser` honour the variables. `httplib2` (Gmail, YouTube) needs `PySocks` installed and otherwise ignores them silently; `aiohttp` needs `trust_env=True`; gRPC (`xai-sdk`) reads only lowercase names, so `proxy.env` sets `grpc_proxy`; `trafilatura.fetch_url` can't use an HTTP proxy at all, so fetch with `httpx` and pass it the bytes. Don't set a lowercase `http_proxy`: trafilatura treats it as SOCKS |
 | Railway PORT is dynamic | Use `${PORT:-8000}` in shell form CMD; never hardcode port in Dockerfile |
 | Railway extension version pinning | Pin git tags in Dockerfile (e.g., `--branch v0.7.4`); unpinned builds break on pgrx mismatches |
 | Railway volumes not persistent by default | Attach a volume in Railway dashboard; without it, data lost on redeploy |

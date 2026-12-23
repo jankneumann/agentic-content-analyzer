@@ -244,7 +244,7 @@ class ElevenLabsTTSProvider(TTSProvider):
         logger.debug(f"ElevenLabs TTS: synthesizing {len(text)} chars with voice {voice_id}")
 
         async with (
-            aiohttp.ClientSession() as session,
+            aiohttp.ClientSession(trust_env=True) as session,
             session.post(
                 f"{self.base_url}/text-to-speech/{voice_id}",
                 headers={
@@ -286,7 +286,7 @@ class ElevenLabsTTSProvider(TTSProvider):
         model_id = kwargs.get("model_id", "eleven_turbo_v2_5")
 
         async with (
-            aiohttp.ClientSession() as session,
+            aiohttp.ClientSession(trust_env=True) as session,
             session.post(
                 f"{self.base_url}/text-to-speech/{voice_id}/stream",
                 headers={

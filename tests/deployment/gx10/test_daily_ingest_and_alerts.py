@@ -120,6 +120,9 @@ def test_alert_route_reaches_every_app_role_and_the_host(tmp_path: Path) -> None
     # App containers have no direct egress: the sink goes through Squid.
     proxy = _read_env(runtime / "proxy.env")
     assert proxy["WORKFLOW_ALERT_PROXY_URL"] == proxy["HTTPS_PROXY"]
+    # gRPC reads only lowercase names; trafilatura misreads a lowercase http_proxy.
+    assert proxy["grpc_proxy"] == proxy["HTTPS_PROXY"]
+    assert "http_proxy" not in proxy
     # Host units read the persisted copy, which survives a reboot's empty /run.
     assert (runtime / "alert.env").read_text() == f"GX10_NTFY_URL={NTFY_URL}\n"
     assert (tmp_path / "etc/alert.env").read_text() == f"GX10_NTFY_URL={NTFY_URL}\n"
