@@ -82,8 +82,14 @@ migration goes wrong.
 ```bash
 sudo git -C /opt/aca pull --ff-only
 git -C /opt/aca log --oneline -1                     # the commit you meant to deploy
-cd /opt/aca && sudo -H uv sync --frozen
+cd /opt/aca && sudo -H "$(command -v uv)" sync --frozen
 ```
+
+`sudo` resets `PATH`, so a plain `sudo uv` fails with "command not found" when
+`uv` lives in `~/.local/bin`; `"$(command -v uv)"` passes its full path.
+
+If this update adds a secret, seed it now, while the old stack still serves.
+`seed-providers-secret.sh` also re-uploads the OpenBao policy.
 
 ## 4. Build and pin the app image
 
@@ -101,31 +107,36 @@ GX10_APP_IMAGE=ghcr.io/jankneumann/agentic-content-analyzer:gx10-<sha>@sha256:<d
 
 If the push fails with an authentication error, run `sudo podman login ghcr.io`
 and repeat. Replace the `GX10_APP_IMAGE=` line in `/etc/aca/gx10-images.env`
-with the printed one (the file stays root-owned, mode `0600`), then run the
-provenance gate:
+with the printed one (the file stays root-owned, mode `0600`). Don't run
+`make image-pins` yet: systemd restarts every unit that requires the gate, so
+it would restart the whole stack.
+
+## 5. Stop the stack, check the pin and install units
+
+Downtime starts here.
 
 ```bash
-sudo make -C /opt/aca/deploy/gx10 image-pins
-```
-
-## 5. Install units
-
-```bash
+sudo systemctl stop aca-gx10.service                 # every container but OpenBao
+sudo make -C /opt/aca/deploy/gx10 image-pins         # the provenance gate
 sudo make -C /opt/aca/deploy/gx10 install
 ```
 
-This copies the units, timers and tmpfiles, runs `systemd-analyze verify`,
+`install` copies the units, timers and tmpfiles, runs `systemd-analyze verify`,
 reloads systemd and enables every unit that has an `[Install]` section, new ones
 included.
 
-## 6. Restart
+## 6. Start
 
 ```bash
-sudo systemctl restart aca-gx10-secrets.service aca-gx10.service
+sudo make -C /opt/aca/deploy/gx10 start
 ```
 
-Restarting `aca-gx10-secrets.service` re-renders the runtime env files from
-OpenBao. Restarting `aca-gx10.service` then does three things:
+Use `start`, not a restart of `aca-gx10-secrets.service` and
+`aca-gx10.service`. podman-compose hashes the whole overlay, image pins
+included, so after an update the OpenBao container counts as stale and the
+runtime refuses to start against it. `start` clears failed units, recreates
+OpenBao, unseals it, re-renders the runtime env files, and then starts
+`aca-gx10.service`, which does three things:
 1. It removes every container except OpenBao.
 2. It brings up the infrastructure and runs `alembic upgrade head` from a
    throwaway `api` container.
@@ -134,13 +145,8 @@ OpenBao. Restarting `aca-gx10.service` then does three things:
 The workers refuse to start on a stale schema, which is why the migration
 comes first.
 
-If the restart leaves units in a `failed` state, recover with the full start
-target. It resets the failed units, restarts OpenBao, re-renders secrets and
-starts the runtime:
-
-```bash
-sudo make -C /opt/aca/deploy/gx10 start
-```
+If it fails, read `journalctl -u aca-gx10-secrets.service -n 20` first: a
+secret the renderer rejects stops the start there. Fix it and run `start` again.
 
 ## 7. Verify
 
@@ -176,11 +182,11 @@ First compare `alembic current` with
 
 ```bash
 sudo git -C /opt/aca switch --detach "$(sudo cat /var/lib/aca/gx10/rollback/revision)"
-cd /opt/aca && sudo -H uv sync --frozen
+cd /opt/aca && sudo -H "$(command -v uv)" sync --frozen
 sudo install -m 0600 -o root -g root /var/lib/aca/gx10/rollback/gx10-images.env /etc/aca/gx10-images.env
+sudo systemctl stop aca-gx10.service
 sudo make -C /opt/aca/deploy/gx10 image-pins
-sudo make -C /opt/aca/deploy/gx10 install
-sudo systemctl restart aca-gx10-secrets.service aca-gx10.service
+sudo make -C /opt/aca/deploy/gx10 start
 ```
 
 Once a fix lands, `sudo git -C /opt/aca switch main` and update normally.

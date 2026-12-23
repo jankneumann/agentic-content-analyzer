@@ -398,3 +398,43 @@ def test_clickhouse_queries_target_the_database_langfuse_writes_to() -> None:
     }
     assert queried, "no script queries Langfuse tables; the probe moved?"
     assert {db for _, db in queried} == {database}, sorted(queried)
+
+
+@pytest.mark.parametrize(
+    ("pause", "expected"),
+    [(False, "start aca-gx10_scheduler_1"), (True, "stop -t 45 aca-gx10_scheduler_1")],
+)
+def test_throttle_touches_only_the_scheduler_container(
+    tmp_path: Path, pause: bool, expected: str
+) -> None:
+    # The monitor runs this every minute. `podman-compose up` recreates every
+    # container whose overlay hash is stale, so on 2026-12-22 a `git pull`
+    # restarted the whole stack once per tick and left OpenBao sealed.
+    log = tmp_path / "calls"
+    podman = tmp_path / "podman"
+    podman.write_text(f'#!/usr/bin/env bash\necho "$*" >> {log}\n')
+    podman.chmod(0o700)
+    payload = {
+        "operation_id": "1",
+        "trace_id": "a" * 32,
+        "scheduled_ingestion_concurrency": 4,
+        "pause_nonessential_ingestion": pause,
+        "suppress_success_excerpts": False,
+    }
+    environment = {k: v for k, v in os.environ.items() if k != "COMPOSE_PROJECT_NAME"}
+    completed = subprocess.run(
+        [ROOT / "scripts/gx10/storage/action.sh", "throttle"],
+        input=json.dumps(payload),
+        env=environment | {"GX10_PODMAN_BIN": str(podman)},
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert log.read_text().splitlines() == [expected]
+
+
+def test_storage_action_never_brings_the_stack_up_through_compose() -> None:
+    action = (ROOT / "scripts/gx10/storage/action.sh").read_text()
+
+    assert not re.search(r'"\$\{COMPOSE\[@\]\}" (up|stop|down|restart)', action)

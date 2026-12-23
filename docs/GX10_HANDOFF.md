@@ -385,7 +385,7 @@ Both alert paths now push to **ntfy** once a topic URL is stored:
   after a reboot with the runtime down — the October case.
 
 ```bash
-# Pick a long random topic: anyone who knows it can read the alerts.
+# Pick a long random topic (16-64 letters, digits, - or _): anyone who knows it can read the alerts.
 #   https://ntfy.sh/aca-gx10-$(openssl rand -hex 12)   ; subscribe to it in the ntfy app
 sudo /opt/aca/deploy/gx10/openbao/seed-providers-secret.sh alerts
 sudo make -C /opt/aca/deploy/gx10 install            # new units + policy-dependent renderer

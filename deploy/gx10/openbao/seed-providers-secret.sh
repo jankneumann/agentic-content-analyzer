@@ -64,6 +64,15 @@ done
 [[ "$GROUP" != providers ]] || jq -e 'has("anthropic_api_key") or has("openai_api_key") or has("gemini_api_key")' "$work/merged.json" >/dev/null || {
   echo "refusing to store provider keys without anthropic_api_key, openai_api_key, or gemini_api_key" >&2; exit 1; }
 
+# Same format the renderer enforces. It checks at restart, once the old
+# containers are gone, so a typo stored here would take the stack down.
+# Checked on the merged value, so keeping a bad stored one is refused too.
+if [[ "$GROUP" == alerts ]]; then
+  ntfy_url="$(jq -r '.ntfy_url // ""' "$work/merged.json")"
+  [[ -z "$ntfy_url" || "$ntfy_url" =~ ^https://([A-Za-z0-9.-]+)(:[0-9]{1,5})?/[A-Za-z0-9_-]{16,64}$ ]] || {
+    echo "refusing to store ntfy_url: it must be https://<host>/<topic of 16-64 [A-Za-z0-9_-]>; nothing was changed" >&2; exit 1; }
+fi
+
 jq '{data: .}' "$work/merged.json" >"$work/secret.json"
 curl -fsS --config "$work/curl" -X POST --data-binary "@$work/secret.json" "$BAO_ADDR$PROVIDERS_ENDPOINT" >/dev/null
 jq -n --rawfile policy "$POLICY_FILE" '{policy:$policy}' >"$work/policy.json"

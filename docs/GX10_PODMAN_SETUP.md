@@ -167,7 +167,7 @@ sudo git clone --branch openspec/gx10-full-operation-observability \
 sudo git -C /opt/aca rev-parse HEAD
 sudo chown -R root:root /opt/aca
 sudo chmod -R go-w /opt/aca
-cd /opt/aca && sudo -H uv sync --frozen
+cd /opt/aca && sudo -H "$(command -v uv)" sync --frozen   # sudo's PATH has no uv
 ```
 
 Create `/etc/aca/gx10-images.env` as root-owned `0600`. It controls what may
