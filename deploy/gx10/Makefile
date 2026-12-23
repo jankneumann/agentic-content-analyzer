@@ -3,8 +3,9 @@
 #
 #   sudo make -C /opt/aca/deploy/gx10 <target>
 #
-# Never pulls: a pull that changes bind-mounted files without recreating the
-# containers is a silent outage, so `git pull` stays an explicit operator step.
+# Only prepare-update pulls: a pull that changes bind-mounted files without
+# recreating the containers is a silent outage, so it says that apply-update
+# must follow. No other target moves the checkout.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
@@ -32,7 +33,7 @@ GX10_UNITS := aca-gx10-image-pins aca-gx10-openbao-container aca-gx10-openbao-pr
   aca-gx10-secrets aca-gx10-proxy-policy aca-gx10-firewall aca-gx10-maintenance-plans aca-gx10
 
 .PHONY: help require-root install ownership preflight provision secrets image image-pins \
-  start stop status logs verify wipe-langfuse
+  start stop status logs verify wipe-langfuse prepare-update apply-update
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -78,6 +79,12 @@ provision: require-root install ## Ensure OpenBao runs, then the first-install c
 secrets: require-root install ## Ensure OpenBao runs, then re-render runtime secrets
 	systemctl restart aca-gx10-openbao-container.service
 	systemctl restart aca-gx10-secrets.service
+
+prepare-update: require-root ## Back up, pull main, build and pin the image; no downtime
+	$(SCRIPTS)/update.sh prepare
+
+apply-update: require-root ## Restart on the prepared version and check it; a few minutes down
+	$(SCRIPTS)/update.sh apply
 
 image: require-root ## Build gx10-<sha> from the checked-out commit, push, print the pin line
 	@[[ -z "$$(git -C $(ROOT) status --porcelain)" ]] || { echo "worktree is dirty; the image must match commit $(SHA)" >&2; exit 1; }

@@ -13,6 +13,38 @@ before improvising any step.
 [the one-time steps](#one-time-steps-for-the-update-from-dbe14da8) first. Two
 of them must happen between the pull and the restart.
 
+## The short version
+
+Two commands cover a routine update:
+
+```bash
+sudo make -C /opt/aca/deploy/gx10 prepare-update   # no downtime
+sudo make -C /opt/aca/deploy/gx10 apply-update     # a few minutes of downtime
+```
+
+| Command | Steps below |
+|---|---|
+| `prepare-update` | 1 to 4: rollback point, backup and off-site copy, pull, venv, image, pin |
+| `apply-update` | 5 to 7: stop, provenance gate, install, start, checks |
+
+Both stop at the first failure and can be run again. A repeated `prepare-update`
+keeps the original rollback point and reuses a backup it took in the last 12
+hours. Both refuse to run during a daily pipeline run, a backup or a restore
+drill.
+
+Run `apply-update` soon after `prepare-update`. In between, the files in
+`/opt/aca` are newer than the installed units, so a changed backup or monitor
+unit refuses to run and sends an alert.
+
+Still manual:
+- checking that the target commit is green in CI;
+- seeding a new secret, between the two commands;
+- [rolling back](#rollback).
+
+If `uv` is not found, add `UV=/path/to/uv` to the first command. Use the steps
+below when a command stops and you need to continue by hand, or when the stack is
+already down: `prepare-update` needs a running stack to back up.
+
 ## What an update changes
 
 | Piece | Updated by | Step |
@@ -106,7 +138,7 @@ GX10_APP_IMAGE=ghcr.io/jankneumann/agentic-content-analyzer:gx10-<sha>@sha256:<d
 ```
 
 If the push fails with an authentication error, run `sudo podman login ghcr.io`
-and repeat. Replace the `GX10_APP_IMAGE=` line in `/etc/aca/gx10-images.env`
+and repeat. By hand, replace the `GX10_APP_IMAGE=` line in `/etc/aca/gx10-images.env`
 with the printed one (the file stays root-owned, mode `0600`). Don't run
 `make image-pins` yet: systemd restarts every unit that requires the gate, so
 it would restart the whole stack.
