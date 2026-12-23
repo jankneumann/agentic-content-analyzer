@@ -48,6 +48,54 @@ def generate_secret() -> None:
         typer.echo(key)
 
 
+@app.command("activate-ownership")
+def activate_ownership(
+    apply: bool = typer.Option(
+        False, "--apply", help="Record the owner. Without it this only checks."
+    ),
+) -> None:
+    """Record this environment as the one allowed to run jobs on its database.
+
+    Needed once per database on the gx-10; until then its worker refuses every
+    job. Never takes ownership away from another environment.
+    """
+    from src.config.settings import get_settings
+    from src.services.environment_ownership import (
+        EnvironmentOwnershipUnavailable,
+        OwnershipFenceRejected,
+        activate_environment_ownership,
+        configured_ownership_identity,
+    )
+    from src.storage.database import get_db
+
+    if not get_settings().gx10_runtime_enabled:
+        typer.echo("Error: only the gx-10 runtime uses environment ownership", err=True)
+        raise typer.Exit(1)
+    identity = configured_ownership_identity()
+    try:
+        with get_db() as session:
+            missing = activate_environment_ownership(
+                session, identity, updated_by="aca.manage.activate-ownership", apply=apply
+            )
+    except (OwnershipFenceRejected, EnvironmentOwnershipUnavailable) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    status = "active" if not missing else "activated" if apply else "missing"
+    if is_json_mode():
+        output_result(
+            {
+                "status": status,
+                "environment": identity.configured_environment,
+                "epoch": identity.expected_epoch,
+            }
+        )
+        return
+    typer.echo(f"{identity.configured_environment} epoch {identity.expected_epoch}: {status}")
+    if status == "missing":
+        typer.echo("Nothing changed. Run again with --apply to record it.")
+
+
 @app.command("backfill-chunks")
 def backfill_chunks_cmd(
     batch_size: int = typer.Option(100, "--batch-size", "-b", help="Content records per batch"),

@@ -364,9 +364,16 @@ async def test_process_job_checkpoints_cancellation_before_handler(monkeypatch) 
 
 
 @pytest.mark.asyncio
-async def test_process_job_gx10_fences_before_handler_with_bound_identity(monkeypatch) -> None:
+@pytest.mark.parametrize("ownership_rejected", [True, False])
+async def test_process_job_gx10_fences_before_handler_with_bound_identity(
+    monkeypatch, ownership_rejected
+) -> None:
     from src.queue import worker
-    from src.queue.execution_claim import ClaimSuperseded, current_execution_claim
+    from src.queue.execution_claim import (
+        ClaimOwnershipRejected,
+        ClaimSuperseded,
+        current_execution_claim,
+    )
 
     handler = AsyncMock()
     observed_claims = []
@@ -374,7 +381,9 @@ async def test_process_job_gx10_fences_before_handler_with_bound_identity(monkey
 
     async def reject_passive_claim() -> None:
         observed_claims.append(current_execution_claim())
-        raise ClaimSuperseded("environment.passive")
+        if ownership_rejected:
+            raise ClaimOwnershipRejected("environment.passive")
+        raise ClaimSuperseded("generation changed")
 
     @contextmanager
     def attempt_trace(_job, context):
@@ -409,11 +418,8 @@ async def test_process_job_gx10_fences_before_handler_with_bound_identity(monkey
         AsyncMock(return_value=True),
     )
     monkeypatch.setattr(worker, "_start_attempt_evidence", AsyncMock(return_value=True))
-    monkeypatch.setattr(
-        worker,
-        "_finalize_attempt_transition",
-        AsyncMock(return_value=("completed", True)),
-    )
+    finalize = AsyncMock(return_value=("failed", True))
+    monkeypatch.setattr(worker, "_finalize_attempt_transition", finalize)
     monkeypatch.setattr(worker, "_emit_job_notification", AsyncMock())
 
     await worker._process_job(
@@ -432,6 +438,14 @@ async def test_process_job_gx10_fences_before_handler_with_bound_identity(monkey
     assert observed_claims[0].environment == "gx10"
     assert observed_claims[0].authority_fingerprint == "a" * 64
     assert observed_claims[0].ownership_epoch == 17
+    # Nobody else holds an ownership-rejected claim, so it must end as failed;
+    # a superseded one belongs to a newer generation and is left alone.
+    if ownership_rejected:
+        finalize.assert_awaited_once()
+        assert finalize.await_args.kwargs["target_status"] == "failed"
+        assert "environment.passive" in finalize.await_args.kwargs["error"]
+    else:
+        finalize.assert_not_awaited()
 
 
 @pytest.mark.asyncio

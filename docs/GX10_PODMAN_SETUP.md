@@ -527,6 +527,22 @@ and install it mode `0600`. It contains `runtime`, `operator`, `proxy`, and
 safe 32+ character Redis/proxy credentials, a real bcrypt Caddy hash, release
 and authority values, and an active plus retained `age` recipient/identity set.
 
+`runtime.authority_fingerprint` is not random. It is the SHA-256 of the
+application database's `host:port/name`, and the worker refuses every job if it
+differs:
+
+```bash
+printf '%s' 'app-postgres:5432/newsletters' | sha256sum   # use your database_url's values
+```
+
+After the first start, record the gx-10 as the database's owner. Until then the
+worker refuses every job:
+
+```bash
+sudo podman exec aca-gx10_worker_1 aca manage activate-ownership           # check only
+sudo podman exec aca-gx10_worker_1 aca manage activate-ownership --apply
+```
+
 For self-hosted Langfuse, the `runtime` object must also contain stable
 `langfuse_init_org_id`, `langfuse_init_org_name`, `langfuse_init_project_id`,
 `langfuse_init_project_name`, `langfuse_init_user_email`,

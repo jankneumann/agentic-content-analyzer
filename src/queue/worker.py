@@ -882,6 +882,36 @@ async def _guard_execution_claim_before_handler() -> None:
     await asyncio.to_thread(guard)
 
 
+async def _fail_ownership_rejected_job(
+    conn: asyncpg.Connection,
+    attempt_context: Any,
+    job_id: int,
+    entrypoint: str,
+    payload: dict[str, Any],
+    reason: str,
+) -> None:
+    """Fail a job this environment may not run, instead of stranding its claim.
+
+    Claims only take ``queued`` rows, so returning here would leave the job
+    ``in_progress`` with no explanation until the stale sweep reaps it.
+    """
+
+    error = f"{reason}; check `aca manage activate-ownership`"
+    logger.error(f"Job {job_id} ({entrypoint}) refused: {error}")
+    if not await _start_attempt_evidence(conn, attempt_context):
+        logger.info(f"Job {job_id} ({entrypoint}) lost its attempt start fence")
+        return
+    status, transitioned = await _finalize_attempt_transition(
+        conn,
+        attempt_context,
+        target_status="failed",
+        error=error,
+        diagnostic_codes=("workflow.ownership_rejected",),
+    )
+    if status == "failed" and transitioned:
+        await _emit_job_notification(job_id, entrypoint, payload, error=error)
+
+
 async def _process_job(
     conn: asyncpg.Connection,
     job: dict[str, Any],
@@ -903,7 +933,12 @@ async def _process_job(
         return
 
     from src.config.settings import get_settings
-    from src.queue.execution_claim import ClaimSuperseded, ExecutionClaim, bind_execution_claim
+    from src.queue.execution_claim import (
+        ClaimOwnershipRejected,
+        ClaimSuperseded,
+        ExecutionClaim,
+        bind_execution_claim,
+    )
     from src.queue.setup import touch_job_heartbeat
 
     settings = get_settings()
@@ -924,6 +959,11 @@ async def _process_job(
         if gx10_enabled:
             try:
                 await _guard_execution_claim_before_handler()
+            except ClaimOwnershipRejected as exc:
+                await _fail_ownership_rejected_job(
+                    conn, attempt_context, job_id, entrypoint, payload, str(exc)
+                )
+                return
             except ClaimSuperseded:
                 logger.info(f"Job {job_id} ({entrypoint}) rejected by its ownership fence")
                 return
@@ -1780,11 +1820,12 @@ async def run_worker(
             # Clean up completed tasks
             done = {t for t in active_tasks if t.done()}
             for t in done:
-                # Re-raise exceptions from tasks so they get logged
+                # Handler failures are recorded in _process_job; anything that
+                # escapes it (claim setup, attempt evidence) is logged only here.
                 try:
                     t.result()
                 except Exception:
-                    pass  # Already logged in _process_job
+                    logger.exception("queue job ended outside its handler")
             active_tasks -= done
 
             # How many slots available?
