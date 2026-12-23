@@ -366,7 +366,10 @@ The backup keeps a bounded number of generations, stated on the unit's
 command line as `--keep-generations`. Nothing pruned before it, and the output
 directory reached 112GB in five days on a 916GB disk. Pruning runs only after
 a successful backup, removes whole generations, never the newest, and touches
-only artifacts the backup itself wrote. The quota is the backstop beneath it:
+only artifacts the backup itself wrote. Only complete generations count: a
+failed run's leftovers never push out a backup that restores, and they go once
+they are older than the oldest generation kept. The host keeps three; the
+off-site bucket holds the longer history. The quota is the backstop beneath it:
 it now counts what is already stored, so a directory that outgrows its limit
 fails the backup loudly instead of filling the disk.
 
@@ -387,8 +390,10 @@ after the stop and `tar` exited with "file changed as we read it". `podman
 pause` emits no "died" event, so no restart policy fires and nothing races the
 copy. The artifact is crash-consistent rather than clean-shutdown consistent,
 the same guarantee a filesystem snapshot gives, and both ClickHouse and MinIO
-recover from it. The store is thawed even when the copy fails, because a store
-left frozen is an outage.
+recover from it. The store is thawed even when the copy fails or is
+interrupted, because a store left frozen is an outage. The unit's
+`ExecStopPost=` runs `component.sh thaw` as the last resort, for a run that was
+killed before it could clean up.
 
 `git pull` updates `/opt/aca` and never `/etc/systemd/system`, so a changed
 unit takes effect only after `sudo make -C /opt/aca/deploy/gx10 install`,

@@ -12,6 +12,8 @@ PODMAN="${GX10_PODMAN_BIN:-/usr/bin/podman}"
 PERSIST_ROOT="${GX10_PERSIST_ROOT:-/srv/aca}"
 POSTGRES_IMAGE="docker.io/library/postgres:17.11@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675"
 
+container_name() { printf '%s_%s_1' "${COMPOSE_PROJECT_NAME:-aca-gx10}" "$1"; }
+
 # Freeze the store, copy it, thaw it.
 #
 # Stopping was the original design and it cannot work here: the container
@@ -29,13 +31,44 @@ POSTGRES_IMAGE="docker.io/library/postgres:17.11@sha256:67f41722b7a8cbdb868a44a4
 #
 # A refused pause aborts before the copy. Copying a running store yields an
 # artifact that looks fine and restores torn.
+#
+# The copy runs in the background because bash defers a trap until its
+# foreground command ends: `wait` returns on a signal, a foreground tar would
+# not. A SIGKILL skips all of this, which is what `thaw` below is for.
 paused_tar() {
-  local service="$1" source="$2" status=0 name
-  name="${COMPOSE_PROJECT_NAME:-aca-gx10}_${service}_1"
+  local source="$2" status=0 name
+  name="$(container_name "$1")"
+  copy="" interrupted=0
+  trap 'interrupted=143; [[ -z "$copy" ]] || kill "$copy" 2>/dev/null || true' HUP INT TERM
   "$PODMAN" pause "$name" >&2 || return "$?"
-  /usr/bin/tar -C "$source" -cf - . || status=$?
+  if ((interrupted == 0)); then
+    /usr/bin/tar -C "$source" -cf - . &
+    copy=$!
+    # A signal that landed before `copy` was set had nothing to kill.
+    ((interrupted == 0)) || kill "$copy" 2>/dev/null || true
+    wait "$copy" || status=$?
+    # An interrupted wait returns before tar has gone.
+    ((interrupted == 0)) || wait "$copy" || true
+  fi
   # Thaw even when the copy failed; a store left frozen is an outage.
   "$PODMAN" unpause "$name" >&2 || status=$?
+  ((interrupted == 0)) || status=$interrupted
+  return "$status"
+}
+
+# Thaw any store a dead run left frozen. The unit runs this as ExecStopPost=,
+# so it happens even when the run timed out or was killed outright. One such
+# run left ClickHouse frozen for nine days, and every backup after it failed
+# on "is already paused".
+thaw() {
+  local service name state status=0
+  for service in falkordb clickhouse minio; do
+    name="$(container_name "$service")"
+    state="$("$PODMAN" container inspect --format '{{.State.Status}}' "$name")" || { status=1; continue; }
+    [[ "$state" == paused ]] || continue
+    echo "gx10 backup left $name frozen; thawing it" >&2
+    "$PODMAN" unpause "$name" >&2 || status=1
+  done
   return "$status"
 }
 
@@ -118,5 +151,6 @@ case "$mode" in
   restore) restore ;;
   validate) validate ;;
   probe) probe ;;
-  *) echo "usage: component.sh produce|restore|validate|probe name [target]" >&2; exit 64 ;;
+  thaw) thaw ;;
+  *) echo "usage: component.sh produce|restore|validate|probe name [target] | thaw" >&2; exit 64 ;;
 esac

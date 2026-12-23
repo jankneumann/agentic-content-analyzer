@@ -291,6 +291,16 @@ def test_the_quota_counts_what_is_already_on_disk(tmp_path) -> None:
     assert "used_bytes=0" not in scheduled
 
 
+def _write_generation(runtime, directory: Path, generation: str, *, missing: str = "") -> None:
+    for component in runtime.BackupComponent:
+        if component != missing:
+            (directory / f"{component}-{generation}.age").write_bytes(b"artifact")
+
+
+def _generations(directory: Path) -> set[str]:
+    return {path.stem.rsplit("-", 1)[1] for path in directory.glob("*.age")}
+
+
 def test_old_generations_are_pruned_but_never_the_newest(tmp_path) -> None:
     """Nothing pruned the output directory and it reached 112GB in five days.
 
@@ -302,21 +312,14 @@ def test_old_generations_are_pruned_but_never_the_newest(tmp_path) -> None:
     runtime = _runtime_module()
 
     for generation in ("20260918T030000Z", "20260919T030000Z", "20260920T030000Z"):
-        for component in ("application_postgresql", "clickhouse"):
-            (tmp_path / f"{component}-{generation}.age").write_bytes(b"artifact")
+        _write_generation(runtime, tmp_path, generation)
     (tmp_path / "manifest.json").write_text("{}")
     (tmp_path / "operator-notes.txt").write_text("not ours")
 
     removed = runtime.prune_generations(tmp_path, keep=2)
 
     assert removed == ["20260918T030000Z"]
-    remaining = sorted(path.name for path in tmp_path.glob("*.age"))
-    assert remaining == [
-        "application_postgresql-20260919T030000Z.age",
-        "application_postgresql-20260920T030000Z.age",
-        "clickhouse-20260919T030000Z.age",
-        "clickhouse-20260920T030000Z.age",
-    ]
+    assert _generations(tmp_path) == {"20260919T030000Z", "20260920T030000Z"}
     # Files it did not write are none of its business.
     assert (tmp_path / "operator-notes.txt").exists()
     assert (tmp_path / "manifest.json").exists()
@@ -324,6 +327,42 @@ def test_old_generations_are_pruned_but_never_the_newest(tmp_path) -> None:
     assert runtime.prune_generations(tmp_path, keep=99) == []
     with pytest.raises(ValueError):
         runtime.prune_generations(tmp_path, keep=0)
+
+
+def test_failed_runs_do_not_push_out_restorable_generations(tmp_path) -> None:
+    """December 2026: seven complete generations, then nine runs that failed on
+    ClickHouse alone. Counting timestamps, the next success would have deleted
+    all seven."""
+    runtime = _runtime_module()
+    for day in range(7, 14):
+        _write_generation(runtime, tmp_path, f"202612{day:02}T030000Z")
+    for day in range(14, 23):
+        _write_generation(runtime, tmp_path, f"202612{day}T030000Z", missing="clickhouse")
+    _write_generation(runtime, tmp_path, "20261223T030000Z")
+
+    removed = runtime.prune_generations(tmp_path, keep=3)
+
+    assert removed == [f"202612{day:02}T030000Z" for day in range(7, 12)]
+    assert {"20261212T030000Z", "20261213T030000Z", "20261223T030000Z"} <= _generations(tmp_path)
+
+    # Once three newer complete generations exist, the leftovers go too.
+    for day in (24, 25):
+        _write_generation(runtime, tmp_path, f"202612{day}T030000Z")
+    runtime.prune_generations(tmp_path, keep=3)
+    assert _generations(tmp_path) == {f"202612{day}T030000Z" for day in (23, 24, 25)}
+
+
+def test_nothing_is_pruned_until_enough_complete_generations_exist(tmp_path) -> None:
+    runtime = _runtime_module()
+    _write_generation(runtime, tmp_path, "20261201T030000Z", missing="clickhouse")
+    _write_generation(runtime, tmp_path, "20261202T030000Z")
+
+    assert runtime.prune_generations(tmp_path, keep=2) == []
+
+
+def test_the_unit_thaws_stores_however_the_run_ended() -> None:
+    unit = (ROOT / "deploy/gx10/systemd/aca-gx10-backup.service").read_text(encoding="utf-8")
+    assert "ExecStopPost=/opt/aca/scripts/gx10/backup/component.sh thaw" in unit.splitlines()
 
 
 def test_the_unit_states_its_retention_and_prunes_only_after_a_good_run() -> None:
