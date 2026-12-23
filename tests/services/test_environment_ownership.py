@@ -18,6 +18,7 @@ from src.services.environment_ownership import (
     EnvironmentOwnershipUnavailable,
     OwnershipFenceRejected,
     OwnershipIdentity,
+    activate_environment_ownership,
     database_authority_fingerprint,
     evaluate_environment_ownership,
     require_mutation_ownership,
@@ -275,3 +276,55 @@ def test_same_ownership_row_on_independent_database_authority_is_refused() -> No
     clone_status = evaluate_environment_ownership(independent_clone, identity)  # type: ignore[arg-type]
     assert clone_status.mode == "conflict"
     assert clone_status.passive_reasons == ["authority.database_mismatch"]
+
+
+@requires_live_postgres
+def test_activation_checks_first_then_records_the_owner_once(db_session: Session) -> None:
+    authority = database_authority_fingerprint(db_session)
+    identity = OwnershipIdentity("gx10", authority, expected_epoch=1)
+    count = text("SELECT count(*) FROM environment_ownership")
+
+    assert activate_environment_ownership(db_session, identity, updated_by="t", apply=False)
+    assert db_session.scalar(count) == 0
+
+    assert activate_environment_ownership(db_session, identity, updated_by="t", apply=True)
+    assert require_mutation_ownership(db_session, identity).epoch == 1
+
+    assert not activate_environment_ownership(db_session, identity, updated_by="t", apply=True)
+    assert db_session.scalar(count) == 1
+
+
+@requires_live_postgres
+@pytest.mark.parametrize(("owner", "epoch"), [("railway", 1), ("gx10", 2)])
+def test_activation_never_replaces_a_recorded_owner(
+    db_session: Session, owner: str, epoch: int
+) -> None:
+    authority = _ownership(db_session, active_environment=owner, epoch=epoch)
+
+    with pytest.raises(OwnershipFenceRejected):
+        activate_environment_ownership(
+            db_session, OwnershipIdentity("gx10", authority, 1), updated_by="t", apply=True
+        )
+
+    row = db_session.execute(
+        text("SELECT active_environment, epoch FROM environment_ownership")
+    ).one()
+    assert tuple(row) == (owner, epoch)
+
+
+@requires_live_postgres
+@pytest.mark.parametrize(
+    ("authority", "epoch", "reason"),
+    [(OTHER_AUTHORITY, 1, "authority.mismatch"), (None, None, "epoch.unconfigured")],
+)
+def test_activation_refuses_an_identity_the_fence_would_reject(
+    db_session: Session, authority: str | None, epoch: int | None, reason: str
+) -> None:
+    identity = OwnershipIdentity(
+        "gx10", authority or database_authority_fingerprint(db_session), epoch
+    )
+
+    with pytest.raises(OwnershipFenceRejected, match=reason):
+        activate_environment_ownership(db_session, identity, updated_by="t", apply=True)
+
+    assert db_session.scalar(text("SELECT count(*) FROM environment_ownership")) == 0

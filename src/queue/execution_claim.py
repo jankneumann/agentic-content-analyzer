@@ -35,6 +35,14 @@ class ClaimSuperseded(ClaimRejected):
     """The operation or Content ownership token no longer matches this claim."""
 
 
+class ClaimOwnershipRejected(ClaimSuperseded):
+    """This environment may not mutate the shared database at all.
+
+    Unlike a superseded generation, no other worker holds the claim, so the
+    job must be failed rather than left ``in_progress``.
+    """
+
+
 class ContentExecutionPhase(StrEnum):
     """Closed Content phases supported by guarded operation writers."""
 
@@ -116,12 +124,12 @@ def _guard_environment_ownership(session: Session, claim: ExecutionClaim) -> Non
     )
     if all(value is None for value in identity_values):
         if get_settings().gx10_runtime_enabled:
-            raise ClaimSuperseded("environment ownership identity.incomplete")
+            raise ClaimOwnershipRejected("environment ownership identity.incomplete")
         # Legacy environments remain unchanged. GX-10 cannot silently use this
         # path because its worker must bind the explicit authority and epoch.
         return
     if any(value is None for value in identity_values):
-        raise ClaimSuperseded("environment ownership identity.incomplete")
+        raise ClaimOwnershipRejected("environment ownership identity.incomplete")
 
     identity = OwnershipIdentity(
         configured_environment=claim.environment,  # type: ignore[arg-type]
@@ -131,7 +139,7 @@ def _guard_environment_ownership(session: Session, claim: ExecutionClaim) -> Non
     try:
         require_mutation_ownership(session, identity)
     except (OwnershipFenceRejected, EnvironmentOwnershipUnavailable) as exc:
-        raise ClaimSuperseded(str(exc)) from exc
+        raise ClaimOwnershipRejected(str(exc)) from exc
 
 
 def _job_row(session: Session, claim: ExecutionClaim, *, locking: bool) -> RowMapping | None:

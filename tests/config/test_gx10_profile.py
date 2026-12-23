@@ -214,6 +214,22 @@ def test_gx10_activation_rejects_sampling_or_authority_drift() -> None:
         )
 
 
+def test_gx10_profile_configures_an_ownership_epoch() -> None:
+    """Without one the worker claims every job and then refuses to run it."""
+
+    def epoch(**extra: str) -> object:
+        profile = load_profile(
+            "gx10",
+            profiles_dir=ROOT / "profiles",
+            env_vars={**_secret_environment(), **extra},
+            secrets={},
+        )
+        return _flatten_profile_to_settings(profile.model_dump())["gx10_ownership_epoch"]
+
+    assert epoch() == 1
+    assert epoch(GX10_OWNERSHIP_EPOCH="4") == 4
+
+
 def test_gx10_ownership_epoch_is_optional_and_bounded() -> None:
     common = _valid_gx10_settings()
 

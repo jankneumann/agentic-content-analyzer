@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import text
@@ -221,3 +222,49 @@ def require_mutation_ownership(
     if reasons:
         raise OwnershipFenceRejected("environment ownership fence rejected: " + ", ".join(reasons))
     return record
+
+
+def activate_environment_ownership(
+    session: Session,
+    identity: OwnershipIdentity,
+    *,
+    updated_by: str,
+    apply: bool,
+) -> bool:
+    """Record the first owner of this database; return whether a row is missing.
+
+    Only bootstraps an unowned database. An existing row is verified, never
+    changed: moving ownership between environments is a cutover, which has to
+    fence the current owner first.
+    """
+
+    if identity.expected_epoch is None:
+        raise OwnershipFenceRejected("environment ownership epoch.unconfigured")
+    fingerprint = database_authority_fingerprint(session)
+    if identity.authority_fingerprint != fingerprint:
+        raise OwnershipFenceRejected(
+            "environment ownership authority.mismatch: the configured fingerprint must be "
+            f"{fingerprint}, the SHA-256 of this database's host:port/name"
+        )
+    present = session.scalar(text("SELECT TRUE FROM environment_ownership WHERE singleton IS TRUE"))
+    if not present and not apply:
+        return True
+    if not present:
+        session.execute(
+            text(
+                "INSERT INTO environment_ownership (singleton, authority_fingerprint, "
+                "active_environment, epoch, updated_at, updated_by) "
+                "VALUES (TRUE, :authority, :environment, :epoch, :now, :updated_by) "
+                "ON CONFLICT (singleton) DO NOTHING"
+            ),
+            {
+                "authority": fingerprint,
+                "environment": identity.configured_environment,
+                "epoch": identity.expected_epoch,
+                "now": datetime.now(UTC),
+                "updated_by": updated_by,
+            },
+        )
+    # Also catches a concurrent activation that recorded a different owner.
+    require_mutation_ownership(session, identity)
+    return not present

@@ -166,6 +166,17 @@ sudo podman exec aca-gx10_api_1 alembic heads
 sudo podman logs --since 15m aca-gx10_api_1 2>&1 | grep -c "Telemetry shut down"
 ```
 
+Check that the worker may run jobs. This only reads, and should print
+`gx10 epoch 1: active`:
+
+```bash
+sudo podman exec aca-gx10_worker_1 aca manage activate-ownership
+```
+
+`missing` means no environment owns this database yet, so the worker fails every
+queued job. Record the gx-10 once by adding `--apply`. Healthy containers and a
+successful backup don't show this problem: backups don't use the worker.
+
 From the CLI, once the [`gx10-cli` profile](../PROFILES.md#gx10-cliyaml) is set
 up, `PROFILE=gx10-cli aca operations list` shows the API answering through Caddy.
 

@@ -85,6 +85,9 @@ settings:
       maintenance: aca-gx10-maintenance
     masking_policy: gx10-export-mask-v1
     authority_fingerprint: "${GX10_AUTHORITY_FINGERPRINT}"
+    # Must equal the epoch in environment_ownership, or the worker refuses every
+    # job. `aca manage activate-ownership --apply` records it once per database.
+    ownership_epoch: "${GX10_OWNERSHIP_EPOCH:-1}"
     proxy_url: "http://squid:3128"
     proxy_username: "${GX10_PROXY_USERNAME}"
     proxy_password: "${GX10_PROXY_PASSWORD}"
