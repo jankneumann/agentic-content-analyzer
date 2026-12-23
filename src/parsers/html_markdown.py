@@ -34,6 +34,14 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+# trafilatura's own download limits.
+_FETCH_TIMEOUT_SECONDS = 30
+_FETCH_MAX_BYTES = 20_000_000
+_FETCH_USER_AGENT = (
+    "Mozilla/5.0 (compatible; NewsletterAggregator/1.0; "
+    "+https://github.com/jankneumann/agentic-content-analyzer)"
+)
+
 
 @dataclass
 class QualityValidation:
@@ -52,6 +60,36 @@ class ConversionResult:
     method: str  # "trafilatura", "crawl4ai", or "failed"
     quality: QualityValidation | None = None
     error: str | None = None
+
+
+def _fetch_html(url: str) -> bytes | None:
+    """Download a page, or return None if it is unavailable or oversized.
+
+    Replaces ``trafilatura.fetch_url``, which ignores ``HTTPS_PROXY`` and so
+    never reaches the internet from a host whose only egress is a proxy. The
+    bytes stay undecoded: trafilatura detects the encoding itself.
+    """
+    body = bytearray()
+    try:
+        with httpx.stream(
+            "GET",
+            url,
+            timeout=_FETCH_TIMEOUT_SECONDS,
+            follow_redirects=True,
+            headers={"User-Agent": _FETCH_USER_AGENT},
+        ) as response:
+            if response.status_code != 200:
+                logger.warning(f"Fetching {url} returned HTTP {response.status_code}")
+                return None
+            for chunk in response.iter_bytes():
+                body += chunk
+                if len(body) > _FETCH_MAX_BYTES:
+                    logger.warning(f"Fetching {url} stopped at {_FETCH_MAX_BYTES} bytes")
+                    return None
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        logger.warning(f"Fetching {url} failed: {type(exc).__name__}")
+        return None
+    return bytes(body)
 
 
 def validate_markdown_quality(
@@ -249,23 +287,21 @@ class HtmlMarkdownConverter:
         if not self._check_trafilatura():
             return None
 
-        from trafilatura import extract, fetch_url
+        from trafilatura import extract
 
         try:
             # Get HTML content
             if url and not html:
-                downloaded = fetch_url(url)
-                if not downloaded:
-                    logger.warning(f"Failed to fetch URL: {url}")
-                    return None
-                html = downloaded
+                document: str | bytes | None = _fetch_html(url)
+            else:
+                document = html
 
-            if not html:
+            if not document:
                 return None
 
             # Extract with markdown output
             result = extract(
-                html,
+                document,
                 output_format="markdown",
                 include_formatting=True,
                 include_links=True,
