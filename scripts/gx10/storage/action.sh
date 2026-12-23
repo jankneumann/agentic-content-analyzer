@@ -4,6 +4,8 @@ umask 077
 
 action="${1:-}"
 COMPOSE=(/opt/aca/scripts/gx10/podman-compose.sh)
+PODMAN="${GX10_PODMAN_BIN:-/usr/bin/podman}"
+SCHEDULER="${COMPOSE_PROJECT_NAME:-aca-gx10}_scheduler_1"
 payload="$(mktemp)"
 trap 'rm -f -- "$payload"' EXIT
 head -c 16385 >"$payload"
@@ -13,10 +15,15 @@ jq -e 'type == "object" and (.operation_id | type == "string") and (.trace_id | 
 case "$action" in
   throttle)
     jq -e 'has("scheduled_ingestion_concurrency") and has("pause_nonessential_ingestion") and has("suppress_success_excerpts")' "$payload" >/dev/null
+    # Podman directly, never `podman-compose up`: this runs every minute, and
+    # podman-compose hashes the whole overlay, image pins included. After a
+    # `git pull` or a new pin, `up --no-deps scheduler` stopped and restarted
+    # every container, OpenBao included (which comes back sealed), once per
+    # tick until the next deploy step. Starting a running container is a no-op.
     if [[ "$(jq -r '.pause_nonessential_ingestion' "$payload")" == "true" ]]; then
-      "${COMPOSE[@]}" stop --timeout 45 scheduler >&2
+      "$PODMAN" stop -t 45 "$SCHEDULER" >&2
     else
-      "${COMPOSE[@]}" up -d --no-deps scheduler >&2
+      "$PODMAN" start "$SCHEDULER" >&2
     fi
     ;;
   cleanup)

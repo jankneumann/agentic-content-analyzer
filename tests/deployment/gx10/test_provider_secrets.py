@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "deploy/gx10/openbao/seed-providers-secret.sh"
 RENDERER = ROOT / "deploy/gx10/openbao/render-secrets.sh"
@@ -15,7 +17,12 @@ FIELD_COUNT = 12
 
 
 def _seed(
-    tmp_path: Path, answers: list[str], *, status: str = "404", current: dict | None = None
+    tmp_path: Path,
+    answers: list[str],
+    *,
+    status: str = "404",
+    current: dict | None = None,
+    group: str = "providers",
 ) -> tuple[subprocess.CompletedProcess[str], list[tuple[str, dict]]]:
     token = tmp_path / "token"
     token.write_text("root")
@@ -36,7 +43,7 @@ def _seed(
     )
     (tools / "curl").chmod(0o700)
     result = subprocess.run(
-        [SEED],
+        [SEED, group],
         input="".join(f"{answer}\n" for answer in answers),
         env=os.environ
         | {
@@ -122,3 +129,51 @@ def test_refuses_to_store_a_state_without_any_llm_key(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "without anthropic_api_key" in result.stderr
     assert calls == []
+
+
+NTFY_FORMAT = r"^https://([A-Za-z0-9.-]+)(:[0-9]{1,5})?/[A-Za-z0-9_-]{16,64}$"
+
+
+def test_seed_and_renderer_check_ntfy_url_with_the_same_format() -> None:
+    assert NTFY_FORMAT in SEED.read_text()
+    assert NTFY_FORMAT in RENDERER.read_text()
+
+
+@pytest.mark.parametrize(
+    ("answer", "current"),
+    [
+        ("https://ntfy.sh/short-sekret", {}),
+        ("sekret-topic-without-a-scheme", {}),
+        ("https://ntfy.sh/sekret-topic-0123456789/", {}),
+        # A blank answer keeps the stored value, so a bad one must still be refused.
+        ("", {"ntfy_url": "https://ntfy.sh/short-sekret"}),
+    ],
+)
+def test_refuses_an_ntfy_url_the_renderer_would_reject(
+    tmp_path: Path, answer: str, current: dict
+) -> None:
+    result, calls = _seed(tmp_path, [answer], status="200", current=current, group="alerts")
+
+    assert result.returncode != 0
+    assert "refusing to store ntfy_url" in result.stderr
+    assert "sekret" not in result.stdout + result.stderr
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "stored"),
+    [
+        ("https://ntfy.sh/aca-gx10-0123456789abcdef", True),
+        ("", False),
+        ("-", False),
+    ],
+)
+def test_alerts_seed_stores_a_valid_url_and_always_uploads_the_policy(
+    tmp_path: Path, answer: str, stored: bool
+) -> None:
+    current = {"ntfy_url": "https://ntfy.sh/short"} if answer == "-" else {}
+    result, calls = _seed(tmp_path, [answer], status="200", current=current, group="alerts")
+
+    assert result.returncode == 0, result.stderr
+    assert calls[0][1] == {"data": {"ntfy_url": answer} if stored else {}}
+    assert calls[1][0].endswith("/sys/policies/acl/aca-gx10")
