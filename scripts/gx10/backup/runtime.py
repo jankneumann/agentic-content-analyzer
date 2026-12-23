@@ -50,6 +50,7 @@ _TRACE_ID = TypeAdapter(TraceId)
 
 
 _STDERR_EVIDENCE_LIMIT = 400
+_PRODUCER_STOP_SECONDS = 30
 
 
 def _command_evidence(stderr: bytes) -> str:
@@ -107,6 +108,22 @@ def _safe_command(argv: Sequence[str], *, payload: bytes | None = None) -> bytes
 def _stderr_tail(handle: Any) -> bytes:
     handle.seek(0)
     return bytes(handle.read()[-4096:])
+
+
+def _stop_producer(producer: subprocess.Popen[bytes]) -> None:
+    """Stop a producer without robbing it of its cleanup.
+
+    A filesystem producer holds its store frozen while it copies. SIGKILL
+    gives it no chance to thaw, so it is only the last resort.
+    """
+
+    if producer.poll() is None:
+        producer.terminate()
+    try:
+        producer.wait(timeout=_PRODUCER_STOP_SECONDS)
+    except subprocess.TimeoutExpired:
+        producer.kill()
+        producer.wait()
 
 
 def stream_component(
@@ -182,10 +199,11 @@ def stream_component(
             )
         os.replace(partial, destination)
     except BaseException:
-        for process in (producer, age):
-            if process.poll() is None:
-                process.kill()
-            process.wait()
+        # age first: a producer blocked writing to it then gets SIGPIPE.
+        if age.poll() is None:
+            age.kill()
+        age.wait()
+        _stop_producer(producer)
         partial.unlink(missing_ok=True)
         raise
     finally:
@@ -285,16 +303,23 @@ _ARTIFACT = re.compile(r"^(?P<component>[a-z_]+)-(?P<generation>\d{8}T\d{6}Z)\.a
 
 
 def prune_generations(output_dir: Path, *, keep: int) -> list[str]:
-    """Delete all but the newest `keep` complete-looking generations.
+    """Delete everything older than the newest `keep` complete generations.
 
     Nothing pruned these before, and the local directory reached 112GB in five
     days against a 916GB disk. The quota alone would eventually stop the
     backup, which protects the disk by ending the backups -- not the trade
     anyone wants.
 
-    Only whole generations go, never the newest one, and only artifacts whose
-    names this module wrote. A file it does not recognise is left alone rather
-    than guessed at.
+    Only complete generations count towards `keep`. A failed run still writes
+    the components that worked, and counting those let nine failed runs take
+    every slot: the next success would have deleted all seven generations that
+    could be restored. An artifact is renamed into place only once it is whole,
+    so a generation is complete when every component's file is there.
+
+    Incomplete generations go once they are older than the oldest one kept.
+    Until `keep` complete generations exist, nothing goes. Only artifacts whose
+    names this module wrote are touched; a file it does not recognise is left
+    alone rather than guessed at.
     """
 
     if keep < 1:
@@ -302,15 +327,20 @@ def prune_generations(output_dir: Path, *, keep: int) -> list[str]:
     if not output_dir.is_dir():
         return []
 
-    generations: dict[str, list[Path]] = {}
+    generations: dict[str, dict[str, Path]] = {}
     for path in output_dir.glob("*.age"):
         match = _ARTIFACT.match(path.name)
         if match:
-            generations.setdefault(match.group("generation"), []).append(path)
+            generations.setdefault(match.group("generation"), {})[match.group("component")] = path
+
+    required = {str(component) for component in BackupComponent}
+    complete = sorted(name for name, found in generations.items() if required <= found.keys())
+    if len(complete) < keep:
+        return []
 
     removed: list[str] = []
-    for generation in sorted(generations)[:-keep]:
-        for path in generations[generation]:
+    for generation in sorted(name for name in generations if name < complete[-keep]):
+        for path in generations[generation].values():
             path.unlink()
         removed.append(generation)
     return removed

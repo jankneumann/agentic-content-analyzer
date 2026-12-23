@@ -13,6 +13,7 @@ races the copy. What it must never do is leave a store frozen.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import tarfile
 from io import BytesIO
@@ -99,3 +100,65 @@ def test_a_store_that_will_not_thaw_fails_the_component(tmp_path: Path) -> None:
 def test_every_offline_store_uses_the_same_sequence(service: str) -> None:
     source = COMPONENT.read_text(encoding="utf-8")
     assert f"{service}) paused_tar {service}" in source
+
+
+def test_an_interrupted_copy_still_thaws_the_store(tmp_path: Path) -> None:
+    """A run stopped mid-copy left ClickHouse frozen for nine days."""
+    env = _fixture(tmp_path)
+    # Larger than a pipe buffer, and nobody reads: tar blocks mid-copy.
+    (tmp_path / "srv/clickhouse/big.bin").write_bytes(b"x" * 4_000_000)
+    process = subprocess.Popen(
+        [COMPONENT, "produce", "clickhouse"],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert process.stdout is not None
+        process.stdout.read(1)  # the copy has started
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(timeout=20) == 143
+    finally:
+        process.kill()
+        process.wait()
+    assert _calls(tmp_path)[-1] == "podman unpause aca-gx10_clickhouse_1"
+
+
+def test_a_failed_stream_lets_the_producer_thaw(tmp_path: Path, monkeypatch) -> None:
+    """The quota or a full disk ends the stream from the reading side."""
+    from scripts.gx10.backup import runtime
+
+    env = _fixture(tmp_path)
+    # Several chunks, so the copy is still running when the first is refused.
+    (tmp_path / "srv/clickhouse/big.bin").write_bytes(b"x" * runtime._STREAM_CHUNK * 8)
+    age = tmp_path / "age"
+    age.write_text("#!/bin/sh\nprintf 'age-encryption.org/v1\\n'\nexec cat\n")
+    age.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{env['PATH']}")
+    monkeypatch.setattr(
+        runtime, "component_environment", lambda: env | {"PATH": f"{tmp_path}:{env['PATH']}"}
+    )
+
+    with pytest.raises(runtime.ComponentQuotaExceededError):
+        runtime.stream_component(
+            [str(COMPONENT), "produce", "clickhouse"],
+            recipient="age1test",
+            destination=tmp_path / "clickhouse-20261214T030000Z.age",
+            limit_bytes=1000,
+        )
+
+    assert _calls(tmp_path)[-1] == "podman unpause aca-gx10_clickhouse_1"
+    assert not list(tmp_path.glob(".*.partial"))
+
+
+@pytest.mark.parametrize(("state", "thawed"), [("paused", 3), ("running", 0)])
+def test_thaw_only_touches_frozen_stores(tmp_path: Path, state: str, thawed: int) -> None:
+    env = _fixture(tmp_path)
+    podman = Path(env["GX10_PODMAN_BIN"])
+    fake = podman.read_text().removesuffix("exit 0\n")
+    podman.write_text(f'{fake}[[ "$1" == container ]] && echo {state}\nexit 0\n')
+
+    result = subprocess.run([COMPONENT, "thaw"], env=env, capture_output=True, timeout=20)
+
+    assert result.returncode == 0, result.stderr.decode()
+    assert sum(" unpause " in call for call in _calls(tmp_path)) == thawed
