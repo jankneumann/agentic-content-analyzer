@@ -26,6 +26,8 @@ TARGETS = (
     "status",
     "logs",
     "verify",
+    "prepare-update",
+    "apply-update",
 )
 
 
