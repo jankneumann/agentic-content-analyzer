@@ -599,63 +599,117 @@ class HuggingFacePapersContentIngestionService:
         with get_db() as db:
             for content_data in contents:
                 try:
-                    # Level 1: source_type + source_id (arXiv ID based)
-                    existing = (
-                        db.query(Content)
-                        .filter(
-                            Content.source_type == content_data.source_type,
-                            Content.source_id == content_data.source_id,
-                        )
-                        .first()
-                    )
-
-                    # Level 2: Check if same arXiv paper already ingested
-                    # from ARXIV source type
-                    arxiv_duplicate = None
-                    if not existing and content_data.metadata_json:
-                        arxiv_id = content_data.metadata_json.get("arxiv_id")
-                        if arxiv_id:
-                            arxiv_duplicate = (
-                                db.query(Content)
-                                .filter(
-                                    Content.source_type == ContentSource.ARXIV,
-                                    Content.source_id == arxiv_id,
-                                )
-                                .first()
-                            )
-
-                    # Level 3: content_hash (cross-source)
-                    content_duplicate = None
-                    if not existing and not arxiv_duplicate and content_data.content_hash:
-                        content_duplicate = (
+                    with db.begin_nested():
+                        # Level 1: source_type + source_id (arXiv ID based)
+                        existing = (
                             db.query(Content)
-                            .filter(Content.content_hash == content_data.content_hash)
+                            .filter(
+                                Content.source_type == content_data.source_type,
+                                Content.source_id == content_data.source_id,
+                            )
                             .first()
                         )
 
-                    if existing:
-                        if force_reprocess:
-                            existing.title = content_data.title
-                            existing.author = content_data.author
-                            existing.publication = content_data.publication
-                            existing.published_date = content_data.published_date
-                            existing.markdown_content = content_data.markdown_content
-                            existing.links_json = content_data.links_json
-                            existing.metadata_json = content_data.metadata_json
-                            existing.raw_content = content_data.raw_content
-                            existing.raw_format = content_data.raw_format
-                            existing.content_hash = content_data.content_hash
-                            existing.status = ContentStatus.PARSED
-                            existing.error_message = None
+                        # Level 2: Check if same arXiv paper already ingested
+                        # from ARXIV source type
+                        arxiv_duplicate = None
+                        if not existing and content_data.metadata_json:
+                            arxiv_id = content_data.metadata_json.get("arxiv_id")
+                            if arxiv_id:
+                                arxiv_duplicate = (
+                                    db.query(Content)
+                                    .filter(
+                                        Content.source_type == ContentSource.ARXIV,
+                                        Content.source_id == arxiv_id,
+                                    )
+                                    .first()
+                                )
+
+                        # Level 3: content_hash (cross-source)
+                        content_duplicate = None
+                        if not existing and not arxiv_duplicate and content_data.content_hash:
+                            content_duplicate = (
+                                db.query(Content)
+                                .filter(Content.content_hash == content_data.content_hash)
+                                .first()
+                            )
+
+                        if existing:
+                            if force_reprocess:
+                                existing.title = content_data.title
+                                existing.author = content_data.author
+                                existing.publication = content_data.publication
+                                existing.published_date = content_data.published_date
+                                existing.markdown_content = content_data.markdown_content
+                                existing.links_json = content_data.links_json
+                                existing.metadata_json = content_data.metadata_json
+                                existing.raw_content = content_data.raw_content
+                                existing.raw_format = content_data.raw_format
+                                existing.content_hash = content_data.content_hash
+                                existing.status = ContentStatus.PARSED
+                                existing.error_message = None
+                                db.flush()
+                                count += 1
+                                logger.info(f"Updated for reprocessing: {content_data.title}")
+                            else:
+                                logger.debug(f"Already exists: {content_data.source_id}")
+                            continue
+
+                        if arxiv_duplicate:
+                            # Link as duplicate with canonical reference to arXiv version
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=arxiv_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
                             db.flush()
                             count += 1
-                            logger.info(f"Updated for reprocessing: {content_data.title}")
-                        else:
-                            logger.debug(f"Already exists: {content_data.source_id}")
-                        continue
+                            logger.info(
+                                f"Linked HF paper to arXiv canonical ID {arxiv_duplicate.id}: "
+                                f"{content_data.title}"
+                            )
+                            continue
 
-                    if arxiv_duplicate:
-                        # Link as duplicate with canonical reference to arXiv version
+                        if content_duplicate:
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=content_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
+                            db.flush()
+                            count += 1
+                            logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
+                            continue
+
+                        # New content
                         content = Content(
                             source_type=content_data.source_type,
                             source_id=content_data.source_id,
@@ -671,74 +725,21 @@ class HuggingFacePapersContentIngestionService:
                             raw_format=content_data.raw_format,
                             parser_used=content_data.parser_used,
                             content_hash=content_data.content_hash,
-                            canonical_id=arxiv_duplicate.id,
-                            status=ContentStatus.COMPLETED,
+                            status=ContentStatus.PARSED,
                         )
                         db.add(content)
                         db.flush()
+
+                        # Index for search (fail-safe)
+                        try:
+                            from src.services.indexing import index_content
+
+                            index_content(content, db)
+                        except Exception:
+                            pass
+
                         count += 1
-                        logger.info(
-                            f"Linked HF paper to arXiv canonical ID {arxiv_duplicate.id}: "
-                            f"{content_data.title}"
-                        )
-                        continue
-
-                    if content_duplicate:
-                        content = Content(
-                            source_type=content_data.source_type,
-                            source_id=content_data.source_id,
-                            source_url=content_data.source_url,
-                            title=content_data.title,
-                            author=content_data.author,
-                            publication=content_data.publication,
-                            published_date=content_data.published_date,
-                            markdown_content=content_data.markdown_content,
-                            links_json=content_data.links_json,
-                            metadata_json=content_data.metadata_json,
-                            raw_content=content_data.raw_content,
-                            raw_format=content_data.raw_format,
-                            parser_used=content_data.parser_used,
-                            content_hash=content_data.content_hash,
-                            canonical_id=content_duplicate.id,
-                            status=ContentStatus.COMPLETED,
-                        )
-                        db.add(content)
-                        db.flush()
-                        count += 1
-                        logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
-                        continue
-
-                    # New content
-                    content = Content(
-                        source_type=content_data.source_type,
-                        source_id=content_data.source_id,
-                        source_url=content_data.source_url,
-                        title=content_data.title,
-                        author=content_data.author,
-                        publication=content_data.publication,
-                        published_date=content_data.published_date,
-                        markdown_content=content_data.markdown_content,
-                        links_json=content_data.links_json,
-                        metadata_json=content_data.metadata_json,
-                        raw_content=content_data.raw_content,
-                        raw_format=content_data.raw_format,
-                        parser_used=content_data.parser_used,
-                        content_hash=content_data.content_hash,
-                        status=ContentStatus.PARSED,
-                    )
-                    db.add(content)
-                    db.flush()
-
-                    # Index for search (fail-safe)
-                    try:
-                        from src.services.indexing import index_content
-
-                        index_content(content, db)
-                    except Exception:
-                        pass
-
-                    count += 1
-                    logger.info(f"Ingested HF paper: {content_data.title}")
+                        logger.info(f"Ingested HF paper: {content_data.title}")
 
                 except Exception as e:
                     logger.error(f"Failed to persist {content_data.source_url}: {e}")
