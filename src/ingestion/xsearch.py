@@ -521,9 +521,8 @@ class GrokXContentIngestionService:
         # session or roll back previously flushed items.
         with get_db() as db:
             for thread in threads:
+                savepoint = db.begin_nested()  # wraps dedup + insert
                 try:
-                    db.begin_nested()  # SAVEPOINT — wraps dedup + insert
-
                     source_id = f"xpost:{thread.root_post_id}"
                     existing = None
                     if force_reprocess:
@@ -580,7 +579,8 @@ class GrokXContentIngestionService:
                         f"Ingested X content: id={content.id}, source_id={content_data.source_id}"
                     )
                 except Exception as exc:
-                    db.rollback()  # rolls back to SAVEPOINT, not entire transaction
+                    # Not db.rollback(): that discards the whole transaction.
+                    savepoint.rollback()
                     item_errors.append(
                         IngestionError(
                             code="storage_error",

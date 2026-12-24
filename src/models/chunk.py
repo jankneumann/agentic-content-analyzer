@@ -19,7 +19,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import Mapped, relationship
+from sqlalchemy.orm import Mapped, relationship, validates
 
 from src.models.base import Base
 
@@ -33,6 +33,9 @@ class ChunkType(StrEnum):
     QUOTE = "quote"
     TRANSCRIPT = "transcript"
     SECTION = "section"
+
+
+_HEADING_MAX_CHARS = 500
 
 
 class DocumentChunk(Base):  # type: ignore[valid-type, misc]
@@ -69,8 +72,8 @@ class DocumentChunk(Base):  # type: ignore[valid-type, misc]
     chunk_index = Column(Integer, nullable=False)  # Order within document (0, 1, 2...)
 
     # Structural metadata
-    section_path = Column(String(500), nullable=True)  # "# Heading > ## Subheading"
-    heading_text = Column(String(500), nullable=True)  # Nearest heading above chunk
+    section_path = Column(String(_HEADING_MAX_CHARS), nullable=True)  # "# Heading > ## Subheading"
+    heading_text = Column(String(_HEADING_MAX_CHARS), nullable=True)  # Nearest heading above chunk
     chunk_type = Column(String(50), nullable=False, default=ChunkType.PARAGRAPH)
 
     # Location anchors
@@ -128,6 +131,11 @@ class DocumentChunk(Base):  # type: ignore[valid-type, misc]
         Index("ix_document_chunks_parent_chunk_id", "parent_chunk_id"),
         Index("ix_document_chunks_content_tree", "content_id", "tree_depth"),
     )
+
+    @validates("section_path", "heading_text")
+    def _fit_heading(self, _key: str, value: str | None) -> str | None:
+        """Shorten headings to the column; newsletters style whole paragraphs as one."""
+        return value[:_HEADING_MAX_CHARS] if value else value
 
     def __repr__(self) -> str:
         return (

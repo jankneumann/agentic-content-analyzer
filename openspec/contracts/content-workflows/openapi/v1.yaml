@@ -2115,6 +2115,7 @@ components:
             max_items: { type: integer, minimum: 1 }
             days_back: { type: integer, minimum: 0 }
             after_date: { type: string, format: date-time }
+            before_date: { type: string, format: date-time }
             force_reprocess: { type: boolean, default: false }
 
     RssIngestCommand:

@@ -1,5 +1,5 @@
 // Generated from contracts/openapi/v1.yaml; do not edit.
-export const CONTRACT_SHA256 = "650647824c6a206433e19cb04412fb1658982f1ee2202d8cbad1a12636806b3f" as const;
+export const CONTRACT_SHA256 = "c715ee63dd6a8fee718150baff61073c59332d3135ba6c71e30cb0e6cce6968f" as const;
 
 export type OperationStatus = "queued" | "in_progress" | "completed" | "failed" | "cancelled";
 export type OperationType = "ingestion.execute" | "summarization.run" | "theme_analysis.create" | "digest.create" | "pipeline.run" | "podcast_script.create" | "podcast_audio.create" | "audio_digest.create";
@@ -728,6 +728,7 @@ export interface GmailIngestCommand extends ConfiguredSourceCommandBase {
   max_items?: number;
   days_back?: number;
   after_date?: string;
+  before_date?: string;
   force_reprocess?: boolean;
 }
 

@@ -1679,6 +1679,10 @@ async def run_worker(
     from src.config.settings import get_settings
 
     retention_settings = get_settings()
+    # The gx-10 also runs this loop in its scheduler and maintenance containers,
+    # which hold no provider keys or source credentials. They share the
+    # maintenance ticks; a job they claimed would fail for want of a credential.
+    claims_jobs = retention_settings.gx10_process_role in (None, "worker")
 
     # Set up LISTEN for immediate job notification
     notify_event = asyncio.Event()
@@ -1706,7 +1710,7 @@ async def run_worker(
     last_alert_at = float("-inf")
     last_langfuse_retention_at: float | None = None
     loop = asyncio.get_running_loop()
-    logger.info(f"Embedded worker started (concurrency={concurrency})")
+    logger.info(f"Embedded worker started (concurrency={concurrency}, claims_jobs={claims_jobs})")
 
     try:
         while True:
@@ -1830,7 +1834,7 @@ async def run_worker(
 
             # How many slots available?
             available = concurrency - len(active_tasks)
-            if available > 0:
+            if claims_jobs and available > 0:
                 jobs = await _claim_jobs(conn, batch_size=available)
                 for job in jobs:
                     task = asyncio.create_task(_process_claimed_job(asyncpg_url, job))

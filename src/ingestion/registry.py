@@ -516,6 +516,23 @@ def _max_entries(sources: tuple[SourceBase, ...]) -> int | None:
     return max(values) if values else None
 
 
+def _gmail_plan(
+    sources: tuple[SourceBase, ...], period_start: datetime, period_end: datetime
+) -> tuple[IngestCommandBase, ...]:
+    # Mail can be fetched for a past period, unlike a feed that only lists its
+    # newest entries, so the end matters when a missed day is caught up.
+    return tuple(
+        GmailIngestCommand(
+            configured_sources=[source.model_dump(mode="json")],
+            query=getattr(source, "query", None),
+            max_items=getattr(source, "max_results", None),
+            after_date=period_start,
+            before_date=period_end,
+        )
+        for source in sources
+    )
+
+
 def _obsidian_plan(
     sources: tuple[SourceBase, ...],
     _period_start: datetime,
@@ -608,19 +625,13 @@ def _default_descriptors() -> tuple[SourceDescriptor, ...]:
                     query=c.query,
                     max_results=c.max_items,
                     after_date=c.after_date or _after_date(c.days_back),
+                    before_date=c.before_date,
                     force_reprocess=c.force_reprocess,
                 ),
             ),
             frozenset({ContentSource.GMAIL}),
             True,
-            scheduled_command_planner=_each_plan(
-                GmailIngestCommand,
-                lambda source, after_date: {
-                    "query": getattr(source, "query", None),
-                    "max_items": getattr(source, "max_results", None),
-                    "after_date": after_date,
-                },
-            ),
+            scheduled_command_planner=_gmail_plan,
             config_matcher=_is(GmailSource),
             config_accessor=_get("get_gmail_sources"),
             readiness_resolver=_gmail_readiness,
