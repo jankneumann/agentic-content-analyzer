@@ -124,6 +124,7 @@ class TestIngestGmail:
         mock_service.ingest_content.assert_called_once_with(
             query="label:test",
             max_results=5,
+            before_date=None,
             after_date=after,
             force_reprocess=True,
         )

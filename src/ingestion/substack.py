@@ -698,51 +698,101 @@ class SubstackContentIngestionService:
         with get_db() as db:
             for content_data, _source_result in contents:
                 try:
-                    existing = (
-                        db.query(Content)
-                        .filter(
-                            Content.source_type == content_data.source_type,
-                            Content.source_id == content_data.source_id,
-                        )
-                        .first()
-                    )
-
-                    substack_duplicate = None
-                    if not existing:
-                        canonical_url = normalize_substack_url(content_data.source_url)
-                        substack_duplicate = find_existing_substack_content(db, canonical_url)
-
-                    content_duplicate = None
-                    if not existing and not substack_duplicate and content_data.content_hash:
-                        content_duplicate = (
+                    # A savepoint per item: rolling the session back would also
+                    # discard every item stored before the one that failed.
+                    with db.begin_nested():
+                        existing = (
                             db.query(Content)
-                            .filter(Content.content_hash == content_data.content_hash)
+                            .filter(
+                                Content.source_type == content_data.source_type,
+                                Content.source_id == content_data.source_id,
+                            )
                             .first()
                         )
 
-                    if existing:
-                        if force_reprocess:
-                            _overwrite_content(existing, content_data)
-                            existing.status = ContentStatus.PARSED
-                            existing.error_message = None
-                            count += 1
-                            logger.info(f"Updated for reprocessing: {content_data.title}")
-                            continue
-                        if is_teaser_upgrade(existing, content_data):
-                            _upgrade_teaser(db, existing, content_data)
-                            count += 1
-                            logger.info(
-                                "substack.teaser_upgraded: stored the full paid body of "
+                        substack_duplicate = None
+                        if not existing:
+                            canonical_url = normalize_substack_url(content_data.source_url)
+                            substack_duplicate = find_existing_substack_content(db, canonical_url)
+
+                        content_duplicate = None
+                        if not existing and not substack_duplicate and content_data.content_hash:
+                            content_duplicate = (
+                                db.query(Content)
+                                .filter(Content.content_hash == content_data.content_hash)
+                                .first()
+                            )
+
+                        if existing:
+                            if force_reprocess:
+                                _overwrite_content(existing, content_data)
+                                existing.status = ContentStatus.PARSED
+                                existing.error_message = None
+                                count += 1
+                                logger.info(f"Updated for reprocessing: {content_data.title}")
+                                continue
+                            if is_teaser_upgrade(existing, content_data):
+                                _upgrade_teaser(db, existing, content_data)
+                                count += 1
+                                logger.info(
+                                    "substack.teaser_upgraded: stored the full paid body of "
+                                    f"{content_data.source_id}"
+                                )
+                                continue
+                            logger.debug(
+                                "Content already exists (use --force to reprocess): "
                                 f"{content_data.source_id}"
                             )
                             continue
-                        logger.debug(
-                            "Content already exists (use --force to reprocess): "
-                            f"{content_data.source_id}"
-                        )
-                        continue
 
-                    if substack_duplicate:
+                        if substack_duplicate:
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=substack_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
+                            count += 1
+                            logger.info(f"Linked duplicate to canonical ID {substack_duplicate.id}")
+                            continue
+
+                        if content_duplicate:
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=content_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
+                            count += 1
+                            logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
+                            continue
+
                         content = Content(
                             source_type=content_data.source_type,
                             source_id=content_data.source_id,
@@ -758,69 +808,21 @@ class SubstackContentIngestionService:
                             raw_format=content_data.raw_format,
                             parser_used=content_data.parser_used,
                             content_hash=content_data.content_hash,
-                            canonical_id=substack_duplicate.id,
-                            status=ContentStatus.COMPLETED,
+                            status=ContentStatus.PARSED,
                         )
                         db.add(content)
+                        db.flush()  # Ensure content.id is assigned for indexing
+
+                        # Index for search (fail-safe — never blocks ingestion)
+                        from src.services.indexing import index_content
+
+                        index_content(content, db)
+
                         count += 1
-                        logger.info(f"Linked duplicate to canonical ID {substack_duplicate.id}")
-                        continue
-
-                    if content_duplicate:
-                        content = Content(
-                            source_type=content_data.source_type,
-                            source_id=content_data.source_id,
-                            source_url=content_data.source_url,
-                            title=content_data.title,
-                            author=content_data.author,
-                            publication=content_data.publication,
-                            published_date=content_data.published_date,
-                            markdown_content=content_data.markdown_content,
-                            links_json=content_data.links_json,
-                            metadata_json=content_data.metadata_json,
-                            raw_content=content_data.raw_content,
-                            raw_format=content_data.raw_format,
-                            parser_used=content_data.parser_used,
-                            content_hash=content_data.content_hash,
-                            canonical_id=content_duplicate.id,
-                            status=ContentStatus.COMPLETED,
-                        )
-                        db.add(content)
-                        count += 1
-                        logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
-                        continue
-
-                    content = Content(
-                        source_type=content_data.source_type,
-                        source_id=content_data.source_id,
-                        source_url=content_data.source_url,
-                        title=content_data.title,
-                        author=content_data.author,
-                        publication=content_data.publication,
-                        published_date=content_data.published_date,
-                        markdown_content=content_data.markdown_content,
-                        links_json=content_data.links_json,
-                        metadata_json=content_data.metadata_json,
-                        raw_content=content_data.raw_content,
-                        raw_format=content_data.raw_format,
-                        parser_used=content_data.parser_used,
-                        content_hash=content_data.content_hash,
-                        status=ContentStatus.PARSED,
-                    )
-                    db.add(content)
-                    db.flush()  # Ensure content.id is assigned for indexing
-
-                    # Index for search (fail-safe — never blocks ingestion)
-                    from src.services.indexing import index_content
-
-                    index_content(content, db)
-
-                    count += 1
-                    logger.info(f"Ingested: {content_data.title}")
+                        logger.info(f"Ingested: {content_data.title}")
 
                 except Exception as exc:
                     logger.error(f"Error storing content: {exc}")
-                    db.rollback()
                     persistence_errors.append(
                         IngestionError(
                             code="persistence_error",

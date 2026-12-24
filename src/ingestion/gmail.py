@@ -8,7 +8,8 @@ import base64
 import json
 import os.path
 import tempfile
-from datetime import datetime
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +173,35 @@ def _write_token_file(path: str, content: str) -> None:
         logger.warning("Gmail OAuth state not written to %s: %s", path, exc.strerror)
 
 
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _arrival_days(
+    after: datetime | None, before: datetime | None
+) -> Iterator[tuple[datetime | None, datetime | None]]:
+    """Split a range into days; without a start there is only one open range."""
+    if after is None:
+        yield None, before
+        return
+    start = _utc(after)
+    end = _utc(before) if before else datetime.now(UTC)
+    while start < end:
+        next_start = min(start + timedelta(days=1), end)
+        yield start, next_start
+        start = next_start
+
+
+def _arrival_query(query: str, start: datetime | None, end: datetime | None) -> str:
+    # Gmail reads a plain date as midnight in California; a timestamp is exact.
+    # One second early, because after: does not promise to include its own second.
+    if start is not None:
+        query = f"{query} after:{int(start.timestamp()) - 1}"
+    if end is not None:
+        query = f"{query} before:{int(_utc(end).timestamp())}"
+    return query
+
+
 class GmailClient:
     """Gmail API client for fetching newsletters."""
 
@@ -326,72 +356,42 @@ class GmailClient:
         query: str = "label:newsletters-ai",
         max_results: int = 10,
         after_date: datetime | None = None,
+        before_date: datetime | None = None,
     ) -> list[ContentData]:
         """
         Fetch newsletters from Gmail as ContentData (unified Content model).
 
-        Paginates through Gmail API results using nextPageToken until
-        max_results messages are collected or no more pages remain.
+        With after_date, each day of arrival is searched on its own, so a busy
+        day cannot use up the limit of the days before it. Without it, the
+        newest messages are fetched.
 
         Args:
             query: Gmail search query (default: emails with 'newsletters' label)
-            max_results: Maximum number of emails to fetch
-            after_date: Only fetch emails after this date
+            max_results: Maximum number of emails to fetch, per day if after_date is set
+            after_date: Only fetch emails that arrived at or after this time
+            before_date: Only fetch emails that arrived before this time
 
         Returns:
             List of ContentData objects ready for Content table
         """
         try:
-            # Build query with date filter if provided
-            full_query = query
-            if after_date:
-                date_str = after_date.strftime("%Y/%m/%d")
-                full_query = f"{query} after:{date_str}"
+            message_ids: list[str] = []
+            for start, end in _arrival_days(after_date, before_date):
+                full_query = _arrival_query(query, start, end)
+                logger.info(f"Fetching content with query: {full_query}")
+                message_ids.extend(self._list_message_ids(full_query, max_results))
 
-            logger.info(f"Fetching content with query: {full_query}")
-
-            # Paginate through Gmail API results
-            # Gmail API maxResults per page is capped at 500, but we use
-            # min(max_results, 100) per page for reasonable batch sizes.
-            all_messages: list[dict] = []
-            page_token: str | None = None
-            page_size = min(max_results, 100)
-
-            while len(all_messages) < max_results:
-                list_kwargs: dict = {
-                    "userId": "me",
-                    "q": full_query,
-                    "maxResults": min(page_size, max_results - len(all_messages)),
-                }
-                if page_token:
-                    list_kwargs["pageToken"] = page_token
-
-                results = self.service.users().messages().list(**list_kwargs).execute()
-
-                messages = results.get("messages", [])
-                if not messages:
-                    break
-
-                all_messages.extend(messages)
-                page_token = results.get("nextPageToken")
-
-                if not page_token:
-                    break
-
-            logger.info(f"Found {len(all_messages)} messages across API pages")
-
-            if not all_messages:
-                return []
+            logger.info(f"Found {len(message_ids)} messages")
 
             # Fetch and parse each message
             contents = []
-            for msg in all_messages:
+            for message_id in dict.fromkeys(message_ids):
                 try:
-                    content_data = self._fetch_and_parse_content(msg["id"])
+                    content_data = self._fetch_and_parse_content(message_id)
                     if content_data:
                         contents.append(content_data)
                 except Exception as e:
-                    logger.error(f"Error parsing message {msg['id']}: {e}")
+                    logger.error(f"Error parsing message {message_id}: {e}")
                     continue
 
             logger.info(f"Successfully parsed {len(contents)} content items")
@@ -400,6 +400,26 @@ class GmailClient:
         except HttpError as error:
             logger.error(f"Gmail API error: {error}")
             raise
+
+    def _list_message_ids(self, query: str, limit: int) -> list[str]:
+        """Return up to ``limit`` matching message IDs, newest first."""
+        message_ids: list[str] = []
+        page_token: str | None = None
+        while len(message_ids) < limit:
+            # Gmail allows 500 per page; 100 keeps the batches reasonable.
+            list_kwargs: dict = {
+                "userId": "me",
+                "q": query,
+                "maxResults": min(100, limit - len(message_ids)),
+            }
+            if page_token:
+                list_kwargs["pageToken"] = page_token
+            results = self.service.users().messages().list(**list_kwargs).execute()
+            message_ids.extend(message["id"] for message in results.get("messages", []))
+            page_token = results.get("nextPageToken")
+            if not page_token:
+                break
+        return message_ids
 
     def _fetch_and_parse_content(self, message_id: str) -> ContentData | None:
         """
@@ -429,8 +449,14 @@ class GmailClient:
             date_str = headers.get("Date", "")
             message_id_header = headers.get("Message-ID", message_id)
 
-            # Parse date
-            published_date = self._parse_date(date_str)
+            # Arrival rather than the Date header: digests select by this date, and
+            # mail is fetched by arrival, so the two must fall on the same day.
+            arrived_ms = message.get("internalDate")
+            published_date = (
+                datetime.fromtimestamp(int(arrived_ms) / 1000, UTC)
+                if arrived_ms
+                else self._parse_date(date_str)
+            )
 
             # Extract sender name and email
             sender_email = sender
@@ -527,6 +553,7 @@ class GmailContentIngestionService:
         query: str = "label:newsletters-ai",
         max_results: int = 10,
         after_date: datetime | None = None,
+        before_date: datetime | None = None,
         force_reprocess: bool = False,
     ) -> IngestionResponse:
         """
@@ -534,8 +561,9 @@ class GmailContentIngestionService:
 
         Args:
             query: Gmail search query
-            max_results: Maximum number to fetch
-            after_date: Only fetch after this date
+            max_results: Maximum number to fetch, per day if after_date is set
+            after_date: Only fetch mail that arrived at or after this time
+            before_date: Only fetch mail that arrived before this time
             force_reprocess: If True, reprocess existing content (updates data and resets status)
 
         Returns:
@@ -545,7 +573,7 @@ class GmailContentIngestionService:
 
         # Fetch content
         contents = self.client.fetch_content(
-            query=query, max_results=max_results, after_date=after_date
+            query=query, max_results=max_results, after_date=after_date, before_date=before_date
         )
 
         fetch_result = SourceFetchResult(url=query, name="gmail")
@@ -586,53 +614,116 @@ class GmailContentIngestionService:
 
             for content_data in contents:
                 try:
-                    # Check if already exists by source_type + source_id (unique composite)
-                    existing = existing_by_source_id.get(
-                        (content_data.source_type, content_data.source_id)
-                    )
+                    # A savepoint per item: rolling the session back would also
+                    # discard every item stored before the one that failed.
+                    with db.begin_nested():
+                        # Check if already exists by source_type + source_id (unique composite)
+                        existing = existing_by_source_id.get(
+                            (content_data.source_type, content_data.source_id)
+                        )
 
-                    substack_duplicate = None
-                    if not existing and content_data.source_url:
-                        canonical_url = normalize_substack_url(content_data.source_url)
-                        substack_duplicate = find_existing_substack_content(db, canonical_url)
+                        substack_duplicate = None
+                        if not existing and content_data.source_url:
+                            canonical_url = normalize_substack_url(content_data.source_url)
+                            substack_duplicate = find_existing_substack_content(db, canonical_url)
 
-                    # If not found by source_id, check by content_hash (cross-source duplicate)
-                    content_duplicate = None
-                    if not existing and not substack_duplicate and content_data.content_hash:
-                        content_duplicate = existing_by_content_hash.get(content_data.content_hash)
+                        # If not found by source_id, check by content_hash (cross-source duplicate)
+                        content_duplicate = None
+                        if not existing and not substack_duplicate and content_data.content_hash:
+                            content_duplicate = existing_by_content_hash.get(
+                                content_data.content_hash
+                            )
 
-                    if existing:
-                        if force_reprocess:
-                            # Update existing content and reset status for reprocessing
-                            existing.title = content_data.title
-                            existing.author = content_data.author
-                            existing.publication = content_data.publication
-                            existing.published_date = content_data.published_date
-                            existing.markdown_content = content_data.markdown_content
-                            existing.links_json = content_data.links_json
-                            existing.metadata_json = content_data.metadata_json
-                            existing.raw_content = content_data.raw_content
-                            existing.raw_format = content_data.raw_format
-                            existing.parser_used = content_data.parser_used
-                            existing.content_hash = content_data.content_hash
-                            existing.status = ContentStatus.PARSED
-                            existing.error_message = None
+                        if existing:
+                            if force_reprocess:
+                                # Update existing content and reset status for reprocessing
+                                existing.title = content_data.title
+                                existing.author = content_data.author
+                                existing.publication = content_data.publication
+                                existing.published_date = content_data.published_date
+                                existing.markdown_content = content_data.markdown_content
+                                existing.links_json = content_data.links_json
+                                existing.metadata_json = content_data.metadata_json
+                                existing.raw_content = content_data.raw_content
+                                existing.raw_format = content_data.raw_format
+                                existing.parser_used = content_data.parser_used
+                                existing.content_hash = content_data.content_hash
+                                existing.status = ContentStatus.PARSED
+                                existing.error_message = None
+                                count += 1
+                                logger.info(f"Updated for reprocessing: {content_data.title}")
+                                continue
+                            else:
+                                logger.debug(
+                                    f"Content already exists (use --force to reprocess): "
+                                    f"{content_data.source_id}"
+                                )
+                                continue
+
+                        elif substack_duplicate:
+                            logger.info(
+                                f"Substack URL duplicate detected: '{content_data.title}' "
+                                f"matches existing content ID {substack_duplicate.id}"
+                            )
+
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=substack_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
                             count += 1
-                            logger.info(f"Updated for reprocessing: {content_data.title}")
-                            continue
-                        else:
-                            logger.debug(
-                                f"Content already exists (use --force to reprocess): "
-                                f"{content_data.source_id}"
+                            logger.info(
+                                f"Linked Substack duplicate to canonical ID {substack_duplicate.id}"
                             )
                             continue
 
-                    elif substack_duplicate:
-                        logger.info(
-                            f"Substack URL duplicate detected: '{content_data.title}' "
-                            f"matches existing content ID {substack_duplicate.id}"
-                        )
+                        elif content_duplicate:
+                            # Found duplicate by content hash from different source
+                            logger.info(
+                                f"Content duplicate detected: '{content_data.title}' "
+                                f"matches existing content ID {content_duplicate.id} "
+                                f"(source: {content_duplicate.source_type.value})"
+                            )
 
+                            # Create content but link to canonical version
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                metadata_json=content_data.metadata_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=content_duplicate.id,  # Link to canonical
+                                status=ContentStatus.COMPLETED,  # Mark as completed (duplicate)
+                            )
+                            db.add(content)
+                            count += 1
+                            logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
+                            continue
+
+                        # Create new content
                         content = Content(
                             source_type=content_data.source_type,
                             source_id=content_data.source_id,
@@ -648,84 +739,25 @@ class GmailContentIngestionService:
                             raw_format=content_data.raw_format,
                             parser_used=content_data.parser_used,
                             content_hash=content_data.content_hash,
-                            canonical_id=substack_duplicate.id,
-                            status=ContentStatus.COMPLETED,
+                            status=ContentStatus.PARSED,  # Ready for summarization
                         )
+
                         db.add(content)
+                        db.flush()  # Ensure content.id is assigned for indexing
+
+                        # Index for search (fail-safe — never blocks ingestion)
+                        try:
+                            from src.services.indexing import index_content
+
+                            index_content(content, db)
+                        except Exception:
+                            pass
+
                         count += 1
-                        logger.info(
-                            f"Linked Substack duplicate to canonical ID {substack_duplicate.id}"
-                        )
-                        continue
-
-                    elif content_duplicate:
-                        # Found duplicate by content hash from different source
-                        logger.info(
-                            f"Content duplicate detected: '{content_data.title}' "
-                            f"matches existing content ID {content_duplicate.id} "
-                            f"(source: {content_duplicate.source_type.value})"
-                        )
-
-                        # Create content but link to canonical version
-                        content = Content(
-                            source_type=content_data.source_type,
-                            source_id=content_data.source_id,
-                            source_url=content_data.source_url,
-                            title=content_data.title,
-                            author=content_data.author,
-                            publication=content_data.publication,
-                            published_date=content_data.published_date,
-                            markdown_content=content_data.markdown_content,
-                            links_json=content_data.links_json,
-                            metadata_json=content_data.metadata_json,
-                            raw_content=content_data.raw_content,
-                            raw_format=content_data.raw_format,
-                            parser_used=content_data.parser_used,
-                            content_hash=content_data.content_hash,
-                            canonical_id=content_duplicate.id,  # Link to canonical
-                            status=ContentStatus.COMPLETED,  # Mark as completed (duplicate)
-                        )
-                        db.add(content)
-                        count += 1
-                        logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
-                        continue
-
-                    # Create new content
-                    content = Content(
-                        source_type=content_data.source_type,
-                        source_id=content_data.source_id,
-                        source_url=content_data.source_url,
-                        title=content_data.title,
-                        author=content_data.author,
-                        publication=content_data.publication,
-                        published_date=content_data.published_date,
-                        markdown_content=content_data.markdown_content,
-                        links_json=content_data.links_json,
-                        metadata_json=content_data.metadata_json,
-                        raw_content=content_data.raw_content,
-                        raw_format=content_data.raw_format,
-                        parser_used=content_data.parser_used,
-                        content_hash=content_data.content_hash,
-                        status=ContentStatus.PARSED,  # Ready for summarization
-                    )
-
-                    db.add(content)
-                    db.flush()  # Ensure content.id is assigned for indexing
-
-                    # Index for search (fail-safe — never blocks ingestion)
-                    try:
-                        from src.services.indexing import index_content
-
-                        index_content(content, db)
-                    except Exception:
-                        pass
-
-                    count += 1
-                    logger.info(f"Ingested: {content_data.title}")
+                        logger.info(f"Ingested: {content_data.title}")
 
                 except Exception as e:
                     logger.error(f"Error storing content: {e}")
-                    db.rollback()
                     persist_errors.append(
                         IngestionError(
                             code="persistence_error",

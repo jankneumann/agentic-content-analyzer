@@ -69,7 +69,10 @@ def index_content(
 
     with operation_stage("search.index", OperationStage.INDEX) as evidence:
         try:
-            _index_content_impl(content, db)
+            # A failed write would otherwise leave the caller's transaction
+            # unusable, and the content it holds would be lost with it.
+            with db.begin_nested():
+                _index_content_impl(content, db)
         except Exception as error:
             evidence.fail(error, error_code="content_index_failed", retryable=True)
             logger.error("Search indexing failed", exc_info=True)

@@ -17,7 +17,7 @@ from pydantic import (
     model_validator,
 )
 
-CONTRACT_SHA256 = "650647824c6a206433e19cb04412fb1658982f1ee2202d8cbad1a12636806b3f"
+CONTRACT_SHA256 = "c715ee63dd6a8fee718150baff61073c59332d3135ba6c71e30cb0e6cce6968f"
 
 TRACEPARENT_PATTERN = re.compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
 TRACESTATE_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_*/-]{0,255}$")
@@ -220,6 +220,7 @@ COMMAND_FIELD_SCHEMAS: dict[str, dict[str, Any]] = {
             "force_reprocess": {"type": "boolean", "default": False},
             "kind": {"type": "string", "const": "gmail"},
             "query": {"type": "string"},
+            "before_date": {"type": "string", "format": "date-time"},
         },
         "required": ["kind"],
     },
@@ -1109,6 +1110,7 @@ class GmailIngestCommand(ConfiguredSourceCommandBase):
     max_items: int | None = Field(None, ge=1)
     days_back: int | None = Field(None, ge=0)
     after_date: datetime | None = None
+    before_date: datetime | None = None
     force_reprocess: bool = False
 
 

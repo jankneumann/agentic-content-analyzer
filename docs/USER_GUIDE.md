@@ -731,6 +731,9 @@ Examples:
 # Ingest the last 3 days of RSS, max 20 per feed
 aca ingest rss --days-back 3 --max-items 20
 
+# Gmail for past days, by arrival time; --max-items applies to each day
+aca ingest gmail --after-date 2026-12-10T00:00:00Z --before-date 2026-12-12T00:00:00Z --max-items 50
+
 # Search X/Twitter with a custom prompt
 aca ingest x-search --prompt "AI agent frameworks launched this week"
 

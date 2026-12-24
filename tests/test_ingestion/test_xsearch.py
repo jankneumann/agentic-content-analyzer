@@ -428,8 +428,9 @@ class TestGrokXContentIngestionService:
         assert result.errors[0].code == "storage_error"
         assert "bbb" in result.errors[0].message
         assert result.status == "partial"
-        # rollback should have been called for the bad thread
-        mock_db.rollback.assert_called_once()
+        # Only the bad thread's savepoint: Session.rollback() discards every thread
+        mock_db.begin_nested.return_value.rollback.assert_called_once()
+        mock_db.rollback.assert_not_called()
         # commit for the good thread
         mock_db.commit.assert_called_once()
 

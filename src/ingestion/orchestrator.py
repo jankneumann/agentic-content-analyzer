@@ -76,6 +76,7 @@ def ingest_gmail(
     query: str | None = None,
     max_results: int | None = None,
     after_date: datetime | None = None,
+    before_date: datetime | None = None,
     force_reprocess: bool = False,
 ) -> IngestionResponse:
     """Ingest newsletters from Gmail.
@@ -88,8 +89,10 @@ def ingest_gmail(
 
     Args:
         query: Gmail search query. None = use sources.d config.
-        max_results: Maximum number of emails to fetch. None = use sources.d config.
-        after_date: Only fetch emails after this date.
+        max_results: Maximum number of emails to fetch, per day of arrival when
+            after_date is given. None = use sources.d config.
+        after_date: Only fetch emails that arrived at or after this time.
+        before_date: Only fetch emails that arrived before this time.
         force_reprocess: Force reprocess existing content.
 
     Returns:
@@ -148,6 +151,7 @@ def ingest_gmail(
         query=query,
         max_results=max_results,
         after_date=after_date,
+        before_date=before_date,
         force_reprocess=force_reprocess,
     )
     if isinstance(count, IngestionResponse):
