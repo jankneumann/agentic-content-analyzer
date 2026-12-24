@@ -205,6 +205,14 @@ def test_squid_runs_unprivileged_on_a_read_only_root() -> None:
     assert re.search(r"^pid_filename /tmp/squid\.pid$", config, re.MULTILINE)
 
 
+def test_squid_waits_as_long_as_a_model_call_may_stay_silent() -> None:
+    """read_timeout also ends idle CONNECT tunnels, and a non-streaming model
+    call is silent until it is done. At 30 seconds, long summaries were cut."""
+    config = (ROOT / "deploy/gx10/squid/squid.conf").read_text(encoding="utf-8")
+    match = re.search(r"^read_timeout (\d+) minutes$", config, re.MULTILINE)
+    assert match and int(match.group(1)) > 10
+
+
 def test_renderer_hands_container_read_secrets_to_the_consuming_image_user() -> None:
     renderer = (ROOT / "deploy/gx10/openbao/render-secrets.sh").read_text(encoding="utf-8")
     assert "REDIS_ACL_OWNER=(-o 999 -g 1000)" in renderer
