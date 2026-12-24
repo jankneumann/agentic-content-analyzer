@@ -110,7 +110,7 @@ def check_topology(compose: dict[str, Any], errors: list[str]) -> None:
         command = " ".join(services[name].get("healthcheck", {}).get("test", []))
         if "gx10-role-ready" not in command:
             errors.append(f"{name}: active dependency readiness missing")
-    for name in (*STATEFUL_SERVICES, "langfuse-web", "langfuse-worker", "squid"):
+    for name in (*STATEFUL_SERVICES, "langfuse-web", "langfuse-worker", "embeddings", "squid"):
         ports = services[name].get("ports", [])
         if ports:
             errors.append(f"{name}: internal port published")

@@ -304,3 +304,45 @@ class TestGetEmbeddingProvider:
 
         with pytest.raises(ValueError, match="Unknown embedding provider"):
             get_embedding_provider("unknown_provider", "test")
+
+
+# ---------------------------------------------------------------------------
+# Embedding server
+# ---------------------------------------------------------------------------
+
+
+class TestServerEmbeddingProvider:
+    @pytest.mark.asyncio
+    async def test_batches_and_keeps_the_input_order(self, monkeypatch):
+        import httpx
+
+        from src.services.embedding import ServerEmbeddingProvider
+
+        # A proxy must be ignored: the server has an internal address.
+        monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+        batches = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            import json
+
+            inputs = json.loads(request.content)["input"]
+            batches.append(len(inputs))
+            data = [{"index": i, "embedding": [float(t)]} for i, t in enumerate(inputs)]
+            return httpx.Response(200, json={"data": data[::-1]})
+
+        client = httpx.AsyncClient
+        with patch("src.services.embedding.httpx.AsyncClient") as factory:
+            factory.side_effect = lambda **kw: client(transport=httpx.MockTransport(respond), **kw)
+            provider = ServerEmbeddingProvider("m", "http://embeddings:8080/")
+            vectors = await provider.embed_batch([str(n) for n in range(70)])
+
+        assert batches == [32, 32, 6]
+        assert vectors == [[float(n)] for n in range(70)]
+        assert factory.call_args.kwargs["trust_env"] is False
+
+    def test_needs_an_address(self, monkeypatch):
+        from src.services import embedding
+
+        monkeypatch.setattr(embedding, "get_settings", lambda: MagicMock(embedding_base_url=None))
+        with pytest.raises(ValueError, match="EMBEDDING_BASE_URL"):
+            embedding._get_cached_embedding_provider.__wrapped__("server", "m")

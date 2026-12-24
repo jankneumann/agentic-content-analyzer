@@ -64,6 +64,14 @@ settings:
     langfuse_trace_retention_slice_hours: 24
     langfuse_trace_retention_lookback_days: 400
 
+  # The `embeddings` container. bge-small reads the 512 tokens a chunk can hold;
+  # the base profile's MiniLM stops at 256 and ignores the rest.
+  search:
+    embedding_provider: server
+    embedding_model: BAAI/bge-small-en-v1.5
+    embedding_dimensions: 384
+    embedding_base_url: http://embeddings:8080
+
   api_keys:
     anthropic_api_key: "${ANTHROPIC_API_KEY:-}"
     openai_api_key: "${OPENAI_API_KEY:-}"

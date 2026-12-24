@@ -51,6 +51,7 @@ already down: `prepare-update` needs a running stack to back up.
 |---|---|---|
 | Repository at `/opt/aca` (scripts, units, compose file) | `git pull` | 3 |
 | Host venv `/opt/aca/.venv` (backup and maintenance units run it) | `uv sync --frozen` | 3 |
+| Search model and its server image | `make embedding-model` (also run by `start`) | 4 |
 | App image for `api`, `worker`, `scheduler`, `maintenance` | `make image` + pin + `make image-pins` | 4 |
 | systemd units, timers, tmpfiles | `make install` | 5 |
 | Rendered runtime secrets | `aca-gx10-secrets.service` | 6 |

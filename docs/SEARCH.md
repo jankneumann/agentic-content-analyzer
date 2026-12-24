@@ -72,6 +72,7 @@ curl http://localhost:8000/api/v1/search/chunks/42
 | Provider | Model | Dimensions | Max Tokens | Cost |
 |----------|-------|-----------|------------|------|
 | `local` (default) | all-MiniLM-L6-v2 | 384 | 256 | Free |
+| `server` (gx-10) | BAAI/bge-small-en-v1.5 | 384 | 512 | Free |
 | `openai` | text-embedding-3-small | 1536 | 8191 | $0.02/1M |
 | `voyage` | voyage-3 | 1024 | 32000 | $0.06/1M |
 | `cohere` | embed-english-v3.0 | 1024 | 512 | $0.10/1M |
@@ -82,6 +83,14 @@ EMBEDDING_PROVIDER=openai
 EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
 ```
+
+**Embedding server.** `EMBEDDING_PROVIDER=server` calls a self-hosted server with an
+OpenAI-style `/v1/embeddings` endpoint at `EMBEDDING_BASE_URL`. The gx-10 runs Hugging
+Face Text Embeddings Inference in the `embeddings` container, on the CPU, with no
+internet access. `make embedding-model` downloads the pinned model to
+`/var/lib/aca/gx10/models`; `prepare-update` and `start` run it for you. If the server is down,
+content is still imported and searchable by keyword. Fill the gap afterwards with
+`aca manage backfill-chunks --embed-only`.
 
 ### Reranking (Optional)
 
