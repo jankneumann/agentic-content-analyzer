@@ -1056,62 +1056,87 @@ class BlogContentIngestionService:
         with get_db() as db:
             for content_data in contents:
                 try:
-                    # Level 1: source_type + source_id
-                    existing = (
-                        db.query(Content)
-                        .filter(
-                            Content.source_type == content_data.source_type,
-                            Content.source_id == content_data.source_id,
-                        )
-                        .first()
-                    )
-
-                    # Level 2: source_url
-                    url_duplicate = None
-                    if not existing and content_data.source_url:
-                        url_duplicate = (
+                    with db.begin_nested():
+                        # Level 1: source_type + source_id
+                        existing = (
                             db.query(Content)
-                            .filter(Content.source_url == content_data.source_url)
+                            .filter(
+                                Content.source_type == content_data.source_type,
+                                Content.source_id == content_data.source_id,
+                            )
                             .first()
                         )
 
-                    # Level 3: content_hash (cross-source)
-                    content_duplicate = None
-                    if not existing and not url_duplicate and content_data.content_hash:
-                        content_duplicate = (
-                            db.query(Content)
-                            .filter(Content.content_hash == content_data.content_hash)
-                            .first()
-                        )
+                        # Level 2: source_url
+                        url_duplicate = None
+                        if not existing and content_data.source_url:
+                            url_duplicate = (
+                                db.query(Content)
+                                .filter(Content.source_url == content_data.source_url)
+                                .first()
+                            )
 
-                    if existing:
-                        if force_reprocess:
-                            existing.title = content_data.title
-                            existing.author = content_data.author
-                            existing.publication = content_data.publication
-                            existing.published_date = content_data.published_date
-                            existing.markdown_content = content_data.markdown_content
-                            existing.links_json = content_data.links_json
-                            existing.raw_content = content_data.raw_content
-                            existing.raw_format = content_data.raw_format
-                            existing.content_hash = content_data.content_hash
-                            existing.status = ContentStatus.PARSED
-                            existing.error_message = None
+                        # Level 3: content_hash (cross-source)
+                        content_duplicate = None
+                        if not existing and not url_duplicate and content_data.content_hash:
+                            content_duplicate = (
+                                db.query(Content)
+                                .filter(Content.content_hash == content_data.content_hash)
+                                .first()
+                            )
+
+                        if existing:
+                            if force_reprocess:
+                                existing.title = content_data.title
+                                existing.author = content_data.author
+                                existing.publication = content_data.publication
+                                existing.published_date = content_data.published_date
+                                existing.markdown_content = content_data.markdown_content
+                                existing.links_json = content_data.links_json
+                                existing.raw_content = content_data.raw_content
+                                existing.raw_format = content_data.raw_format
+                                existing.content_hash = content_data.content_hash
+                                existing.status = ContentStatus.PARSED
+                                existing.error_message = None
+                                db.flush()
+                                count += 1
+                                logger.info(f"Updated for reprocessing: {content_data.title}")
+                            else:
+                                logger.debug(f"Already exists: {content_data.source_id}")
+                                outcomes.append(BlogItemOutcome.skipped_duplicate())
+                            continue
+
+                        if url_duplicate:
+                            logger.debug(f"URL duplicate: {content_data.source_url}")
+                            outcomes.append(BlogItemOutcome.skipped_duplicate())
+                            continue
+
+                        if content_duplicate:
+                            # Link as duplicate with canonical reference
+                            content = Content(
+                                source_type=content_data.source_type,
+                                source_id=content_data.source_id,
+                                source_url=content_data.source_url,
+                                title=content_data.title,
+                                author=content_data.author,
+                                publication=content_data.publication,
+                                published_date=content_data.published_date,
+                                markdown_content=content_data.markdown_content,
+                                links_json=content_data.links_json,
+                                raw_content=content_data.raw_content,
+                                raw_format=content_data.raw_format,
+                                parser_used=content_data.parser_used,
+                                content_hash=content_data.content_hash,
+                                canonical_id=content_duplicate.id,
+                                status=ContentStatus.COMPLETED,
+                            )
+                            db.add(content)
                             db.flush()
                             count += 1
-                            logger.info(f"Updated for reprocessing: {content_data.title}")
-                        else:
-                            logger.debug(f"Already exists: {content_data.source_id}")
-                            outcomes.append(BlogItemOutcome.skipped_duplicate())
-                        continue
+                            logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
+                            continue
 
-                    if url_duplicate:
-                        logger.debug(f"URL duplicate: {content_data.source_url}")
-                        outcomes.append(BlogItemOutcome.skipped_duplicate())
-                        continue
-
-                    if content_duplicate:
-                        # Link as duplicate with canonical reference
+                        # New content
                         content = Content(
                             source_type=content_data.source_type,
                             source_id=content_data.source_id,
@@ -1122,50 +1147,26 @@ class BlogContentIngestionService:
                             published_date=content_data.published_date,
                             markdown_content=content_data.markdown_content,
                             links_json=content_data.links_json,
+                            metadata_json=content_data.metadata_json,
                             raw_content=content_data.raw_content,
                             raw_format=content_data.raw_format,
                             parser_used=content_data.parser_used,
                             content_hash=content_data.content_hash,
-                            canonical_id=content_duplicate.id,
-                            status=ContentStatus.COMPLETED,
+                            status=ContentStatus.PARSED,
                         )
                         db.add(content)
                         db.flush()
+
+                        # Index for search (fail-safe)
+                        try:
+                            from src.services.indexing import index_content
+
+                            index_content(content, db)
+                        except Exception:
+                            pass
+
                         count += 1
-                        logger.info(f"Linked duplicate to canonical ID {content_duplicate.id}")
-                        continue
-
-                    # New content
-                    content = Content(
-                        source_type=content_data.source_type,
-                        source_id=content_data.source_id,
-                        source_url=content_data.source_url,
-                        title=content_data.title,
-                        author=content_data.author,
-                        publication=content_data.publication,
-                        published_date=content_data.published_date,
-                        markdown_content=content_data.markdown_content,
-                        links_json=content_data.links_json,
-                        metadata_json=content_data.metadata_json,
-                        raw_content=content_data.raw_content,
-                        raw_format=content_data.raw_format,
-                        parser_used=content_data.parser_used,
-                        content_hash=content_data.content_hash,
-                        status=ContentStatus.PARSED,
-                    )
-                    db.add(content)
-                    db.flush()
-
-                    # Index for search (fail-safe)
-                    try:
-                        from src.services.indexing import index_content
-
-                        index_content(content, db)
-                    except Exception:
-                        pass
-
-                    count += 1
-                    logger.info(f"Ingested blog post: {content_data.title}")
+                        logger.info(f"Ingested blog post: {content_data.title}")
 
                 except Exception:
                     logger.error("Failed to persist blog article")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
@@ -81,3 +82,25 @@ def test_a_paragraph_styled_as_a_heading_is_indexed(
     chunks = db_session.query(DocumentChunk).filter_by(content_id=content.id).all()
     assert chunks
     assert all(len(chunk.heading_text or "") <= 500 for chunk in chunks)
+
+
+@pytest.mark.parametrize(
+    ("module", "service_name"),
+    [
+        ("src.ingestion.blog_scraper", "BlogContentIngestionService"),
+        ("src.ingestion.huggingface_papers", "HuggingFacePapersContentIngestionService"),
+    ],
+)
+def test_scraped_items_are_stored_independently(
+    db_session: Session, module: str, service_name: str
+) -> None:
+    service_class = getattr(importlib.import_module(module), service_name)
+    service = service_class.__new__(service_class)
+    items = [_message("first"), _message("bad", author="x" * 501), _message("last")]
+
+    with patch(f"{module}.get_db", lambda: nullcontext(db_session)):
+        stored, failures = service._persist_contents(items)
+
+    assert _stored(db_session) == {"first", "last"}
+    assert stored == 2
+    assert len(failures) == 1
