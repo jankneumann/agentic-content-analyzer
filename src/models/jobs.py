@@ -147,6 +147,9 @@ _PAYLOAD_CONTROL_FIELDS = frozenset(
     }
 )
 
+# Batch progress counters that belong at the payload root in schema v1 only.
+BATCH_COUNTER_FIELDS = ("completed", "failed", "cancelled", "total", "processed")
+
 
 def normalize_operation_payload(
     entrypoint: str,
@@ -167,6 +170,9 @@ def normalize_operation_payload(
         raise ValueError(f"Invalid job payload schema version: {raw_schema_version}") from exc
     if schema_version == 2:
         raw["schema_version"] = 2
+        # Rows written before the counters were kept out of v2 must stay readable.
+        for field in BATCH_COUNTER_FIELDS:
+            raw.pop(field, None)
         return OperationPayloadV2.model_validate(raw)
     if schema_version != 1:
         raise ValueError(f"Unsupported job payload schema version: {schema_version}")

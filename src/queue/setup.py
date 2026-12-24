@@ -37,7 +37,14 @@ from pgqueuer import PgQueuer
 from pgqueuer.db import AsyncpgDriver
 from pgqueuer.queries import Queries
 
-from src.models.jobs import ENTRYPOINT_LABELS, JobHistoryItem, JobListItem, JobRecord, JobStatus
+from src.models.jobs import (
+    BATCH_COUNTER_FIELDS,
+    ENTRYPOINT_LABELS,
+    JobHistoryItem,
+    JobListItem,
+    JobRecord,
+    JobStatus,
+)
 from src.storage.database import get_queue_connection_string
 from src.utils.logging import get_logger
 
@@ -1602,7 +1609,11 @@ async def _reconcile_batch_parent_status(
     await conn.execute(
         """
         UPDATE pgqueuer_jobs
-        SET payload = COALESCE(payload, '{}'::jsonb) || $2::jsonb,
+        SET payload = COALESCE(payload, '{}'::jsonb) || CASE
+                -- Schema v2 forbids extra root keys; its message carries the counts.
+                WHEN payload->>'schema_version' = '2' THEN $2::jsonb - $5::text[]
+                ELSE $2::jsonb
+            END,
             status = CASE
                 WHEN $3
                     AND payload->>'operation_type' = 'summarization.run'
@@ -1650,6 +1661,7 @@ async def _reconcile_batch_parent_status(
         ),
         is_terminal,
         int(parent_claim_generation),
+        list(BATCH_COUNTER_FIELDS),
     )
     if is_terminal:
         logger.info(
