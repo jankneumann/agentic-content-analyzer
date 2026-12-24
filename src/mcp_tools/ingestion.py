@@ -110,6 +110,7 @@ async def ingest_gmail(
     max_items: OptionalPositiveInt = None,
     days_back: OptionalNonNegativeInt = None,
     after_date: datetime | None = None,
+    before_date: datetime | None = None,
     force_reprocess: bool = False,
     idempotency_key: str | None = None,
 ) -> OperationHandle:
@@ -120,6 +121,7 @@ async def ingest_gmail(
             max_items=max_items,
             days_back=days_back,
             after_date=after_date,
+            before_date=before_date,
             force_reprocess=force_reprocess,
         ),
         idempotency_key,
