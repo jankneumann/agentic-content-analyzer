@@ -133,6 +133,9 @@ build() {
   say "Syncing the host venv"
   (cd "$ROOT_DIR" && HOME="$(getent passwd "$(id -u)" | cut -d: -f6)" "$uv" sync --frozen)
 
+  # `make start` does this too, but there it would lengthen the downtime.
+  operator embedding-model
+
   if ! pin_matches_checkout "$(pin_in "$IMAGES_ENV")"; then
     say "Building and pushing the image"
     pin="$(operator image | tee /dev/stderr | grep -E "$PIN_LINE")" || die "make image did not print a valid pin; $IMAGES_ENV is unchanged"

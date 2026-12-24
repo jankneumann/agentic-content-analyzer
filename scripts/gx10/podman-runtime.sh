@@ -16,6 +16,7 @@ SERVICES=(
   openbao
   langfuse-web
   langfuse-worker
+  embeddings
   squid
   caddy
   api

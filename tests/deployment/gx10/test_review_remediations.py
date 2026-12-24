@@ -158,6 +158,8 @@ def test_renderer_outputs_profile_compatible_least_privilege_role_envs(tmp_path:
         assert settings.gx10_process_role == role
         assert settings.otel_service_name == f"aca-gx10-{role}"
         assert settings.telemetry_service_instance_id == f"aca-gx10-{role}"
+        assert settings.embedding_provider == "server"
+        assert settings.embedding_base_url == "http://embeddings:8080"
         assert (settings.operator_api_key is not None) is (role == "api")
         assert (settings.admin_api_key is not None) is (role == "api")
 

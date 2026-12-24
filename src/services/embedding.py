@@ -1,7 +1,8 @@
 """Embedding provider abstraction for document chunk search.
 
 Provides a pluggable EmbeddingProvider protocol with implementations for
-OpenAI, Voyage AI, Cohere, and local sentence-transformers models.
+OpenAI, Voyage AI, Cohere, local sentence-transformers models, and a
+self-hosted embedding server.
 Provider selection is configuration-driven via Settings.
 
 All providers support asymmetric embedding via ``is_query`` parameter:
@@ -20,6 +21,8 @@ import asyncio
 import logging
 from functools import lru_cache
 from typing import Protocol, runtime_checkable
+
+import httpx
 
 from src.config.settings import get_settings
 
@@ -326,6 +329,53 @@ class LocalEmbeddingProvider:
         return await asyncio.to_thread(_encode)
 
 
+class ServerEmbeddingProvider:
+    """A self-hosted server with an OpenAI-style ``/v1/embeddings`` endpoint.
+
+    On the gx-10 this is the ``embeddings`` container. The model stays out of the
+    application image, and every process shares the one loaded copy.
+    """
+
+    # Text Embeddings Inference refuses more inputs than this in one request.
+    _MAX_BATCH = 32
+    _TIMEOUT_SECONDS = 120.0
+
+    def __init__(self, model: str, base_url: str) -> None:
+        self._model = model
+        self._url = f"{base_url.rstrip('/')}/v1/embeddings"
+
+    @property
+    def name(self) -> str:
+        return "server"
+
+    @property
+    def dimensions(self) -> int:
+        return get_settings().embedding_dimensions
+
+    @property
+    def max_tokens(self) -> int:
+        return 512
+
+    async def embed(self, text: str, *, is_query: bool = False) -> list[float]:
+        return (await self.embed_batch([text], is_query=is_query))[0]
+
+    async def embed_batch(self, texts: list[str], *, is_query: bool = False) -> list[list[float]]:
+        # The server refuses a whole batch over one empty input.
+        inputs = [_normalize_text(t) or "-" for t in texts]
+        vectors: list[list[float]] = []
+        # An internal address: an egress proxy must not be asked to reach it.
+        async with httpx.AsyncClient(timeout=self._TIMEOUT_SECONDS, trust_env=False) as client:
+            for start in range(0, len(inputs), self._MAX_BATCH):
+                response = await client.post(
+                    self._url,
+                    json={"model": self._model, "input": inputs[start : start + self._MAX_BATCH]},
+                )
+                response.raise_for_status()
+                items = sorted(response.json()["data"], key=lambda item: item["index"])
+                vectors.extend(item["embedding"] for item in items)
+        return vectors
+
+
 @lru_cache(maxsize=8)
 def _get_cached_embedding_provider(name: str, model_name: str) -> EmbeddingProvider:
     """Cached factory for embedding providers.
@@ -341,6 +391,11 @@ def _get_cached_embedding_provider(name: str, model_name: str) -> EmbeddingProvi
         return CohereEmbeddingProvider(model_name)
     elif name == "local":
         return LocalEmbeddingProvider(model_name)
+    elif name == "server":
+        base_url = get_settings().embedding_base_url
+        if not base_url:
+            raise ValueError("EMBEDDING_PROVIDER=server needs EMBEDDING_BASE_URL")
+        return ServerEmbeddingProvider(model_name, base_url)
     else:
         raise ValueError(f"Unknown embedding provider: {name}")
 

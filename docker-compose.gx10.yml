@@ -393,6 +393,47 @@ services:
       start_period: 60s
     tmpfs:
     - /tmp:rw,noexec,nosuid,size=256m
+  # Turns text into search vectors. Without it, imports still work and search
+  # falls back to keywords, so no other service depends on it.
+  embeddings:
+    restart: on-failure:5
+    user: '65532:65532'
+    read_only: true
+    security_opt: *id001
+    cap_drop: *id002
+    deploy:
+      resources:
+        limits:
+          cpus: '4.00'
+          memory: 2G
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10.1@sha256:87deff984691099dd5339bfb9dea0da0cd70536915fd4b7369cc6fdf01163f81
+    command:
+    - --model-id
+    - /model
+    - --served-model-name
+    - BAAI/bge-small-en-v1.5
+    - --hostname
+    - 0.0.0.0
+    - --port
+    - '8080'
+    - --auto-truncate
+    networks:
+    - application
+    tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m
+    volumes:
+    # Fetched and verified by `make embedding-model`; the container has no route out.
+    - /var/lib/aca/gx10/models/bge-small-en-v1.5:/model:ro
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -fsS
+      - http://127.0.0.1:8080/health
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
   squid:
     restart: on-failure:5
     user: '13:13'

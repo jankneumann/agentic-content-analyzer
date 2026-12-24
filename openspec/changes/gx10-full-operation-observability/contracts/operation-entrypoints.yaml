@@ -134,6 +134,8 @@ explicit_exclusions:
     reason: "container lifecycle wrapper invoked by systemd units; it starts runtime processes that are independently instrumented"
   - pattern: "scripts/gx10/update.sh"
     reason: "operator deploy sequencer that stops the database it would report to; the backup it starts is independently instrumented"
+  - pattern: "scripts/gx10/fetch_embedding_model.sh"
+    reason: "checksum-verified download of a pinned public model during a deploy; no domain operation"
   - pattern: "scripts/gx10/podman-compose.sh"
     reason: "fixed-argument podman-compose wrapper; no domain operation"
   - pattern: "scripts/gx10/podman-runtime.sh"

@@ -951,9 +951,10 @@ class Settings(BaseSettings):
     health_check_timeout_seconds: int = 5  # Timeout for health check probes
 
     # Search & Embedding Configuration
-    embedding_provider: str = "local"  # local, openai, voyage, cohere
+    embedding_provider: str = "local"  # local, openai, voyage, cohere, server
     embedding_model: str = "all-MiniLM-L6-v2"  # Model name for chosen provider
     embedding_dimensions: int = 384  # Must match model output dimensions
+    embedding_base_url: str | None = None  # Embedding server, for provider "server"
     search_bm25_strategy: str = "auto"  # auto, paradedb, native
     search_rerank_enabled: bool = False
     search_rerank_provider: str = "cohere"  # cohere, jina, local, llm

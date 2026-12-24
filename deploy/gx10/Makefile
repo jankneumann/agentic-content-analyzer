@@ -33,7 +33,7 @@ GX10_UNITS := aca-gx10-image-pins aca-gx10-openbao-container aca-gx10-openbao-pr
   aca-gx10-secrets aca-gx10-proxy-policy aca-gx10-firewall aca-gx10-maintenance-plans aca-gx10
 
 .PHONY: help require-root install ownership preflight provision secrets image image-pins \
-  start stop status logs verify wipe-langfuse prepare-update apply-update
+  start stop status logs verify wipe-langfuse prepare-update apply-update embedding-model
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | sort
@@ -97,7 +97,10 @@ image: require-root ## Build gx10-<sha> from the checked-out commit, push, print
 image-pins: require-root ## Re-run the registry provenance gate after editing the images file
 	systemctl restart aca-gx10-image-pins.service
 
-start: require-root install ## Install units, remove every container but OpenBao, unseal, start the runtime
+embedding-model: require-root ## Fetch the search model and its server image once; no-op when present
+	$(SCRIPTS)/fetch_embedding_model.sh
+
+start: require-root install embedding-model ## Install units, remove every container but OpenBao, unseal, start the runtime
 	podman ps -a --filter label=io.podman.compose.project=$(PROJECT) --format '{{.ID}} {{.Names}}' \
 	  | awk '$$2 != "$(PROJECT)_openbao_1" {print $$1}' | xargs -r podman rm -f --depend -t $(STOP_TIMEOUT)
 	systemctl reset-failed 'aca-gx10*'

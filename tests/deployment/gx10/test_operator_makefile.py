@@ -28,6 +28,7 @@ TARGETS = (
     "verify",
     "prepare-update",
     "apply-update",
+    "embedding-model",
 )
 
 
