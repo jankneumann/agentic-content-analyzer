@@ -213,6 +213,16 @@ def _lock_content(session: Session, content_id: int, claim: ExecutionClaim) -> C
     return content
 
 
+def _operation_has_ended(session: Session, operation_id: int) -> bool:
+    """Whether an operation can no longer write: it is terminal or was deleted."""
+
+    status = session.execute(
+        text("SELECT status FROM pgqueuer_jobs WHERE id = :operation_id"),
+        {"operation_id": operation_id},
+    ).scalar_one_or_none()
+    return status not in ("queued", "in_progress")
+
+
 def acquire_content_execution(
     session: Session,
     content_id: int,
@@ -220,7 +230,13 @@ def acquire_content_execution(
     *,
     allow_interrupted: bool = False,
 ) -> Content:
-    """Acquire initial or same-operation renewed ownership for one phase."""
+    """Acquire initial, same-operation renewed, or abandoned ownership for one phase.
+
+    Summarization may take over Content whose previous operation failed on it or
+    died while holding it; otherwise no later run could ever summarize it. The
+    previous operation must have ended, and even a thread of it that is still
+    running is rejected by ``guard_content_execution``, which checks the owner.
+    """
 
     claim = _require_current_claim()
     content = _lock_content(session, content_id, claim)
@@ -253,7 +269,15 @@ def acquire_content_execution(
         and content.status_claim_generation < claim.claim_generation
         and content.status_owner_version is not None
     )
-    if not (initial or renewal):
+    takeover = (
+        phase is ContentExecutionPhase.PROCESSING
+        and content.status in (ContentStatus.FAILED, ContentStatus.PROCESSING)
+        and content.status_operation_phase == phase.value
+        and content.status_operation_id is not None
+        and content.status_operation_id != claim.job_id
+        and _operation_has_ended(session, content.status_operation_id)
+    )
+    if not (initial or renewal or takeover):
         raise ClaimSuperseded(
             f"Content {content_id} cannot acquire {phase.value} ownership for "
             f"operation {claim.job_id} generation {claim.claim_generation}"
