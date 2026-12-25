@@ -20,9 +20,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
+from google_auth_httplib2 import AuthorizedHttp
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpRequest, build_http
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import NoTranscriptFound, TranscriptsDisabled
 
@@ -131,6 +133,25 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.readonly"]
 
 # Default language preferences for transcripts
 DEFAULT_LANGUAGES = ["en", "en-US", "en-GB"]
+
+
+def _request_on_own_connection(
+    credentials: Credentials | None,
+) -> Callable[..., HttpRequest]:
+    """Return a ``requestBuilder`` that gives every request its own connection.
+
+    A service otherwise sends all requests over one ``httplib2.Http``, which is
+    not thread-safe. Playlists and channels are fetched from several threads at
+    once, and two threads reading one TLS connection segfault the whole worker.
+    """
+
+    def build_request(_shared_http: Any, *args: Any, **kwargs: Any) -> HttpRequest:
+        http = build_http()
+        if credentials is not None:
+            http = AuthorizedHttp(credentials, http=http)
+        return HttpRequest(http, *args, **kwargs)
+
+    return build_request
 
 
 class YouTubeClient:
@@ -249,7 +270,12 @@ class YouTubeClient:
                 token.write(creds.to_json())
             logger.info("YouTube credentials saved")
 
-        self._service = build("youtube", "v3", credentials=creds)
+        self._service = build(
+            "youtube",
+            "v3",
+            credentials=creds,
+            requestBuilder=_request_on_own_connection(creds),
+        )
         logger.info("YouTube API client initialized (OAuth)")
 
     def _authenticate_api_key(self) -> None:
@@ -260,7 +286,12 @@ class YouTubeClient:
                 "YOUTUBE_API_KEY or GOOGLE_API_KEY required for public playlist access"
             )
 
-        self._service = build("youtube", "v3", developerKey=api_key)
+        self._service = build(
+            "youtube",
+            "v3",
+            developerKey=api_key,
+            requestBuilder=_request_on_own_connection(None),
+        )
         logger.info("YouTube API client initialized (API key)")
 
     def _retry_with_backoff(self, fn: Callable[[], T], context: str = "") -> T:

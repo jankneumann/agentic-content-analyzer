@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from google.oauth2.credentials import Credentials
 
 from src.ingestion.youtube import (
     DEFAULT_LANGUAGES,
@@ -33,8 +34,40 @@ class TestYouTubeClient:
         # Auth is lazy — trigger it by accessing .service
         _ = client.service
 
-        mock_build.assert_called_once_with("youtube", "v3", developerKey="test-api-key")
+        mock_build.assert_called_once()
+        assert mock_build.call_args.args == ("youtube", "v3")
+        assert mock_build.call_args.kwargs["developerKey"] == "test-api-key"
         assert client._service is not None
+
+    @patch("src.ingestion.youtube.settings")
+    def test_api_key_requests_never_share_a_connection(self, mock_settings: Mock) -> None:
+        """httplib2 is not thread-safe: sharing one segfaulted the worker."""
+        mock_settings.get_youtube_api_key.return_value = "test-api-key"
+        service = YouTubeClient(use_oauth=False).service
+
+        first = service.channels().list(part="contentDetails", id="UC1")
+        second = service.channels().list(part="contentDetails", id="UC2")
+
+        assert first.http is not second.http
+        assert "key=test-api-key" in first.uri
+
+    @patch("src.ingestion.youtube.os.path.exists", return_value=True)
+    @patch("src.ingestion.youtube.Credentials.from_authorized_user_file")
+    def test_oauth_requests_never_share_a_connection(
+        self, mock_load: Mock, mock_exists: Mock
+    ) -> None:
+        """Each request gets its own connection and still sends the OAuth credentials."""
+        credentials = Credentials(token="test-token")
+        mock_load.return_value = credentials
+        client = YouTubeClient(use_oauth=True)
+
+        first = client.service.playlistItems().list(part="snippet", playlistId="PL1")
+        second = client.service.playlistItems().list(part="snippet", playlistId="PL2")
+
+        assert client.oauth_available
+        assert first.http is not second.http
+        assert first.http.http is not second.http.http
+        assert first.http.credentials is second.http.credentials is credentials
 
     @patch("src.ingestion.youtube.build")
     @patch("src.ingestion.youtube.settings")
