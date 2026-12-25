@@ -237,6 +237,27 @@ def test_summarize_content_asks_again_when_the_json_is_broken(
     assert 'They call it "<<<HERE>>>agentic" now' in second
 
 
+def test_summarize_content_asks_for_a_shorter_summary_when_cut_off(
+    test_model_config, sample_content, sample_summary_dict
+):
+    replies = [
+        LLMResponse(text=text, input_tokens=500, output_tokens=tokens, provider=Provider.ANTHROPIC)
+        for text, tokens in (
+            ('{"executive_summary": "A very long summ', 8192),
+            (json.dumps(sample_summary_dict), 300),
+        )
+    ]
+    agent = LLMSummarizationAgent(model_config=test_model_config, model="claude-haiku-4-5")
+
+    with patch.object(agent.router, "generate_sync", side_effect=replies) as mock_gen:
+        result = agent.summarize_content(sample_content)
+
+    assert result.success is True
+    retry_prompt = mock_gen.call_args.kwargs["user_prompt"]
+    assert "Write a shorter summary" in retry_prompt
+    assert "<<<HERE>>>" not in retry_prompt
+
+
 def test_summarize_content_handles_json_parse_error(test_model_config, sample_content):
     """Should return error when LLM response is not valid JSON."""
     mock_response = LLMResponse(
