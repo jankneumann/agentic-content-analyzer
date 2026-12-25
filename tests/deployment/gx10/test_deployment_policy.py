@@ -648,3 +648,9 @@ def test_the_proxy_blocks_this_machine_and_its_networks_not_the_public_web() -> 
     assert lines[-1] == "http_access deny all"
     assert "dstdomain" not in config, "the destination allow-list is gone on purpose"
     assert not (ROOT / "deploy/gx10/squid/allowed-domains.txt").exists()
+
+
+def test_worker_prints_a_traceback_when_native_code_crashes_it() -> None:
+    environment = _service(_compose(), "worker")["environment"]
+    assert isinstance(environment, dict)
+    assert environment["PYTHONFAULTHANDLER"] == "1"
