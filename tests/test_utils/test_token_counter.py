@@ -1,7 +1,9 @@
 """Tests for token counting utility."""
 
+import tiktoken
+
 from src.config.models import ModelConfig, Provider
-from src.utils.token_counter import TokenCounter
+from src.utils.token_counter import TokenCounter, truncate_to_tokens
 
 
 class TestTokenCounter:
@@ -174,3 +176,28 @@ class TestTokenCounter:
         assert counter.model_id is not None
         # Should be one of the configured models
         assert "claude" in counter.model_id.lower() or "gemini" in counter.model_id.lower()
+
+
+def test_truncate_keeps_short_text_and_cuts_long_text_within_the_limit():
+    text = "agents plan work " * 5_000  # About 15,000 tokens
+    encoding = tiktoken.get_encoding("cl100k_base")
+
+    assert truncate_to_tokens(text, 20_000) == text
+    kept = truncate_to_tokens(text, 10_000)
+    assert text.startswith(kept)
+    assert 8_500 < len(encoding.encode(kept)) <= 10_000
+
+
+def test_truncate_handles_unbroken_strings_and_special_tokens():
+    """Encoding a long unbroken string in one go takes minutes."""
+    assert truncate_to_tokens("A" * 300_000, 200_000) == "A" * 300_000
+    text = "<|endoftext|> " * 1_000
+    assert truncate_to_tokens(text, 13_000) == text
+
+
+def test_truncate_estimates_when_the_encoding_cannot_be_loaded(monkeypatch):
+    def unavailable(name):
+        raise OSError("no network")
+
+    monkeypatch.setattr(tiktoken, "get_encoding", unavailable)
+    assert truncate_to_tokens("x" * 50_000, 10_000) == "x" * 20_000

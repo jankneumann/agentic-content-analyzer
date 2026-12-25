@@ -6,11 +6,16 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from src.config.models import ModelConfig, ModelStep, Provider
+from src.config.settings import get_settings
 from src.models.summary import SummaryData
 from src.services.prompt_service import PromptService
+from src.utils.logging import get_logger
+from src.utils.token_counter import truncate_to_tokens
 
 if TYPE_CHECKING:
     from src.models.content import Content
+
+logger = get_logger(__name__)
 
 
 class AgentResponse(BaseModel):
@@ -122,6 +127,15 @@ class SummarizationAgent(ABC):
             model_version=self.model_version,
         )
 
+    @staticmethod
+    def _fit_to_input_limit(text: str) -> str:
+        """Cut text that exceeds the configured summarization input limit."""
+        kept = truncate_to_tokens(text, get_settings().summarization_max_input_tokens)
+        if len(kept) == len(text):
+            return text
+        logger.warning("Content cut from %d to %d characters", len(text), len(kept))
+        return f"{kept}\n\n[Content truncated...]"
+
     def _create_content_prompt(self, content: "Content") -> str:
         """
         Create the summarization prompt for Content model.
@@ -138,11 +152,6 @@ class SummarizationAgent(ABC):
         # Use markdown content (primary) - already optimized for LLM consumption
         markdown_content = content.markdown_content or ""
 
-        # Truncate for token limits (markdown is more efficient than HTML)
-        max_chars = 20000  # Higher limit since markdown is more compact
-        if len(markdown_content) > max_chars:
-            markdown_content = markdown_content[:max_chars] + "\n\n[Content truncated...]"
-
         return self.prompt_service.render(
             "pipeline.summarization.user_template",
             title=content.title,
@@ -150,5 +159,5 @@ class SummarizationAgent(ABC):
             author=content.author or "Unknown",
             published_date=str(content.published_date),
             source_type=content.source_type.value if content.source_type else "Unknown",
-            markdown_content=markdown_content,
+            markdown_content=self._fit_to_input_limit(markdown_content),
         )

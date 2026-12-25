@@ -7,6 +7,33 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+# tiktoken takes quadratic time on long unbroken strings, so encode in slices.
+_SLICE_CHARS = 4_000
+
+
+def truncate_to_tokens(text: str, max_tokens: int) -> str:
+    """Return the longest run of whole slices that fits in ``max_tokens``.
+
+    Counts with cl100k_base, which is approximate for Claude and Gemini. If the
+    encoding can't be loaded, assumes a cautious two characters per token.
+    """
+    if len(text) <= max_tokens:
+        return text  # Text practically never has more tokens than characters
+
+    try:
+        encoding = tiktoken.get_encoding("cl100k_base")
+    except Exception as e:
+        logger.warning(f"Token encoding unavailable, estimating instead: {e}")
+        return text[: max_tokens * 2]
+
+    used = 0
+    for start in range(0, len(text), _SLICE_CHARS):
+        # Content may contain special-token text such as "<|endoftext|>"
+        used += len(encoding.encode_ordinary(text[start : start + _SLICE_CHARS]))
+        if used > max_tokens:
+            return text[:start]
+    return text
+
 
 class TokenCounter:
     """

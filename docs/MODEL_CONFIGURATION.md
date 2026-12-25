@@ -130,6 +130,13 @@ MODEL_HISTORICAL_CONTEXT=claude-haiku-4-5
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
+### Summary Input Limit
+
+`SUMMARIZATION_MAX_INPUT_TOKENS` (default `100000`) sets how much of one item is
+sent to the summarization model. Longer items are cut at the end and a warning
+is logged. Tokens are estimated, so leave room below the model's context window
+(200,000 for Claude Haiku 4.5).
+
 ### 2. Code-Based Configuration
 
 For custom workflows or testing:
