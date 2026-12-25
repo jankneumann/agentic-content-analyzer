@@ -735,6 +735,26 @@ PARSER_TO_STRATEGY: dict[str, str] = {
     "gemini": "gemini_summary",
     "MarkItDownParser": "markdown",
     "BlogScraper": "markdown",  # Trafilatura → clean markdown, same as MarkItDown
+    # The rest also use the default; listed so only unexpected parsers are logged
+    **dict.fromkeys(
+        (
+            "ArxivAbstractParser",
+            "HFPapersClient",
+            "HTMLProcessor",
+            "ObsidianClipParser",
+            "URLExtractor",
+            "anydoc",
+            "kreuzberg",
+            "markitdown",
+            "plaintext",
+            "podcast_rss",
+            "semantic_scholar",
+            "substack_api",
+            "text_fallback",
+            "trafilatura",
+        ),
+        "markdown",
+    ),
 }
 
 

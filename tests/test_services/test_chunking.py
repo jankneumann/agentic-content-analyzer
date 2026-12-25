@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from src.models.chunk import ChunkType, DocumentChunk
 from src.services.chunking import (
     PARSER_TO_STRATEGY,
@@ -84,6 +86,15 @@ class TestGetChunkingStrategy:
     def test_unknown_parser_uses_default(self):
         strategy = get_chunking_strategy(parser_used="unknown_parser")
         assert isinstance(strategy, MarkdownChunkingStrategy)
+
+    @pytest.mark.parametrize("parser", ["trafilatura", "markitdown", "podcast_rss"])
+    def test_known_parser_uses_markdown_without_a_warning(self, caplog, parser):
+        assert isinstance(get_chunking_strategy(parser_used=parser), MarkdownChunkingStrategy)
+        assert not caplog.records
+
+    def test_new_parser_is_still_logged(self, caplog):
+        get_chunking_strategy(parser_used="brand_new_parser")
+        assert "Unknown parser 'brand_new_parser'" in caplog.text
 
     def test_override_beats_parser(self):
         strategy = get_chunking_strategy(
