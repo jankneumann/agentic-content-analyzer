@@ -851,12 +851,12 @@ def list_models_cmd(
 
 @app.command("model-info")
 def model_info_cmd(
-    model_id: str = typer.Argument(help="Model ID (e.g., claude-sonnet-4-5)"),
+    model_id: str = typer.Argument(help="Model ID (e.g., claude-sonnet-5-6)"),
 ) -> None:
     """Show detailed model information with per-provider pricing.
 
     Examples:
-        aca manage model-info claude-sonnet-4-5
+        aca manage model-info claude-sonnet-5-6
         aca manage model-info gemini-2.5-flash --json
     """
     from src.services.model_registry_service import ModelRegistryService

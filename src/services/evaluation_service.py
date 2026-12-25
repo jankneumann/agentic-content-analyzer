@@ -53,7 +53,7 @@ class EvaluationService:
         self,
         step: str,
         name: str | None = None,
-        strong_model: str = "claude-sonnet-4-5",
+        strong_model: str = "claude-sonnet-5-6",
         weak_model: str = "claude-haiku-4-5",
         sample_count: int = 0,
     ) -> DatasetInfo:

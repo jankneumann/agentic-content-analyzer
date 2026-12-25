@@ -180,6 +180,7 @@ class ModelInfo:
     supports_vision: bool = False  # Whether model supports image inputs
     supports_video: bool = False  # Whether model supports video inputs (e.g., YouTube URLs)
     supports_audio: bool = False  # Whether model supports audio inputs (e.g., cloud STT)
+    always_thinks: bool = False  # Thinking can't be turned off; rejects temperature
     default_version: str | None = None  # Default version date (e.g., "20250929")
 
 
@@ -274,6 +275,7 @@ def load_model_registry() -> tuple[
             supports_vision=model_data.get("supports_vision", False),
             supports_video=model_data.get("supports_video", False),
             supports_audio=model_data.get("supports_audio", False),
+            always_thinks=model_data.get("always_thinks", False),
             default_version=model_data.get("default_version"),
         )
 

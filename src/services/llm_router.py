@@ -21,7 +21,7 @@ Usage:
 
     # Explicit provider selection
     response = await router.generate(
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-5-6",
         provider=Provider.AWS_BEDROCK,  # Use Bedrock instead of Anthropic
         system_prompt="...",
         user_prompt="...",
@@ -59,6 +59,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from src.config.models import ModelConfig, ModelFamily, Provider
 from src.config.settings import get_gemini_api_key_from_env
 from src.contracts.operation_context import OperationOutcome, OperationStage
+from src.services.anthropic_messages import create_message
 from src.services.batch.types import BatchPollResult, BatchRequest, BatchState
 from src.utils.logging import get_logger
 from src.workflows.stage_observability import operation_stage
@@ -137,7 +138,7 @@ class LLMRouter:
         """Get the model family for routing.
 
         Args:
-            model: Model ID (e.g., "gemini-2.5-flash", "claude-sonnet-4-5")
+            model: Model ID (e.g., "gemini-2.5-flash", "claude-sonnet-5-6")
 
         Returns:
             ModelFamily enum
@@ -261,7 +262,7 @@ class LLMRouter:
         """Generate a simple text response (no tools).
 
         Args:
-            model: Model ID (e.g., "claude-sonnet-4-5", "gemini-2.5-flash")
+            model: Model ID (e.g., "claude-sonnet-5-6", "gemini-2.5-flash")
             system_prompt: System instructions
             user_prompt: User message
             provider: Optional explicit provider. If None, uses family default.
@@ -277,13 +278,13 @@ class LLMRouter:
 
         Example:
             # Use default provider (Anthropic for Claude)
-            response = await router.generate("claude-sonnet-4-5", ...)
+            response = await router.generate("claude-sonnet-5-6", ...)
 
             # Explicit provider (AWS Bedrock for Claude)
-            response = await router.generate("claude-sonnet-4-5", provider=Provider.AWS_BEDROCK, ...)
+            response = await router.generate("claude-sonnet-5-6", provider=Provider.AWS_BEDROCK, ...)
 
             # With dynamic routing (step-aware)
-            response = await router.generate("claude-sonnet-4-5", step=ModelStep.SUMMARIZATION, ...)
+            response = await router.generate("claude-sonnet-5-6", step=ModelStep.SUMMARIZATION, ...)
         """
         import time
 
@@ -1070,7 +1071,7 @@ class LLMRouter:
         when called from sync code running inside an async worker.
 
         Args:
-            model: Model ID (e.g., "claude-sonnet-4-5", "gemini-2.5-flash")
+            model: Model ID (e.g., "claude-sonnet-5-6", "gemini-2.5-flash")
             system_prompt: System instructions
             user_prompt: User message
             provider: Optional explicit provider. If None, uses family default.
@@ -1162,7 +1163,9 @@ class LLMRouter:
         client = self._get_anthropic_client(provider)
         provider_model_id = self.get_provider_model_id(model, provider)
 
-        response = client.messages.create(
+        response = create_message(
+            client,
+            model,
             model=provider_model_id,
             system=system_prompt,
             messages=[{"role": "user", "content": user_prompt}],
@@ -1428,7 +1431,9 @@ class LLMRouter:
         client = self._get_anthropic_client(provider)
         provider_model_id = self.get_provider_model_id(model, provider)
 
-        response = client.messages.create(
+        response = create_message(
+            client,
+            model,
             model=provider_model_id,
             system=system_prompt,
             messages=[{"role": "user", "content": user_prompt}],
@@ -1485,7 +1490,9 @@ class LLMRouter:
         for iteration in range(max_iterations):
             logger.debug(f"Anthropic agentic loop iteration {iteration + 1}")
 
-            response = client.messages.create(
+            response = create_message(
+                client,
+                model,
                 model=provider_model_id,
                 system=system_prompt,
                 messages=messages,

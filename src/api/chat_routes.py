@@ -428,7 +428,7 @@ async def generate_ai_response_streaming(
         - Final yield has empty content and MessageMetadata
     """
     # Get default model if not specified
-    model = model or DEFAULT_MODELS.get("digest_revision", "claude-sonnet-4-5")
+    model = model or DEFAULT_MODELS.get("digest_revision", "claude-sonnet-5-6")
 
     # Build messages from conversation history
     messages: list[dict[str, str]] = []
@@ -519,7 +519,7 @@ async def generate_ai_response(
 
     if final_metadata is None:
         final_metadata = MessageMetadata(
-            model=model or "claude-sonnet-4-5",
+            model=model or "claude-sonnet-5-6",
             token_usage=0,
             web_search_used=enable_web_search,
             processing_time_ms=0,
@@ -880,7 +880,7 @@ async def get_chat_config() -> ChatConfigResponse:
     ]
 
     # Get default from config (digest_revision for chat)
-    default_model = DEFAULT_MODELS.get("digest_revision", "claude-sonnet-4-5")
+    default_model = DEFAULT_MODELS.get("digest_revision", "claude-sonnet-5-6")
 
     return ChatConfigResponse(
         available_models=available_models,
@@ -1079,7 +1079,7 @@ async def send_message(
             # Ensure we have metadata
             if final_metadata is None:
                 final_metadata = MessageMetadata(
-                    model=body.model or "claude-sonnet-4-5",
+                    model=body.model or "claude-sonnet-5-6",
                     token_usage=0,
                     web_search_used=body.enable_web_search,
                     processing_time_ms=0,
@@ -1202,7 +1202,7 @@ async def regenerate_last_message(
             # Ensure we have metadata
             if final_metadata is None:
                 final_metadata = MessageMetadata(
-                    model="claude-sonnet-4-5",
+                    model="claude-sonnet-5-6",
                     token_usage=0,
                     web_search_used=False,
                     processing_time_ms=0,

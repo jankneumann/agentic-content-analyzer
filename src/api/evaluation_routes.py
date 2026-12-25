@@ -35,7 +35,7 @@ class DatasetCreateRequest(BaseModel):
 
     step: EvaluationText = Field(..., description="Pipeline step name")
     name: EvaluationText | None = Field(None, description="Optional dataset name")
-    strong_model: EvaluationText = Field("claude-sonnet-4-5", description="Strong model ID")
+    strong_model: EvaluationText = Field("claude-sonnet-5-6", description="Strong model ID")
     weak_model: EvaluationText = Field("claude-haiku-4-5", description="Weak model ID")
 
 

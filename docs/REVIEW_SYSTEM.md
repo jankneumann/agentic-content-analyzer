@@ -433,7 +433,7 @@ Digest revision uses the `digest_revision` model step:
 ```yaml
 # src/config/model_registry.yaml
 default_models:
-  digest_revision: claude-sonnet-4-5  # High quality for revisions
+  digest_revision: claude-sonnet-5-6  # High quality for revisions
 ```
 
 Override with environment variable:

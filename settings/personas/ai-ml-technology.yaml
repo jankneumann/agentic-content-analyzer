@@ -25,8 +25,8 @@ relevance_weighting:
   cross_domain_relevance: 0.15
 
 model_overrides:
-  theme_analysis: claude-sonnet-4-5
-  digest_creation: claude-sonnet-4-5
+  theme_analysis: claude-sonnet-5-6
+  digest_creation: claude-sonnet-5-6
   summarization: claude-haiku-4-5
 
 approval_overrides:
