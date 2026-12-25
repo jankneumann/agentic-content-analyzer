@@ -403,16 +403,18 @@ whose scheduler is never started, and the `scheduler` container is a second
 queue worker. `aca-gx10-daily-pipeline.timer` (06:00 UTC, `Persistent=true`)
 now runs `scripts/gx10/daily_pipeline.py`, which submits `aca pipeline run
 --period daily` for each UTC day after the last completed one (state:
-`/var/lib/aca/gx10/daily-pipeline/state.json`), oldest first, up to 14 days
-back. A day counts only when its operation is `completed`; a failure or a 3 h
+`/var/lib/aca/gx10/daily-pipeline/state.json`), oldest first, up to
+`GX10_PIPELINE_CATCHUP_DAYS` days back (default 14, `0` for no limit; set it in
+`/etc/aca/gx10-public.env`, read at the next run). A day counts only when its operation is `completed`; a failure or a 3 h
 wait timeout stops the run, alerts via `OnFailure=`, and is retried next time.
 Each day's idempotency key (`daily-pipeline:<date>`) makes a retry attach to a
 still-running day instead of starting a second one.
 
-The first run does only yesterday; to catch up the last N days (N ≤ 14), seed
-the state with the day before the first one you want. Days older than 14 days —
-**including the 2026-10-12 → 10-20 gap** — need a manual `aca pipeline run
---period daily --period-start … --period-end … --wait` each.
+The first run does only yesterday; to catch up the last N days, seed
+the state with the day before the first one you want, and raise
+`GX10_PIPELINE_CATCHUP_DAYS` if N is above it. Days before the last completed
+one — **including the 2026-10-12 → 10-20 gap** — need a manual `aca pipeline
+run --period daily --period-start … --period-end … --wait` each.
 
 ```bash
 sudo install -d -m 0700 /var/lib/aca/gx10/daily-pipeline
