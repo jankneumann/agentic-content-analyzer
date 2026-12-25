@@ -18,6 +18,13 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 _MAX_JSON_ATTEMPTS = 2
+_MAX_OUTPUT_TOKENS = 8192
+_SHORTEN_REQUEST = (
+    "**Your previous reply could not be used.** It was cut off because it reached the length "
+    "limit. Write a shorter summary: keep only the most important points, with at most 8 "
+    "entries in each list (links included) and at most two sentences per entry. Return one "
+    "complete, valid JSON object and nothing else."
+)
 
 
 class LLMSummarizationAgent(SummarizationAgent):
@@ -144,7 +151,7 @@ class LLMSummarizationAgent(SummarizationAgent):
                     model=self.model,
                     system_prompt=system_prompt,
                     user_prompt=prompt,
-                    max_tokens=8192,
+                    max_tokens=_MAX_OUTPUT_TOKENS,
                     temperature=0.0,  # Deterministic for consistent summaries
                 )
             except Exception as e:
@@ -169,7 +176,9 @@ class LLMSummarizationAgent(SummarizationAgent):
                     return AgentResponse(success=False, error=error_msg)
                 logger.warning("%s; asking again", error_msg)
                 # Temperature is 0, so an unchanged prompt would likely fail again
-                prompt = f"{user_prompt}\n\n{self._describe_json_failure(e)}"
+                cut_off = llm_response.output_tokens >= _MAX_OUTPUT_TOKENS
+                advice = _SHORTEN_REQUEST if cut_off else self._describe_json_failure(e)
+                prompt = f"{user_prompt}\n\n{advice}"
 
         try:
             # Validate and create SummaryData with content_id
