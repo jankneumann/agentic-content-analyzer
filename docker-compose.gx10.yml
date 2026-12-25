@@ -525,7 +525,13 @@ services:
     read_only: true
     security_opt: *id001
     cap_drop: *id002
-    deploy: *id003
+    # Runs five ingestion jobs at once; under the default 1G it died within two
+    # minutes of every daily run, abandoning all of them.
+    deploy:
+      resources:
+        limits:
+          cpus: '4.00'
+          memory: 8G
     image: ${GX10_APP_IMAGE:?set a reviewed application tag@sha256 digest}
     env_file:
     - /run/aca/gx10/common.env

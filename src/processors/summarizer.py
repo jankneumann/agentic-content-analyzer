@@ -111,6 +111,16 @@ class ContentSummarizer:
                 logger.error(f"Content {content_id} not found")
                 return False
 
+            # A rerun selects content that an earlier operation finished. It has
+            # no PARSED state to acquire, and rejecting it would drop it from
+            # the digest. A forced rerun deletes the summary first.
+            if (
+                content.status is ContentStatus.COMPLETED
+                and db.query(Summary.id).filter(Summary.content_id == content_id).first()
+            ):
+                logger.info(f"Content {content_id} already summarized")
+                return True
+
             content = acquire_content_execution(
                 db,
                 content_id,
