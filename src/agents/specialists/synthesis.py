@@ -138,7 +138,7 @@ class SynthesisSpecialist(BaseSpecialist):
             self._llm_router,
             findings,
             tool_executor,
-            default_model="claude-sonnet-4-5",
+            default_model="claude-sonnet-5-6",
         )
 
     async def _execute_tool(

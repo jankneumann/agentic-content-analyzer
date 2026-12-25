@@ -155,7 +155,7 @@ communication_style:
 
 # Optional: override which LLM models are used
 model_overrides:
-  theme_analysis: claude-sonnet-4-5
+  theme_analysis: claude-sonnet-5-6
   summarization: claude-haiku-4-5
 
 # Optional: override approval risk levels (can only LOWER, never escalate)

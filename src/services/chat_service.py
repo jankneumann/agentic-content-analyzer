@@ -13,7 +13,7 @@ Usage:
 
     async for chunk, metadata in chat_service.generate_response(
         messages=[{"role": "user", "content": "Hello!"}],
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-5-6",
         system_prompt="You are a helpful assistant."
     ):
         if metadata:
@@ -35,6 +35,7 @@ from src.config.models import (
     Provider,
 )
 from src.config.settings import get_gemini_api_key_from_env
+from src.services.anthropic_messages import output_options
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -73,7 +74,7 @@ class ChatService:
 
         Args:
             messages: List of message dicts with "role" and "content" keys
-            model: Model ID (e.g., "claude-sonnet-4-5", "gpt-5.2", "gemini-2.0-flash")
+            model: Model ID (e.g., "claude-sonnet-5-6", "gpt-5.2", "gemini-2.0-flash")
             system_prompt: Optional system prompt
 
         Yields:
@@ -165,9 +166,9 @@ class ChatService:
         # Use streaming
         with client.messages.stream(
             model=provider_model_id,
-            max_tokens=4096,
             system=system_prompt or "",
             messages=formatted_messages,
+            **output_options(model, max_tokens=4096),
         ) as stream:
             for text in stream.text_stream:
                 yield text, None

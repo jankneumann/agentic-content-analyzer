@@ -1459,8 +1459,8 @@ SENDGRID_API_KEY=...
 
 # Model Configuration (override defaults)
 MODEL_SUMMARIZATION=claude-haiku-4-5
-MODEL_THEME_ANALYSIS=claude-sonnet-4-5
-MODEL_DIGEST_CREATION=claude-sonnet-4-5
+MODEL_THEME_ANALYSIS=claude-sonnet-5-6
+MODEL_DIGEST_CREATION=claude-sonnet-5-6
 MODEL_HISTORICAL_CONTEXT=claude-haiku-4-5
 
 # Document Parsing (Docling)

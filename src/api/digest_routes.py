@@ -258,7 +258,7 @@ async def generate_digest_task(request: DigestRequest) -> None:
             newsletter_count=0,
             status=DigestStatus.GENERATING,
             agent_framework="claude",
-            model_used="claude-sonnet-4-5",
+            model_used="claude-sonnet-5-6",
         )
         db.add(digest_record)
         db.commit()

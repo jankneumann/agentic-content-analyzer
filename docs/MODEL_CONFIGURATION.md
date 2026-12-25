@@ -57,12 +57,10 @@ The project uses **family-based model IDs** for user-facing configuration, while
 
 ```python
 # You use family-based ID
-config = ModelConfig(summarization="claude-sonnet-4-5")
+config = ModelConfig(summarization="claude-sonnet-5-6")
 
 # System automatically uses correct provider ID for API:
-# - Anthropic: "claude-sonnet-4-5-20250929"
-# - AWS Bedrock: "anthropic.claude-sonnet-4-5-20250929-v1:0"
-# - Vertex AI: "claude-sonnet-4-5@20250929"
+# - Anthropic: "claude-sonnet-5-6"
 ```
 
 ## Configuration Methods
@@ -142,8 +140,8 @@ from src.config.models import ModelConfig, ModelStep, Provider, ProviderConfig
 # Configure specific models per step (using family-based IDs)
 config = ModelConfig(
     summarization="claude-haiku-4-5",      # Fast extraction
-    theme_analysis="claude-sonnet-4-5",    # Better reasoning
-    digest_creation="claude-sonnet-4-5",   # Quality output
+    theme_analysis="claude-sonnet-5-6",    # Better reasoning
+    digest_creation="claude-sonnet-5-6",   # Quality output
     historical_context="claude-haiku-4-5", # Simple queries
     providers=[
         ProviderConfig(provider=Provider.ANTHROPIC, api_key="sk-ant-...")
@@ -238,8 +236,8 @@ Use cheaper models for simple tasks, premium models for quality-critical steps:
 # Cost-optimized configuration (family-based IDs)
 config = ModelConfig(
     summarization="claude-haiku-4-5",      # $0.80/MTok input, $4/MTok output
-    theme_analysis="claude-sonnet-4-5",    # $3/MTok input, $15/MTok output
-    digest_creation="claude-sonnet-4-5",   # $3/MTok input, $15/MTok output
+    theme_analysis="claude-sonnet-5-6",    # $2/MTok input, $10/MTok output
+    digest_creation="claude-sonnet-5-6",   # $2/MTok input, $10/MTok output
     historical_context="claude-haiku-4-5", # $0.80/MTok input, $4/MTok output
 )
 
@@ -257,10 +255,10 @@ Use premium models for all steps when quality is paramount:
 ```python
 # Maximum quality configuration (family-based IDs)
 config = ModelConfig(
-    summarization="claude-sonnet-4-5",
+    summarization="claude-sonnet-5-6",
     theme_analysis="claude-opus-4-5",      # Highest reasoning capability
     digest_creation="claude-opus-4-5",
-    historical_context="claude-sonnet-4-5",
+    historical_context="claude-sonnet-5-6",
 )
 ```
 
@@ -416,7 +414,7 @@ Current available models (see `model_registry.yaml` for full list):
 ### Claude Family
 
 - `claude-haiku-4-5`: Fastest, cheapest ($0.80/$4 per MTok)
-- `claude-sonnet-4-5`: Balanced quality/cost ($3/$15 per MTok)
+- `claude-sonnet-5-6`: Balanced quality/cost ($2/$10 per MTok)
 - `claude-opus-4-5`: Highest quality ($15/$75 per MTok)
 - `claude-sonnet-4`: Legacy Claude Sonnet 4 ($3/$15 per MTok)
 
@@ -469,7 +467,7 @@ Verify provider-specific pricing in YAML matches actual provider pricing:
 ```python
 # Check cost calculation (use family-based ID)
 cost = config.calculate_cost(
-    model_id="claude-sonnet-4-5",
+    model_id="claude-sonnet-5-6",
     input_tokens=1000,
     output_tokens=500,
     provider=Provider.ANTHROPIC
@@ -496,7 +494,7 @@ routing:
   summarization:
     mode: fixed          # "fixed" or "dynamic"
     enabled: false       # Must be true AND mode=dynamic for routing
-    strong_model: claude-sonnet-4-5
+    strong_model: claude-sonnet-5-6
     weak_model: claude-haiku-4-5
     threshold: 0.5
 ```

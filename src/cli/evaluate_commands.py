@@ -62,7 +62,7 @@ def create_dataset(
     strong_model: Annotated[
         str,
         typer.Option("--strong-model", help="Strong model ID"),
-    ] = "claude-sonnet-4-5",
+    ] = "claude-sonnet-5-6",
     weak_model: Annotated[
         str,
         typer.Option("--weak-model", help="Weak model ID"),
@@ -91,7 +91,7 @@ def run_evaluation(
     judge_model: Annotated[
         str,
         typer.Option("--judge-model", "-j", help="Model to use as judge"),
-    ] = "claude-sonnet-4-5",
+    ] = "claude-sonnet-5-6",
     num_judges: Annotated[
         int,
         typer.Option("--num-judges", "-n", help="Number of judges (1-3)"),

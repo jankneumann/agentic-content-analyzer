@@ -74,7 +74,7 @@ class BaseSpecialist(ABC):
         llm_router: Any,
         findings: list[dict[str, Any]],
         tool_executor: Callable[[str, dict[str, Any]], Awaitable[str]],
-        default_model: str = "claude-sonnet-4-5",
+        default_model: str = "claude-sonnet-5-6",
     ) -> SpecialistResult:
         """Template method: shared execute pattern for tool-using specialists.
 

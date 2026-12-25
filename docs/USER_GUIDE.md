@@ -475,8 +475,8 @@ Different pipeline stages can use different models to balance cost and quality:
 ```bash
 # .env or profile settings
 MODEL_SUMMARIZATION=claude-haiku-4-5          # Fast, cost-effective
-MODEL_THEME_ANALYSIS=claude-sonnet-4-5        # Quality reasoning
-MODEL_DIGEST_CREATION=claude-sonnet-4-5       # Customer-facing output
+MODEL_THEME_ANALYSIS=claude-sonnet-5-6        # Quality reasoning
+MODEL_DIGEST_CREATION=claude-sonnet-5-6       # Customer-facing output
 MODEL_YOUTUBE_PROCESSING=gemini-2.5-flash     # Video extraction
 MODEL_CAPTION_PROOFREADING=gemini-2.5-flash-lite  # Caption cleanup
 ```
@@ -484,7 +484,7 @@ MODEL_CAPTION_PROOFREADING=gemini-2.5-flash-lite  # Caption cleanup
 Models can also be changed at runtime via the web UI Settings page or CLI:
 
 ```bash
-aca settings set model.summarization claude-sonnet-4-5
+aca settings set model.summarization claude-sonnet-5-6
 ```
 
 ---
@@ -861,7 +861,7 @@ aca settings list
 aca settings get model.summarization
 
 # Change a setting
-aca settings set model.summarization claude-sonnet-4-5
+aca settings set model.summarization claude-sonnet-5-6
 
 # Reset to default
 aca settings reset model.summarization
@@ -1215,7 +1215,7 @@ aca manage backfill-chunks
 aca settings set model.summarization claude-haiku-4-5
 
 # Use Sonnet for digests (higher quality, customer-facing)
-aca settings set model_digest_creation claude-sonnet-4-5
+aca settings set model_digest_creation claude-sonnet-5-6
 ```
 
 ### Export data between environments

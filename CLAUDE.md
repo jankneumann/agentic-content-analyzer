@@ -141,8 +141,8 @@ ENVIRONMENT=development
 **Models** — configurable per pipeline step:
 ```bash
 MODEL_SUMMARIZATION=claude-haiku-4-5
-MODEL_THEME_ANALYSIS=claude-sonnet-4-5
-MODEL_DIGEST_CREATION=claude-sonnet-4-5
+MODEL_THEME_ANALYSIS=claude-sonnet-5-6
+MODEL_DIGEST_CREATION=claude-sonnet-5-6
 MODEL_YOUTUBE_PROCESSING=gemini-2.5-flash
 ```
 
