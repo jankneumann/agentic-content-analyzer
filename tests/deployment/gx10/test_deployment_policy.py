@@ -423,6 +423,8 @@ def test_memory_hungry_services_get_more_than_the_default_cap() -> None:
     def gib(value: str) -> int:
         return int(value.rstrip("G"))
 
+    app_worker = _service(compose, "worker")
+    assert gib(app_worker["deploy"]["resources"]["limits"]["memory"]) >= 4
     web = _service(compose, "langfuse-web")
     assert gib(web["deploy"]["resources"]["limits"]["memory"]) >= 4
     assert web["environment"]["NODE_OPTIONS"] == "--max-old-space-size=3072"

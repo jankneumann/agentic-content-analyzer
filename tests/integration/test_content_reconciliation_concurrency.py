@@ -430,6 +430,50 @@ def test_summary_commit_records_exact_provenance(db_session: Session, monkeypatc
     assert content.status_operation_id is None
 
 
+def test_already_summarized_content_succeeds_without_a_second_summary(
+    db_session: Session, monkeypatch
+) -> None:
+    """A rerun of a day selects content that an earlier operation finished."""
+    content = _create_content(db_session, source_id="summary-exists")
+    content.status = ContentStatus.PARSED
+    first_job = _create_claimed_job(db_session, content_id=content.id)
+    second_job = _create_claimed_job(db_session, content_id=content.id)
+
+    @contextmanager
+    def get_test_db():
+        yield db_session
+
+    monkeypatch.setattr("src.processors.summarizer.get_db", get_test_db)
+
+    class Agent:
+        def summarize_content(self, _content: Content) -> AgentResponse:
+            return AgentResponse(
+                success=True,
+                data=SummaryData(
+                    content_id=content.id,
+                    executive_summary="Finished earlier",
+                    key_themes=[],
+                    strategic_insights=[],
+                    technical_details=[],
+                    actionable_items=[],
+                    notable_quotes=[],
+                    relevance_scores={},
+                    agent_framework="test",
+                    model_used="test",
+                ),
+            )
+
+    summarizer = ContentSummarizer(agent=Agent())
+
+    for job_id in (first_job, second_job):
+        with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+            assert summarizer.summarize_content(content.id) is True
+
+    summaries = db_session.query(Summary).filter(Summary.content_id == content.id).all()
+    assert [summary.operation_id for summary in summaries] == [first_job]
+    assert content.status is ContentStatus.COMPLETED
+
+
 def test_summary_superseded_during_compute_inserts_nothing(
     test_db_engine: Engine, monkeypatch
 ) -> None:
