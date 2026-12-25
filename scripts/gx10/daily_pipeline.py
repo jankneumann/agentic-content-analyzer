@@ -13,6 +13,9 @@ a second run. Stdlib only: it runs under the system interpreter.
 Exit status is non-zero when a day fails or times out, so the unit's
 ``OnFailure=`` alert fires; the state file is not advanced past that day, so
 the next run retries it.
+
+``GX10_PIPELINE_CATCHUP_DAYS`` sets how many missed days one run may go back
+(default 14, 0 for no limit). Older days are skipped with a message.
 """
 
 from __future__ import annotations
@@ -45,8 +48,15 @@ def _write_last_completed(state_file: Path, day: date) -> None:
     os.replace(temp, state_file)
 
 
+def _catchup_days(value: str) -> int:
+    days = int(value)
+    if days < 0:
+        raise argparse.ArgumentTypeError("must be 0 (no limit) or a positive number of days")
+    return days
+
+
 def days_to_run(last_completed: date | None, today: date, max_catchup_days: int) -> list[date]:
-    """Days after ``last_completed`` up to yesterday, capped to the newest N."""
+    """Days after ``last_completed`` up to yesterday, capped to the newest N (0: no cap)."""
 
     yesterday = today - timedelta(days=1)
     first = yesterday if last_completed is None else last_completed + timedelta(days=1)
@@ -88,7 +98,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-file", type=Path, required=True)
     parser.add_argument("--container", default="aca-gx10_api_1")
     parser.add_argument("--podman", default="/usr/bin/podman")
-    parser.add_argument("--max-catchup-days", type=int, default=14)
+    parser.add_argument(
+        "--max-catchup-days",
+        type=_catchup_days,
+        # A string, so that argparse validates it like a command-line value.
+        default=os.environ.get("GX10_PIPELINE_CATCHUP_DAYS") or "14",
+    )
     parser.add_argument("--timeout-seconds", type=int, default=10_800)
     parser.add_argument("--today", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -98,8 +113,9 @@ def main(argv: list[str] | None = None) -> int:
     days = days_to_run(last, today, args.max_catchup_days)
     if last is not None and days and days[0] > last + timedelta(days=1):
         print(
-            f"daily pipeline: skipping {days[0] - last - timedelta(days=1)} beyond the "
-            f"{args.max_catchup_days}-day catch-up window after {last}; backfill them by hand",
+            f"daily pipeline: skipping {(days[0] - last).days - 1} day(s) after {last}, beyond the "
+            f"{args.max_catchup_days}-day catch-up window; raise GX10_PIPELINE_CATCHUP_DAYS "
+            "to include them",
             file=sys.stderr,
         )
     if not days:

@@ -175,6 +175,7 @@ def test_daily_pipeline_units_never_start_the_runtime_and_catch_up() -> None:
     assert "ExecStartPre=/usr/bin/systemctl is-active --quiet aca-gx10.service" in service
     assert "ExecStartPre=/opt/aca/scripts/gx10/check_unit_current.sh %n" in service
     assert "Requires=" not in service
+    assert "EnvironmentFile=-/etc/aca/gx10-public.env" in service
     assert "Persistent=true" in timer
     assert "[Install]" in timer and "WantedBy=timers.target" in timer
 
@@ -226,7 +227,9 @@ def _fake_podman(tmp_path: Path, statuses: dict[str, tuple[int, str]]) -> Path:
     return script
 
 
-def _run_daily(tmp_path: Path, podman: Path, today: str) -> subprocess.CompletedProcess[str]:
+def _run_daily(
+    tmp_path: Path, podman: Path, today: str, **env: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
@@ -241,6 +244,7 @@ def _run_daily(tmp_path: Path, podman: Path, today: str) -> subprocess.Completed
         ],
         capture_output=True,
         text=True,
+        env={**os.environ, **env},
     )
 
 
@@ -294,3 +298,30 @@ def test_first_run_does_only_yesterday(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "state/state.json").read_text()) == {
         "last_completed": "2026-10-13"
     }
+
+
+@pytest.mark.parametrize(("setting", "first_day"), [("", 7), ("2", 19), ("0", 2)])
+def test_the_catch_up_window_is_configurable(tmp_path: Path, setting: str, first_day: int) -> None:
+    state = tmp_path / "state/state.json"
+    state.parent.mkdir()
+    state.write_text(json.dumps({"last_completed": "2026-10-01"}))
+    podman = _fake_podman(tmp_path, {})
+
+    result = _run_daily(tmp_path, podman, "2026-10-21", GX10_PIPELINE_CATCHUP_DAYS=setting)
+
+    assert result.returncode == 0, result.stderr
+    calls = _calls(tmp_path)
+    keys = [call[call.index("--idempotency-key") + 1] for call in calls]
+    assert keys == [f"daily-pipeline:2026-10-{day:02d}" for day in range(first_day, 21)]
+    skipped = first_day - 2
+    assert (f"skipping {skipped} day(s) after 2026-10-01" in result.stderr) is (skipped > 0)
+
+
+@pytest.mark.parametrize("setting", ["-1", "two weeks"])
+def test_an_invalid_catch_up_window_runs_nothing(tmp_path: Path, setting: str) -> None:
+    result = _run_daily(
+        tmp_path, _fake_podman(tmp_path, {}), "2026-10-21", GX10_PIPELINE_CATCHUP_DAYS=setting
+    )
+    assert result.returncode != 0
+    assert "--max-catchup-days" in result.stderr
+    assert not (tmp_path / "calls.jsonl").exists()

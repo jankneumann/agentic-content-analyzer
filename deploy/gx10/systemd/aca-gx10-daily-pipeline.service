@@ -8,6 +8,9 @@ Type=oneshot
 WorkingDirectory=/opt/aca
 StateDirectory=aca/gx10/daily-pipeline
 StateDirectoryMode=0700
+# Optional: GX10_PIPELINE_CATCHUP_DAYS, how many missed days to go back
+# (default 14, 0 for no limit).
+EnvironmentFile=-/etc/aca/gx10-public.env
 # Never start the runtime from here (see aca-gx10-backup.service). A runtime
 # that is down fails this check, which alerts; the state file is untouched, so
 # the next run catches the missed days up.
