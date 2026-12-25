@@ -137,7 +137,7 @@ class LLMSummarizationAgent(SummarizationAgent):
                 model=self.model,
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
-                max_tokens=4096,
+                max_tokens=8192,
                 temperature=0.0,  # Deterministic for consistent summaries
             )
         except Exception as e:
@@ -267,7 +267,7 @@ Please regenerate the summary incorporating this feedback.
             title=content.title,
             publication=content.publication or "Unknown",
             source_type=content.source_type.value if content.source_type else "Unknown",
-            text_content=text_content[:15000],
+            text_content=self._fit_to_input_limit(text_content),
         )
 
 

@@ -12,6 +12,7 @@ import pytest
 
 from src.agents.claude.summarizer import ClaudeAgent, LLMSummarizationAgent
 from src.config.models import MODEL_REGISTRY, ModelConfig, ModelStep, Provider, ProviderConfig
+from src.config.settings import get_settings
 from src.models.content import Content, ContentSource, ContentStatus
 from src.models.summary import SummaryData
 from src.services.llm_router import LLMResponse
@@ -149,7 +150,7 @@ def test_summarize_content_calls_router(test_model_config, sample_content, sampl
 
         mock_gen.assert_called_once()
         call_kwargs = mock_gen.call_args.kwargs
-        assert call_kwargs["max_tokens"] == 4096
+        assert call_kwargs["max_tokens"] == 8192
         assert call_kwargs["temperature"] == 0.0
         assert result.success is True
         assert result.data.executive_summary == sample_summary_dict["executive_summary"]
@@ -273,34 +274,51 @@ def test_create_content_prompt_raw_fallback(test_model_config):
     assert "Test Content" in prompt
 
 
-def test_create_content_prompt_truncates_long_content(test_model_config):
-    """Test prompt truncates very long content."""
-    long_text = "A" * 25000
-
+def _content_with(text: str) -> Content:
     content = Content(
         source_type=ContentSource.GMAIL,
         source_id="test-123",
-        source_url="https://example.com/content",
         title="Long Content",
-        author="test@example.com",
-        publication="Tech Weekly",
         published_date=datetime(2025, 1, 15, tzinfo=UTC),
-        markdown_content=long_text,
+        markdown_content=text,
         content_hash="testhash",
         status=ContentStatus.PARSED,
-        ingested_at=datetime.now(UTC),
     )
     content.id = 1
+    return content
 
+
+@pytest.mark.parametrize("regenerate", [False, True])
+def test_prompts_include_the_end_of_a_long_article(test_model_config, regenerate):
+    """A deep dive of about 60,000 tokens is read to the end."""
     agent = LLMSummarizationAgent(model_config=test_model_config)
-    prompt = agent._create_content_prompt(content)
+    content = _content_with("agents plan work " * 20_000 + "THE CONCLUSION")
 
-    content_start = prompt.find("**Content:**") + len("**Content:**")
-    content_end = prompt.find("**Required Output")
-    content_section = prompt[content_start:content_end].strip()
+    prompt = (
+        agent._create_content_feedback_prompt(content, "more detail")
+        if regenerate
+        else agent._create_content_prompt(content)
+    )
 
-    assert len(content_section) <= 20200
-    assert "[Content truncated...]" in content_section
+    assert "THE CONCLUSION" in prompt
+    assert "[Content truncated...]" not in prompt
+
+
+@pytest.mark.parametrize("regenerate", [False, True])
+def test_prompts_cut_content_at_the_configured_limit(test_model_config, monkeypatch, regenerate):
+    monkeypatch.setattr(get_settings(), "summarization_max_input_tokens", 5_000)
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+    content = _content_with("THE START " + "agents plan work " * 20_000 + "THE CONCLUSION")
+
+    prompt = (
+        agent._create_content_feedback_prompt(content, None)
+        if regenerate
+        else agent._create_content_prompt(content)
+    )
+
+    assert "THE START" in prompt
+    assert "THE CONCLUSION" not in prompt
+    assert "[Content truncated...]" in prompt
 
 
 # ========================================================================

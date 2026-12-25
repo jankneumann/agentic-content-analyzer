@@ -960,6 +960,7 @@ class Settings(BaseSettings):
     search_rerank_provider: str = "cohere"  # cohere, jina, local, llm
     search_rerank_model: str | None = None  # None = provider default
     search_rerank_top_k: int = 50
+    summarization_max_input_tokens: int = Field(default=100_000, gt=0)  # Longer items are cut
     chunk_size_tokens: int = 512
     chunk_overlap_tokens: int = 64
     search_bm25_weight: float = 0.5
