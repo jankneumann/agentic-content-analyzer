@@ -1,14 +1,14 @@
 schema_version: 1
 roadmap_id: story-briefing
 source_proposal: openspec/roadmaps/story-briefing/proposal.md
-status: planning
+status: approved
 policy:
   default_action: wait_if_budget_exceeded
   max_switch_attempts_per_item: 2
 items:
 - item_id: ri-01
   title: Extract references for every ingested item
-  status: candidate
+  status: approved
   priority: 1
   effort: M
   depends_on: []
@@ -26,7 +26,7 @@ items:
   - A failed extraction does not fail the item or the day.
 - item_id: ri-02
   title: Add story records
-  status: candidate
+  status: approved
   priority: 1
   effort: M
   depends_on: []
@@ -43,7 +43,7 @@ items:
     to several stories.
 - item_id: ri-03
   title: Group items into stories
-  status: candidate
+  status: approved
   priority: 1
   effort: L
   depends_on:
@@ -61,7 +61,7 @@ items:
   - An item that cannot be grouped becomes its own story and is never dropped.
 - item_id: ri-04
   title: Measure grouping quality with reader labels
-  status: candidate
+  status: approved
   priority: 1
   effort: M
   depends_on:
@@ -78,7 +78,7 @@ items:
   - Two pipeline versions can be compared side by side in Langfuse.
 - item_id: ri-05
   title: Classify source roles and pick the best source
-  status: candidate
+  status: approved
   priority: 1
   effort: M
   depends_on:
@@ -95,26 +95,8 @@ items:
   - When no original was ingested, the story says so and links to the likely original
     if one was cited.
 - item_id: ri-06
-  title: Rank stories and score sources
-  status: candidate
-  priority: 2
-  effort: M
-  depends_on:
-  - ri-05
-  - ri-07
-  description: Rank by independent sources, novelty and topic relevance with stored
-    components, and report how often each source is original, adds or repeats.
-  rationale: Counting independent sources stops one press release from looking like
-    twenty signals.
-  change_id: rank-stories-and-score-sources
-  acceptance_outcomes:
-  - Repeating items raise the shown repeat count but not the independent source count.
-  - Each story's rank can be explained by its stored components.
-  - A source report shows, per source, how often it was original, added something
-    or repeated.
-- item_id: ri-07
   title: Track topics over time
-  status: candidate
+  status: approved
   priority: 2
   effort: L
   depends_on:
@@ -131,9 +113,27 @@ items:
     little history.
   - A topic with a new name but the same meaning joins the existing topic instead
     of starting another.
+- item_id: ri-07
+  title: Rank stories and score sources
+  status: approved
+  priority: 2
+  effort: M
+  depends_on:
+  - ri-05
+  - ri-06
+  description: Rank by independent sources, novelty and topic relevance with stored
+    components, and report how often each source is original, adds or repeats.
+  rationale: Counting independent sources stops one press release from looking like
+    twenty signals.
+  change_id: rank-stories-and-score-sources
+  acceptance_outcomes:
+  - Repeating items raise the shown repeat count but not the independent source count.
+  - Each story's rank can be explained by its stored components.
+  - A source report shows, per source, how often it was original, added something
+    or repeated.
 - item_id: ri-08
   title: Serve the briefing through API, CLI and MCP
-  status: candidate
+  status: approved
   priority: 2
   effort: M
   depends_on:
@@ -150,14 +150,35 @@ items:
   - The briefing states how many items and stories were left out, and they can be
     listed.
 - item_id: ri-09
-  title: Build the briefing page
-  status: candidate
+  title: Capture comments, questions and corrections in place
+  status: approved
   priority: 1
   effort: L
   depends_on:
   - ri-08
+  description: Store comments, questions, follows and corrections against any story,
+    topic, source, passage or connection, answer questions with citations, and provide
+    one reusable input control plus API, CLI and MCP access.
+  rationale: Feedback must be effortless and kept from the first day of use, so it
+    is ready before the page ships.
+  change_id: capture-comments-questions-and-corrections-in-place
+  acceptance_outcomes:
+  - Adding a comment or question takes one tap or key plus typing, on desktop and
+    phone, without leaving the page.
+  - Each entry is stored with what it refers to, the passage selected and the briefing
+    it came from, and is still attached after a story is updated or merged.
+  - An answer cites its sources, or says that the sources do not answer the question.
+  - Entries can be made and read through API, CLI and MCP as well as the page.
+- item_id: ri-10
+  title: Build the briefing page
+  status: approved
+  priority: 1
+  effort: L
+  depends_on:
+  - ri-08
+  - ri-09
   description: Add a fixed-layout page with story cards, topic changes and a map that
-    highlights connections, for desktop and phone.
+    highlights connections, with feedback on everything shown, for desktop and phone.
   rationale: First version for daily use; it delivers the ten-minute read before any
     generative work.
   change_id: build-the-briefing-page
@@ -166,10 +187,12 @@ items:
     of independent and repeating sources.
   - Selecting a story highlights its topics and related stories on the map, and the
     reverse.
+  - Comments and questions can be added to stories, topics and connections, and earlier
+    ones are shown in place.
   - The page is usable on a phone and by keyboard.
-- item_id: ri-10
+- item_id: ri-11
   title: Write stories to the knowledge graph
-  status: candidate
+  status: approved
   priority: 3
   effort: M
   depends_on:
@@ -185,14 +208,14 @@ items:
   - A story can list connected entities and changed facts with their dates and sources.
   - When the graph is unavailable, the briefing is still produced and the write is
     retried later.
-- item_id: ri-11
+- item_id: ri-12
   title: Add the story deep dive
-  status: candidate
+  status: approved
   priority: 2
   effort: L
   depends_on:
-  - ri-09
   - ri-10
+  - ri-11
   description: Open a story beside the map with its timeline, sources by role, disagreements,
     changed facts, media at the right moment, and questions about the story.
   rationale: Lets the reader go deep into sources without losing the connections.
@@ -202,26 +225,33 @@ items:
     step by step.
   - Repeating items are folded away but can be opened.
   - A video source opens at the passage that covers the story.
-- item_id: ri-12
-  title: Learn from reader feedback
-  status: candidate
-  priority: 3
-  effort: M
+- item_id: ri-13
+  title: Apply reader feedback to later processing
+  status: approved
+  priority: 2
+  effort: L
   depends_on:
   - ri-04
   - ri-09
-  description: Add follow, mute, useful and grouping corrections, feed corrections
-    into the labels, and apply preferences to ranking visibly.
-  rationale: Improves ranking and grouping through normal use instead of separate
-    labelling work.
-  change_id: learn-from-reader-feedback
+  - ri-10
+  description: Turn comments, questions and corrections into memories that influence
+    grouping, topic matching, ranking and explanations, with a page to view, edit,
+    pause and delete them.
+  rationale: The reader wants reactions to shape later briefings. Building on the
+    existing agent memory service avoids a second memory system.
+  change_id: apply-reader-feedback-to-later-processing
   acceptance_outcomes:
-  - Following or muting a topic changes the next briefing, and the page says so.
-  - A corrected grouping stays corrected when the day is processed again.
-  - Corrections appear in the labelled data set.
-- item_id: ri-13
+  - A comment on one story changes how a later related story is ranked or explained,
+    and the briefing names the comment that caused it.
+  - A question that could not be answered stays open, and the reader is told when
+    a later story answers it.
+  - A corrected grouping stays corrected when the day is processed again, and joins
+    the labelled data set.
+  - The reader can list, edit, pause and delete every memory, and deleting one ends
+    its influence.
+- item_id: ri-14
   title: Add end-to-end briefing evals
-  status: candidate
+  status: approved
   priority: 2
   effort: M
   depends_on:
@@ -236,13 +266,13 @@ items:
   - A scenario fails when the briefing contains a claim its cited items do not support.
   - A scenario proves that one failing source or story does not remove the others.
   - Results are visible in Langfuse next to the traces of the run.
-- item_id: ri-14
+- item_id: ri-15
   title: Define the display component catalog
-  status: candidate
+  status: approved
   priority: 3
   effort: M
   depends_on:
-  - ri-11
+  - ri-12
   description: Extract the deep dive's parts into typed components that refer to stored
     data by ID, with validation and plain fallbacks.
   rationale: A model can only arrange safe, tested parts. Using them in the fixed
@@ -253,14 +283,14 @@ items:
   - Invalid component data is rejected and shows a plain fallback, not a broken page.
   - Numbers and quotes are looked up from stored data and cannot be typed in by a
     model.
-- item_id: ri-15
+- item_id: ri-16
   title: Let a model compose story layouts
-  status: candidate
+  status: approved
   priority: 4
   effort: L
   depends_on:
-  - ri-13
   - ri-14
+  - ri-15
   description: Have a model choose and arrange catalog components per story as a validated
     layout description, with the fixed layout as fallback.
   rationale: Fits the display to the story, which is the core of the generative UI
@@ -271,13 +301,13 @@ items:
     examples.
   - An invalid or slow layout falls back to the fixed one.
   - The reader can switch to the fixed layout at any time.
-- item_id: ri-16
+- item_id: ri-17
   title: Try generated explainers
-  status: candidate
+  status: approved
   priority: 5
   effort: M
   depends_on:
-  - ri-15
+  - ri-16
   description: Build one on-demand explainer format, record cost, time and ratings,
     and recommend whether to go further, including to video.
   rationale: Tests the most expensive idea at small scale before committing to it.
@@ -286,4 +316,4 @@ items:
   - One explainer format works on demand for a story, with sources shown.
   - Cost, time and the reader's rating are recorded for each explainer.
   - A written recommendation says whether to extend, change or stop.
-updated_at: '2026-12-25T22:05:43.636019+00:00'
+updated_at: '2026-12-25T22:14:13.287405+00:00'

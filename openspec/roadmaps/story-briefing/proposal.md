@@ -148,15 +148,36 @@ with CLI and MCP using the API.
 - Every claim refers to the items it came from.
 - The briefing states how many items and stories were left out, and they can be listed.
 
+### Capability: Feedback capture
+
+Make it easy to react while reading. On any story, topic, source, passage or
+connection, the reader can add a comment, ask a question, follow or mute, mark as
+useful or not, or say that a grouping or connection is wrong. One free-text box is
+enough: the system works out which kind it is, shows its reading, and the reader
+can change it. Questions are answered from the ingested sources where possible.
+Everything is kept from the first day, even before it influences processing.
+
+Topic notes already have types for observations, questions, corrections and
+insights, and a flag for feeding them back, but no code uses that flag. This
+capability extends the idea to everything in the briefing.
+
+**Acceptance Outcomes:**
+- Adding a comment or question takes one tap or key plus typing, on desktop and phone, without leaving the page.
+- Each entry is stored with what it refers to, the passage selected and the briefing it came from, and is still attached after a story is updated or merged.
+- An answer cites its sources, or says that the sources do not answer the question.
+- Entries can be made and read through API, CLI and MCP as well as the page.
+
 ### Capability: Briefing page
 
 One page with a fixed layout, readable in about ten minutes: story cards, topic
 changes, and a map that connects today's stories to followed topics. Selecting a
-card highlights its connections. It works on a phone.
+card highlights its connections. Feedback can be given on everything shown. It
+works on a phone.
 
 **Acceptance Outcomes:**
 - Each card shows what happened, why it matters, the best source, and the counts of independent and repeating sources.
 - Selecting a story highlights its topics and related stories on the map, and the reverse.
+- Comments and questions can be added to stories, topics and connections, and earlier ones are shown in place.
 - The page is usable on a phone and by keyboard.
 
 ### Capability: Story deep dive
@@ -171,16 +192,19 @@ move to related stories while keeping a trail of where they came from.
 - Repeating items are folded away but can be opened.
 - A video source opens at the passage that covers the story.
 
-### Capability: Reader feedback
+### Capability: Applying reader feedback
 
-Let the reader follow or mute topics, mark a story as useful or not, and correct
-a wrong grouping. Corrections become labels for quality measurement, and
-preferences influence ranking in a visible, reversible way.
+Turn what the reader wrote into memories that shape later processing: story
+grouping, topic matching, ranking, the "why it matters" text and what the system
+looks for. A comment about one story can matter for a topic months later. Build on
+the existing agent memory service. Each memory keeps its origin and can be
+corrected or removed.
 
 **Acceptance Outcomes:**
-- Following or muting a topic changes the next briefing, and the page says so.
-- A corrected grouping stays corrected when the day is processed again.
-- Corrections appear in the labelled data set.
+- A comment on one story changes how a later related story is ranked or explained, and the briefing names the comment that caused it.
+- A question that could not be answered stays open, and the reader is told when a later story answers it.
+- A corrected grouping stays corrected when the day is processed again, and joins the labelled data set.
+- The reader can list, edit, pause and delete every memory, and deleting one ends its influence.
 
 ### Capability: End-to-end behavior evals
 
@@ -238,29 +262,32 @@ format and decide with evidence whether to go further, including to video.
 - CLI and MCP must use the API, so all three return the same results.
 - Models, prompts, thresholds and limits must be configuration, not code.
 - Daily model cost must have a configurable cap. At the cap, the pipeline must fall back to cheaper grouping and say so.
+- Reader comments, questions and memories must be kept until the reader deletes them, included in backups, and never overwritten by processing.
+- Any influence of reader feedback must be visible and reversible, and must never hide a major story without saying so.
 - Existing digests must keep working throughout.
 
 ## Phases
 
 1. **Stories.** Reference extraction, story records, grouping, quality measurement, source roles. Outcome: a trustworthy list of stories per day.
-2. **Briefing.** Ranking, topics over time, briefing service, briefing page. Outcome: the first version for daily use.
-3. **Depth.** Stories in the graph, deep dive, reader feedback, end-to-end evals.
+2. **Briefing.** Ranking, topics over time, briefing service, feedback capture, briefing page. Outcome: the first version for daily use.
+3. **Depth.** Stories in the graph, deep dive, applying reader feedback, end-to-end evals.
 4. **Generative display.** Component catalog, model-composed layouts, generated explainers.
 
 Phase 1 ends with a decision: if grouping is not accurate enough on the labelled
 days, improve it before building the page. A briefing that merges unrelated
 stories is worse than none, because the reader cannot see the mistake.
 
-## Decisions for the Reader
+## Decisions
 
-The roadmap assumes these answers. Changing one changes the items noted.
+Confirmed by the reader on 2026-12-25. Changing one changes the items noted.
 
-| Question | Assumption | Affects |
+| Question | Decision | Affects |
 |---|---|---|
 | How long should the daily briefing take? | About 10 minutes, 5–7 stories | Ranking, page |
 | Does it replace the digest? | No, both run; decide after a month of use | Briefing service |
 | Which topics are followed at the start? | The reader picks from topics found in the catch-up days | Topics, ranking |
 | Who is it for? | One reader; no sharing or accounts | Feedback, page |
+| How is feedback given? | In place while reading, as comments and questions that become memories | Feedback capture, applying feedback |
 | How accurate is good enough? | Set after the first labelled days, before the page is built | Quality measurement |
 
 ## Out of Scope
