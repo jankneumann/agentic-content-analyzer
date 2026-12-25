@@ -37,7 +37,8 @@ def _get_encoder():  # type: ignore[no-untyped-def]
 
 def _count_tokens(text: str) -> int:
     """Count tokens using tiktoken cl100k_base encoding."""
-    return len(_get_encoder().encode(text))
+    # Content may contain special-token text such as "<|endoftext|>"
+    return len(_get_encoder().encode_ordinary(text))
 
 
 def _split_into_sentences(text: str) -> list[str]:

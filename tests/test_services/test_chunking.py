@@ -70,6 +70,12 @@ class TestStrategyRegistry:
         assert PARSER_TO_STRATEGY["MarkItDownParser"] == "markdown"
 
 
+def test_chunking_accepts_text_that_looks_like_a_special_token():
+    text = "# Fill in the middle\n\nPrompts use <|fim_prefix|> and <|endoftext|> markers."
+    chunks = MarkdownChunkingStrategy().chunk(text, {}, chunk_size=512, chunk_overlap=0)
+    assert "<|fim_prefix|>" in chunks[0].chunk_text
+
+
 class TestGetChunkingStrategy:
     def test_explicit_override(self):
         strategy = get_chunking_strategy(strategy_override="structured")

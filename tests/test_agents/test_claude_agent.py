@@ -211,6 +211,32 @@ def test_summarize_content_with_feedback(test_model_config, sample_content, samp
         assert result.data.executive_summary == sample_summary_dict["executive_summary"]
 
 
+@pytest.mark.parametrize("wrapper", ["{}", "```json\n{}\n```"])
+def test_summarize_content_asks_again_when_the_json_is_broken(
+    test_model_config, sample_content, sample_summary_dict, wrapper
+):
+    broken = wrapper.replace("{}", '{"executive_summary": "They call it "agentic" now"}')
+    replies = [
+        LLMResponse(text=text, input_tokens=500, output_tokens=300, provider=Provider.ANTHROPIC)
+        for text in (broken, json.dumps(sample_summary_dict))
+    ]
+    agent = LLMSummarizationAgent(model_config=test_model_config, model="claude-haiku-4-5")
+
+    with patch.object(agent.router, "generate_sync", side_effect=replies) as mock_gen:
+        result = agent.summarize_content(sample_content)
+
+    assert result.success is True
+    assert result.data.executive_summary == sample_summary_dict["executive_summary"]
+    # Both calls are paid for, so both are counted
+    assert result.metadata["input_tokens"] == 1000
+    assert result.metadata["output_tokens"] == 600
+    first, second = (call.kwargs["user_prompt"] for call in mock_gen.call_args_list)
+    assert second.startswith(first)
+    # The model is told what went wrong and where
+    assert "Expecting ',' delimiter" in second
+    assert 'They call it "<<<HERE>>>agentic" now' in second
+
+
 def test_summarize_content_handles_json_parse_error(test_model_config, sample_content):
     """Should return error when LLM response is not valid JSON."""
     mock_response = LLMResponse(
