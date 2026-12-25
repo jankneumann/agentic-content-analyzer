@@ -1,0 +1,319 @@
+schema_version: 1
+roadmap_id: story-briefing
+source_proposal: openspec/roadmaps/story-briefing/proposal.md
+status: approved
+policy:
+  default_action: wait_if_budget_exceeded
+  max_switch_attempts_per_item: 2
+items:
+- item_id: ri-01
+  title: Extract references for every ingested item
+  status: approved
+  priority: 1
+  effort: M
+  depends_on: []
+  description: Call the existing reference hook from ingestion, unwrap tracking links
+    before matching, resolve links to stored items, and backfill recent items.
+  rationale: Shared links are the strongest evidence that items cover the same story
+    and of who repeats whom. The spec already requires the hook, but nothing calls
+    it.
+  change_id: extract-references-for-every-ingested-item
+  acceptance_outcomes:
+  - Items ingested by the daily pipeline have their references stored, whichever source
+    they came from.
+  - Two items that link to the same article through different tracking links resolve
+    to the same target.
+  - A failed extraction does not fail the item or the day.
+- item_id: ri-02
+  title: Add story records
+  status: approved
+  priority: 1
+  effort: M
+  depends_on: []
+  description: Add stories, story membership with role, evidence and confidence, links
+    between stories, and merge redirects, with a migration and read-only API.
+  rationale: Themes live as JSON inside one analysis, so nothing can be followed from
+    day to day. Stable story IDs are the base for every later item.
+  change_id: add-story-records
+  acceptance_outcomes:
+  - A story keeps its ID when later items join it, and a merged story's old ID leads
+    to the new one.
+  - Every membership and role stores its evidence, method and confidence.
+  - An item that covers several announcements, such as a news roundup, can belong
+    to several stories.
+- item_id: ri-03
+  title: Group items into stories
+  status: approved
+  priority: 1
+  effort: L
+  depends_on:
+  - ri-01
+  - ri-02
+  description: Propose candidates from search vectors, shared links, names and time,
+    let a model settle unclear cases, split roundups, and run it as a durable step
+    after summarization.
+  rationale: This is the step that turns hundreds of items into a short list, so it
+    carries most of the value.
+  change_id: group-items-into-stories
+  acceptance_outcomes:
+  - Running the same day again gives the same stories and creates no duplicates.
+  - A new item about an existing story joins it instead of starting another.
+  - An item that cannot be grouped becomes its own story and is never dropped.
+- item_id: ri-04
+  title: Measure grouping quality with reader labels
+  status: approved
+  priority: 1
+  effort: M
+  depends_on:
+  - ri-03
+  description: Add a quick review flow for labelling a day, a scoring command, and
+    Langfuse experiments. Label days from the December 2026 catch-up.
+  rationale: Wrong groupings are invisible to the reader, so accuracy must be measured
+    before the briefing is built on it.
+  change_id: measure-grouping-quality-with-reader-labels
+  acceptance_outcomes:
+  - The reader can review one day's groupings in under 15 minutes.
+  - A command reports wrongly merged stories, wrongly split stories and role accuracy
+    for a labelled day.
+  - Two pipeline versions can be compared side by side in Langfuse.
+- item_id: ri-05
+  title: Classify source roles and pick the best source
+  status: approved
+  priority: 1
+  effort: M
+  depends_on:
+  - ri-03
+  - ri-04
+  description: Mark each item as original, adds or repeats with evidence, and choose
+    the source to read. Extend the labels and scoring to roles.
+  rationale: Answers which sources matter and which are derivative, which frequency
+    alone cannot.
+  change_id: classify-source-roles-and-pick-the-best-source
+  acceptance_outcomes:
+  - Every `adds` role names what the item adds, with a passage from it.
+  - Every story names one best source and says why.
+  - When no original was ingested, the story says so and links to the likely original
+    if one was cited.
+- item_id: ri-06
+  title: Track topics over time
+  status: approved
+  priority: 2
+  effort: L
+  depends_on:
+  - ri-03
+  - ri-05
+  description: Attach stories to the existing lasting topics, store daily counts,
+    and derive topic states from configured thresholds. Replaces the unused kb_pipeline_enabled
+    setting with a working pipeline step.
+  rationale: Makes new and growing topics measurable instead of a model's opinion.
+  change_id: track-topics-over-time
+  acceptance_outcomes:
+  - Each topic has a daily series of story and independent source counts.
+  - A topic's state follows documented thresholds, and is withheld when there is too
+    little history.
+  - A topic with a new name but the same meaning joins the existing topic instead
+    of starting another.
+- item_id: ri-07
+  title: Rank stories and score sources
+  status: approved
+  priority: 2
+  effort: M
+  depends_on:
+  - ri-05
+  - ri-06
+  description: Rank by independent sources, novelty and topic relevance with stored
+    components, and report how often each source is original, adds or repeats.
+  rationale: Counting independent sources stops one press release from looking like
+    twenty signals.
+  change_id: rank-stories-and-score-sources
+  acceptance_outcomes:
+  - Repeating items raise the shown repeat count but not the independent source count.
+  - Each story's rank can be explained by its stored components.
+  - A source report shows, per source, how often it was original, added something
+    or repeated.
+- item_id: ri-08
+  title: Serve the briefing through API, CLI and MCP
+  status: approved
+  priority: 2
+  effort: M
+  depends_on:
+  - ri-06
+  - ri-07
+  description: Assemble the day's stories, topic changes, connections and omissions
+    as structured data behind the API, with thin CLI and MCP clients.
+  rationale: One contract keeps the three interfaces aligned and lets the page and
+    evals share the same data.
+  change_id: serve-the-briefing-through-api-cli-and-mcp
+  acceptance_outcomes:
+  - API, CLI and MCP return the same briefing for the same day.
+  - Every claim refers to the items it came from.
+  - The briefing states how many items and stories were left out, and they can be
+    listed.
+- item_id: ri-09
+  title: Capture comments, questions and corrections in place
+  status: approved
+  priority: 1
+  effort: L
+  depends_on:
+  - ri-08
+  description: Store comments, questions, follows and corrections against any story,
+    topic, source, passage or connection, answer questions with citations, and provide
+    one reusable input control plus API, CLI and MCP access.
+  rationale: Feedback must be effortless and kept from the first day of use, so it
+    is ready before the page ships.
+  change_id: capture-comments-questions-and-corrections-in-place
+  acceptance_outcomes:
+  - Adding a comment or question takes one tap or key plus typing, on desktop and
+    phone, without leaving the page.
+  - Each entry is stored with what it refers to, the passage selected and the briefing
+    it came from, and is still attached after a story is updated or merged.
+  - An answer cites its sources, or says that the sources do not answer the question.
+  - Entries can be made and read through API, CLI and MCP as well as the page.
+- item_id: ri-10
+  title: Build the briefing page
+  status: approved
+  priority: 1
+  effort: L
+  depends_on:
+  - ri-08
+  - ri-09
+  description: Add a fixed-layout page with story cards, topic changes and a map that
+    highlights connections, with feedback on everything shown, for desktop and phone.
+  rationale: First version for daily use; it delivers the ten-minute read before any
+    generative work.
+  change_id: build-the-briefing-page
+  acceptance_outcomes:
+  - Each card shows what happened, why it matters, the best source, and the counts
+    of independent and repeating sources.
+  - Selecting a story highlights its topics and related stories on the map, and the
+    reverse.
+  - Comments and questions can be added to stories, topics and connections, and earlier
+    ones are shown in place.
+  - The page is usable on a phone and by keyboard.
+- item_id: ri-11
+  title: Write stories to the knowledge graph
+  status: approved
+  priority: 3
+  effort: M
+  depends_on:
+  - ri-03
+  - ri-05
+  description: Write new and changed stories to the graph as a retried pipeline step,
+    with a backfill, and read back connected entities and changed facts.
+  rationale: The daily pipeline reads history from the graph but does not fill it.
+    Stories are a smaller and cleaner input than every item.
+  change_id: write-stories-to-the-knowledge-graph
+  acceptance_outcomes:
+  - Each new or changed story reaches the graph once, linked to its story ID.
+  - A story can list connected entities and changed facts with their dates and sources.
+  - When the graph is unavailable, the briefing is still produced and the write is
+    retried later.
+- item_id: ri-12
+  title: Add the story deep dive
+  status: approved
+  priority: 2
+  effort: L
+  depends_on:
+  - ri-10
+  - ri-11
+  description: Open a story beside the map with its timeline, sources by role, disagreements,
+    changed facts, media at the right moment, and questions about the story.
+  rationale: Lets the reader go deep into sources without losing the connections.
+  change_id: add-the-story-deep-dive
+  acceptance_outcomes:
+  - The connections stay visible while a story is open, and the reader can go back
+    step by step.
+  - Repeating items are folded away but can be opened.
+  - A video source opens at the passage that covers the story.
+- item_id: ri-13
+  title: Apply reader feedback to later processing
+  status: approved
+  priority: 2
+  effort: L
+  depends_on:
+  - ri-04
+  - ri-09
+  - ri-10
+  description: Turn comments, questions and corrections into memories that influence
+    grouping, topic matching, ranking and explanations, with a page to view, edit,
+    pause and delete them.
+  rationale: The reader wants reactions to shape later briefings. Building on the
+    existing agent memory service avoids a second memory system.
+  change_id: apply-reader-feedback-to-later-processing
+  acceptance_outcomes:
+  - A comment on one story changes how a later related story is ranked or explained,
+    and the briefing names the comment that caused it.
+  - A question that could not be answered stays open, and the reader is told when
+    a later story answers it.
+  - A corrected grouping stays corrected when the day is processed again, and joins
+    the labelled data set.
+  - The reader can list, edit, pause and delete every memory, and deleting one ends
+    its influence.
+- item_id: ri-14
+  title: Add end-to-end briefing evals
+  status: approved
+  priority: 2
+  effort: M
+  depends_on:
+  - ri-04
+  - ri-08
+  description: Add gen-eval scenarios for grounding, grouping, failure isolation and
+    agreement between API, CLI and MCP, with results in Langfuse.
+  rationale: Checks behavior as the reader experiences it, and gives later generative
+    work a safety net.
+  change_id: add-end-to-end-briefing-evals
+  acceptance_outcomes:
+  - A scenario fails when the briefing contains a claim its cited items do not support.
+  - A scenario proves that one failing source or story does not remove the others.
+  - Results are visible in Langfuse next to the traces of the run.
+- item_id: ri-15
+  title: Define the display component catalog
+  status: approved
+  priority: 3
+  effort: M
+  depends_on:
+  - ri-12
+  description: Extract the deep dive's parts into typed components that refer to stored
+    data by ID, with validation and plain fallbacks.
+  rationale: A model can only arrange safe, tested parts. Using them in the fixed
+    pages first proves they work.
+  change_id: define-the-display-component-catalog
+  acceptance_outcomes:
+  - The deep dive is rendered from catalog components.
+  - Invalid component data is rejected and shows a plain fallback, not a broken page.
+  - Numbers and quotes are looked up from stored data and cannot be typed in by a
+    model.
+- item_id: ri-16
+  title: Let a model compose story layouts
+  status: approved
+  priority: 4
+  effort: L
+  depends_on:
+  - ri-14
+  - ri-15
+  description: Have a model choose and arrange catalog components per story as a validated
+    layout description, with the fixed layout as fallback.
+  rationale: Fits the display to the story, which is the core of the generative UI
+    idea, without giving up trust in the content.
+  change_id: let-a-model-compose-story-layouts
+  acceptance_outcomes:
+  - Different kinds of stories get suitably different layouts, judged against labelled
+    examples.
+  - An invalid or slow layout falls back to the fixed one.
+  - The reader can switch to the fixed layout at any time.
+- item_id: ri-17
+  title: Try generated explainers
+  status: approved
+  priority: 5
+  effort: M
+  depends_on:
+  - ri-16
+  description: Build one on-demand explainer format, record cost, time and ratings,
+    and recommend whether to go further, including to video.
+  rationale: Tests the most expensive idea at small scale before committing to it.
+  change_id: try-generated-explainers
+  acceptance_outcomes:
+  - One explainer format works on demand for a story, with sources shown.
+  - Cost, time and the reader's rating are recorded for each explainer.
+  - A written recommendation says whether to extend, change or stop.
+updated_at: '2026-12-25T22:14:13.287405+00:00'
