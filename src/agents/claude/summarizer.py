@@ -17,6 +17,8 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
+_MAX_JSON_ATTEMPTS = 2
+
 
 class LLMSummarizationAgent(SummarizationAgent):
     """Content summarization using any configured LLM provider via LLMRouter."""
@@ -132,32 +134,44 @@ class LLMSummarizationAgent(SummarizationAgent):
         """
         start_time = time.time()
 
+        self.input_tokens = 0
+        self.output_tokens = 0
+        prompt = user_prompt
+
+        for attempt in range(1, _MAX_JSON_ATTEMPTS + 1):
+            try:
+                llm_response: LLMResponse = self.router.generate_sync(
+                    model=self.model,
+                    system_prompt=system_prompt,
+                    user_prompt=prompt,
+                    max_tokens=8192,
+                    temperature=0.0,  # Deterministic for consistent summaries
+                )
+            except Exception as e:
+                error_msg = f"LLM generation failed: {e!s}"
+                logger.error(error_msg)
+                return AgentResponse(success=False, error=error_msg)
+
+            # Track provider and token usage for cost calculation
+            self.provider_used = llm_response.provider
+            self.input_tokens += llm_response.input_tokens
+            self.output_tokens += llm_response.output_tokens
+            self.model_version = llm_response.model_version
+            logger.debug("LLM response: %s...", llm_response.text[:200])
+
+            try:
+                summary_dict = self._extract_json_from_response(llm_response.text)
+                break
+            except json.JSONDecodeError as e:
+                error_msg = f"Failed to parse response as JSON: {e}"
+                if attempt == _MAX_JSON_ATTEMPTS:
+                    logger.error(error_msg)
+                    return AgentResponse(success=False, error=error_msg)
+                logger.warning("%s; asking again", error_msg)
+                # Temperature is 0, so an unchanged prompt would likely fail again
+                prompt = f"{user_prompt}\n\n{self._describe_json_failure(e)}"
+
         try:
-            llm_response: LLMResponse = self.router.generate_sync(
-                model=self.model,
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                max_tokens=8192,
-                temperature=0.0,  # Deterministic for consistent summaries
-            )
-        except Exception as e:
-            error_msg = f"LLM generation failed: {e!s}"
-            logger.error(error_msg)
-            return AgentResponse(success=False, error=error_msg)
-
-        # Track provider and token usage for cost calculation
-        self.provider_used = llm_response.provider
-        self.input_tokens = llm_response.input_tokens
-        self.output_tokens = llm_response.output_tokens
-        self.model_version = llm_response.model_version
-
-        try:
-            # Parse JSON response
-            response_text = llm_response.text
-            logger.debug("LLM response: %s...", response_text[:200])
-
-            summary_dict = self._extract_json_from_response(response_text)
-
             # Validate and create SummaryData with content_id
             summary_data = self._validate_summary_data(
                 summary_dict,
@@ -194,15 +208,24 @@ class LLMSummarizationAgent(SummarizationAgent):
                 },
             )
 
-        except json.JSONDecodeError as e:
-            error_msg = f"Failed to parse response as JSON: {e}"
-            logger.error(error_msg)
-            return AgentResponse(success=False, error=error_msg)
-
         except Exception as e:
             error_msg = f"Error processing LLM response: {e!s}"
             logger.error(error_msg)
             return AgentResponse(success=False, error=error_msg)
+
+    @staticmethod
+    def _describe_json_failure(error: json.JSONDecodeError) -> str:
+        """Tell the model where its previous reply broke and how to avoid it."""
+        before = error.doc[max(0, error.pos - 200) : error.pos]
+        after = error.doc[error.pos : error.pos + 100]
+        return (
+            "**Your previous reply could not be used.** It was not valid JSON: "
+            f"{error.msg} at line {error.lineno}, column {error.colno}.\n"
+            "This is the text around the failure, with <<<HERE>>> marking the spot:\n\n"
+            f"{before}<<<HERE>>>{after}\n\n"
+            "Write the whole reply again and avoid that mistake. Return one complete, valid "
+            'JSON object and nothing else, and escape every double quote inside a string as \\".'
+        )
 
     def _extract_json_from_response(self, response_text: str) -> dict[str, Any]:
         """
@@ -217,8 +240,8 @@ class LLMSummarizationAgent(SummarizationAgent):
         # Try direct parse first
         try:
             return json.loads(response_text)  # type: ignore[no-any-return]
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as e:
+            direct_error = e
 
         # Try extracting from markdown code blocks
         if "```json" in response_text:
@@ -232,7 +255,7 @@ class LLMSummarizationAgent(SummarizationAgent):
             json_str = response_text[json_start:json_end].strip()
             return json.loads(json_str)  # type: ignore[no-any-return]
 
-        raise json.JSONDecodeError("Could not extract JSON from response", response_text, 0)
+        raise direct_error
 
     def _create_content_feedback_prompt(
         self, content: Content, feedback_context: str | None

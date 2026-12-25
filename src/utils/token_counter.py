@@ -88,7 +88,7 @@ class TokenCounter:
             return 0
 
         try:
-            tokens = self.encoding.encode(text)
+            tokens = self.encoding.encode_ordinary(text)
             return len(tokens)
         except Exception as e:
             logger.warning(f"Token estimation failed: {e}. Using character-based fallback.")
