@@ -474,6 +474,100 @@ def test_already_summarized_content_succeeds_without_a_second_summary(
     assert content.status is ContentStatus.COMPLETED
 
 
+def _content_held_by_another_operation(
+    session: Session,
+    *,
+    phase: ContentExecutionPhase,
+    content_status: ContentStatus,
+    owner_status: str | None,
+) -> tuple[Content, int]:
+    """Return Content an earlier operation holds, and a new operation's job ID."""
+    content = _create_content(session, source_id=f"held-{phase}-{content_status}-{owner_status}")
+    if phase is ContentExecutionPhase.PROCESSING:
+        content.status = ContentStatus.PARSED
+        session.flush()
+    owner_job = _create_claimed_job(session, content_id=content.id)
+    with bind_execution_claim(ExecutionClaim(job_id=owner_job, claim_generation=1)):
+        acquire_content_execution(session, content.id, phase)
+    if content_status is ContentStatus.FAILED:
+        content.status = ContentStatus.FAILED
+        content.status_owner_version = 2
+    session.flush()
+    if owner_status is None:
+        session.execute(sa.text("DELETE FROM pgqueuer_jobs WHERE id = :id"), {"id": owner_job})
+    else:
+        session.execute(
+            sa.text("UPDATE pgqueuer_jobs SET status = :status WHERE id = :id"),
+            {"status": owner_status, "id": owner_job},
+        )
+    return content, _create_claimed_job(session, content_id=content.id)
+
+
+@pytest.mark.parametrize("content_status", [ContentStatus.FAILED, ContentStatus.PROCESSING])
+@pytest.mark.parametrize("owner_status", ["failed", "completed", "cancelled", None])
+def test_summarization_takes_over_content_from_an_ended_operation(
+    db_session: Session, content_status: ContentStatus, owner_status: str | None
+) -> None:
+    content, job_id = _content_held_by_another_operation(
+        db_session,
+        phase=ContentExecutionPhase.PROCESSING,
+        content_status=content_status,
+        owner_status=owner_status,
+    )
+    previous_owner = content.status_operation_id
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        taken = acquire_content_execution(db_session, content.id, ContentExecutionPhase.PROCESSING)
+        db_session.flush()
+
+    assert taken.status is ContentStatus.PROCESSING
+    assert taken.status_operation_id == job_id
+
+    # Even if the previous operation came back to life, it could not write.
+    if owner_status is not None:
+        db_session.execute(
+            sa.text("UPDATE pgqueuer_jobs SET status = 'in_progress' WHERE id = :id"),
+            {"id": previous_owner},
+        )
+        with bind_execution_claim(ExecutionClaim(job_id=previous_owner, claim_generation=1)):
+            with pytest.raises(ClaimSuperseded):
+                guard_content_execution(db_session, content.id, ContentExecutionPhase.PROCESSING)
+
+
+@pytest.mark.parametrize("content_status", [ContentStatus.FAILED, ContentStatus.PROCESSING])
+@pytest.mark.parametrize("owner_status", ["queued", "in_progress"])
+def test_summarization_never_takes_content_from_a_live_operation(
+    db_session: Session, content_status: ContentStatus, owner_status: str
+) -> None:
+    content, job_id = _content_held_by_another_operation(
+        db_session,
+        phase=ContentExecutionPhase.PROCESSING,
+        content_status=content_status,
+        owner_status=owner_status,
+    )
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        with pytest.raises(ClaimSuperseded):
+            acquire_content_execution(db_session, content.id, ContentExecutionPhase.PROCESSING)
+
+
+@pytest.mark.parametrize("phase", list(ContentExecutionPhase))
+def test_content_that_failed_parsing_is_not_taken_over(
+    db_session: Session, phase: ContentExecutionPhase
+) -> None:
+    """It has no parsed text to summarize, and parsing keeps its own retry path."""
+    content, job_id = _content_held_by_another_operation(
+        db_session,
+        phase=ContentExecutionPhase.PARSING,
+        content_status=ContentStatus.FAILED,
+        owner_status="failed",
+    )
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        with pytest.raises(ClaimSuperseded):
+            acquire_content_execution(db_session, content.id, phase)
+
+
 def test_summary_superseded_during_compute_inserts_nothing(
     test_db_engine: Engine, monkeypatch
 ) -> None:
