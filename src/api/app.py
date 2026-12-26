@@ -32,6 +32,7 @@ from src.api.middleware.error_handler import register_error_handlers
 from src.api.middleware.nul_byte_guard import NulByteGuardMiddleware
 from src.api.middleware.security_headers import SecurityHeadersMiddleware
 from src.api.middleware.telemetry import TraceIdMiddleware
+from src.api.middleware.web_app import WebAppMiddleware
 from src.api.model_registry_routes import router as model_registry_router
 from src.api.model_settings_routes import router as model_settings_router
 from src.api.notification_preferences_routes import router as notification_preferences_router
@@ -180,6 +181,11 @@ app.add_middleware(AuthMiddleware)
 # in Starlette's LIFO middleware stack). This places audit OUTSIDE auth so 401/403
 # responses are still captured — per spec audit-log §D3a.
 app.add_middleware(AuditMiddleware)
+
+# Web app — serves the built frontend when WEB_APP_DIR is set. Outside auth, so the
+# login page loads; inside the security headers, so pages carry them.
+if settings.web_app_dir:
+    app.add_middleware(WebAppMiddleware, directory=settings.web_app_dir)
 
 # Security headers — adds X-Content-Type-Options, X-Frame-Options, CSP, etc.
 app.add_middleware(SecurityHeadersMiddleware, environment=settings.environment)

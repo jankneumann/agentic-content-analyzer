@@ -20,7 +20,22 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-editable --extra braintrust
 
 # ============================================
-# Stage 2: Runtime
+# Stage 2: Web app
+# ============================================
+FROM docker.io/library/node:22-slim as web
+
+WORKDIR /web
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web/ ./
+# The API requires a login, so the app must show its login page.
+ENV VITE_AUTH_ENABLED=true
+RUN npm run build
+
+# ============================================
+# Stage 3: Runtime
 # ============================================
 FROM python:3.12-slim as runtime
 
@@ -41,6 +56,10 @@ COPY alembic.ini ./
 COPY profiles/ ./profiles/
 COPY sources.d/ ./sources.d/
 COPY settings/ ./settings/
+
+# Copy the web app; WEB_APP_DIR makes the API serve it
+COPY --from=web /web/dist/ ./web-dist/
+ENV WEB_APP_DIR=/app/web-dist
 
 # Copy and set up entrypoint script
 COPY docker-entrypoint.sh ./

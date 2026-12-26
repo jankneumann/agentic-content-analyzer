@@ -342,6 +342,9 @@ class Settings(BaseSettings):
     # Examples: "http://localhost:5173,http://localhost:3000" or "*"
     allowed_origins: str = "http://localhost:5173,http://localhost:3000,capacitor://localhost,http://localhost,tauri://localhost"
 
+    # Built web app (Vite's dist/) for the API to serve; the image sets it. Unset: API only.
+    web_app_dir: str | None = None
+
     _DEV_DEFAULT_ORIGINS: ClassVar[set[str]] = {
         "http://localhost:5173",
         "http://localhost:3000",

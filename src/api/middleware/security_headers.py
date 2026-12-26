@@ -54,7 +54,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         for header, value in _COMMON_HEADERS.items():
-            response.headers[header] = value
+            response.headers.setdefault(header, value)
 
         if self.environment == "production":
             response.headers["Strict-Transport-Security"] = _HSTS_VALUE
