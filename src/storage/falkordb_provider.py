@@ -17,6 +17,17 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
+def _to_falkordb_params(params: dict[str, Any]) -> dict[str, Any]:
+    """Send datetimes as ISO strings, which is also how Graphiti stores them.
+
+    FalkorDB has no datetime parameter. Its client writes one unquoted into the
+    query, which is then a syntax error.
+    """
+    from graphiti_core.utils.datetime_utils import convert_datetimes_to_strings
+
+    return dict(convert_datetimes_to_strings(params))
+
+
 class FalkorDBGraphDBProvider:
     """FalkorDB implementation of GraphDBProvider.
 
@@ -101,7 +112,7 @@ class FalkorDBGraphDBProvider:
     def _run_query(self, query: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         """Sync query execution — called from thread pool."""
         graph = self._ensure_connected()
-        result = graph.query(query, params=params)
+        result = graph.query(query, params=_to_falkordb_params(params))
         records = []
         if result.result_set:
             headers = result.header
@@ -128,7 +139,7 @@ class FalkorDBGraphDBProvider:
     def _run_write(self, query: str, params: dict[str, Any]) -> dict[str, Any]:
         """Sync write execution — called from thread pool."""
         graph = self._ensure_connected()
-        result = graph.query(query, params=params)
+        result = graph.query(query, params=_to_falkordb_params(params))
         # FalkorDB QueryResult exposes statistics as properties
         return {
             "nodes_created": getattr(result, "nodes_created", 0),

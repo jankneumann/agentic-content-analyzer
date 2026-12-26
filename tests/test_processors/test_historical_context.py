@@ -214,6 +214,30 @@ async def test_enrich_themes_with_history_no_history(sample_themes):
     assert enriched_themes[0].historical_context.total_mentions == 0
     assert enriched_themes[0].historical_context.mention_frequency == "new"
     assert "new theme" in enriched_themes[0].historical_context.evolution_summary
+    assert enriched_themes[0].continuity_text is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_history_lookup_keeps_the_theme(sample_themes):
+    """The digest needs the themes; it can do without their history."""
+    graphiti = AsyncMock()
+    graphiti.get_historical_theme_mentions = AsyncMock(side_effect=[RuntimeError("bad query"), []])
+    graphiti.close = MagicMock()
+
+    with (
+        patch("src.processors.historical_context.LLMRouter"),
+        patch(
+            "src.processors.historical_context.GraphitiClient.create",
+            AsyncMock(return_value=graphiti),
+        ),
+    ):
+        themes = await HistoricalContextAnalyzer().enrich_themes_with_history(
+            themes=sample_themes, current_date=datetime(2025, 1, 15)
+        )
+
+    assert [theme.name for theme in themes] == ["Large Language Models", "Vector Databases"]
+    assert themes[0].historical_context is None
+    assert themes[1].historical_context is not None
 
 
 @pytest.mark.asyncio
