@@ -200,6 +200,17 @@ def test_caddy_ingress_sits_on_a_fixed_application_address() -> None:
             assert "cap_add" not in service, name
 
 
+def test_every_caddy_listener_requires_the_login() -> None:
+    """The tailnet listener is plain HTTP behind `tailscale serve`; without the
+    shared block it would publish the API with no Caddy login."""
+    config = (ROOT / "deploy/gx10/Caddyfile").read_text(encoding="utf-8")
+    sites = dict(re.findall(r"^(\S+) \{\n(.*?)^\}", config, re.MULTILINE | re.DOTALL))
+    assert "basic_auth {" in sites.pop("(ingress)")
+    assert set(sites) == {"{$GX10_PUBLIC_ORIGIN}", "http://:8080"}
+    for address, block in sites.items():
+        assert "import ingress" in block, address
+
+
 def test_squid_runs_unprivileged_on_a_read_only_root() -> None:
     config = (ROOT / "deploy/gx10/squid/squid.conf").read_text(encoding="utf-8")
     assert re.search(r"^pid_filename /tmp/squid\.pid$", config, re.MULTILINE)

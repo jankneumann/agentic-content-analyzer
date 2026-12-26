@@ -6,16 +6,10 @@
   }
 }
 
-{$GX10_PUBLIC_ORIGIN} {
-  tls internal
+(ingress) {
   encode zstd gzip
   basic_auth {
     {$CADDY_USERNAME} {$CADDY_PASSWORD_HASH}
-  }
-  @langfuse path /langfuse/*
-  handle @langfuse {
-    uri strip_prefix /langfuse
-    reverse_proxy langfuse-web:3000
   }
   handle {
     reverse_proxy api:8000
@@ -37,5 +31,25 @@
         request>uri query replace REDACTED
       }
     }
+  }
+}
+
+{$GX10_PUBLIC_ORIGIN} {
+  tls internal
+  import ingress
+  @langfuse path /langfuse/*
+  handle @langfuse {
+    uri strip_prefix /langfuse
+    reverse_proxy langfuse-web:3000
+  }
+}
+
+# For `tailscale serve`, which ends TLS on the host and forwards here over the
+# internal bridge. No Langfuse: its login only works on GX10_PUBLIC_ORIGIN.
+http://:8080 {
+  import ingress
+  @langfuse path /langfuse /langfuse/*
+  handle @langfuse {
+    respond 404
   }
 }

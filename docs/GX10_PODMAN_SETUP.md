@@ -510,6 +510,33 @@ GX-10 host (for example `10.89.1.250 gx10.home.arpa`) and open
 `https://gx10.home.arpa/`; from another machine, tunnel with
 `ssh -L 8443:10.89.1.250:443 gx10` and map the name to `127.0.0.1` locally.
 
+### Web app on your own devices
+
+The application image contains the web app, and the API serves it. To open it
+from any device on the tailnet, run this once on the GX-10 host:
+
+```bash
+sudo tailscale serve --bg http://10.89.1.250:8080
+tailscale serve status        # prints the https://<host>.<tailnet>.ts.net address
+```
+
+Tailscale needs **HTTPS certificates** enabled once per tailnet (admin console,
+DNS page). The setting survives reboots and updates; undo it with
+`sudo tailscale serve --https=443 off`. Never use `tailscale funnel`: it
+publishes the address to the internet.
+
+Port 8080 is a second Caddy listener on the same fixed bridge address. It is
+plain HTTP because Tailscale already ended TLS and the last hop stays on this
+host. There are two logins:
+
+1. **Caddy's**, asked by the browser: the same login as for Langfuse.
+2. **The app's**, on its login page: the `app_secret_key` value of
+   `secret/newsletter/gx10/runtime`. It also signs the session cookies, so
+   changing it signs every device out. Keep it in a password manager.
+
+A session lasts seven days and renews with use. Langfuse is not served on this
+address, because its login only works on `GX10_PUBLIC_ORIGIN`.
+
 OpenBao publishes no host port. The stateful network is `internal: true`, and
 netavark installs no port-forwarding rules for internal networks; Podman still
 binds the published host port as a reservation and hands that socket to

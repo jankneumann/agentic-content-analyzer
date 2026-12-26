@@ -204,10 +204,14 @@ export default defineConfig({
       workbox: {
         // Cache these file types
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        // Show offline page when navigating to uncached routes
-        navigateFallback: '/offline.html',
-        // Don't use fallback for API routes
-        navigateFallbackDenylist: [/^\/api\//],
+        // The router owns every page URL, so each one starts from the cached app.
+        // This answers online too: a separate offline page here would replace
+        // every reload.
+        navigateFallback: '/index.html',
+        // Paths the server answers itself (API_PATHS in src/api/middleware/web_app.py)
+        navigateFallbackDenylist: [
+          /^\/(api|health|ready|shared|docs|redoc|openapi\.json|langfuse)(\/|$)/,
+        ],
         // Runtime caching strategies
         runtimeCaching: [
           {

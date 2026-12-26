@@ -35,6 +35,12 @@ docs/
 !.env.example
 *.log
 
+# Frontend dependencies and builds; the image makes its own
+**/node_modules
+web/dist/
+web/.env
+web/.env.*
+
 # Data directories
 data/
 *.db

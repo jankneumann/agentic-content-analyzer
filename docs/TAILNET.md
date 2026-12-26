@@ -18,6 +18,10 @@ name (`tailscale status --self` or the admin console shows yours);
 
 ---
 
+> **Opening the web app of the Podman stack:** follow
+> [Web app on your own devices](GX10_PODMAN_SETUP.md#web-app-on-your-own-devices).
+> The `:8443` web UI row below describes a setup without that stack.
+
 ## Topology
 
 ```
