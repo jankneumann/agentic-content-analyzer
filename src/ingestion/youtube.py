@@ -137,19 +137,26 @@ DEFAULT_LANGUAGES = ["en", "en-US", "en-GB"]
 
 def _request_on_own_connection(
     credentials: Credentials | None,
+    api_key: str | None = None,
 ) -> Callable[..., HttpRequest]:
     """Return a ``requestBuilder`` that gives every request its own connection.
 
     A service otherwise sends all requests over one ``httplib2.Http``, which is
     not thread-safe. Playlists and channels are fetched from several threads at
     once, and two threads reading one TLS connection segfault the whole worker.
+
+    ``api_key`` goes into a header. ``developerKey`` would put it in the URL,
+    which every ``HttpError`` message repeats, and those are logged.
     """
 
     def build_request(_shared_http: Any, *args: Any, **kwargs: Any) -> HttpRequest:
         http = build_http()
         if credentials is not None:
             http = AuthorizedHttp(credentials, http=http)
-        return HttpRequest(http, *args, **kwargs)
+        request = HttpRequest(http, *args, **kwargs)
+        if api_key is not None:
+            request.headers["X-Goog-Api-Key"] = api_key
+        return request
 
     return build_request
 
@@ -289,8 +296,8 @@ class YouTubeClient:
         self._service = build(
             "youtube",
             "v3",
-            developerKey=api_key,
-            requestBuilder=_request_on_own_connection(None),
+            http=build_http(),  # unused, but without it `build` looks for OAuth credentials
+            requestBuilder=_request_on_own_connection(None, api_key),
         )
         logger.info("YouTube API client initialized (API key)")
 
