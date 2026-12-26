@@ -240,9 +240,15 @@ def acquire_content_execution(
 
     claim = _require_current_claim()
     content = _lock_content(session, content_id, claim)
-    predecessor = (
-        ContentStatus.PENDING if phase is ContentExecutionPhase.PARSING else ContentStatus.PARSED
-    )
+    if phase is ContentExecutionPhase.PARSING:
+        ready = content.status is ContentStatus.PENDING
+    else:
+        # Sources that deliver finished text, such as X search, store it as
+        # PENDING. Content still waiting to be parsed has no text yet.
+        ready = content.status is ContentStatus.PARSED or (
+            content.status is ContentStatus.PENDING
+            and bool((content.markdown_content or "").strip())
+        )
     phase_status = (
         ContentStatus.PARSING
         if phase is ContentExecutionPhase.PARSING
@@ -257,7 +263,7 @@ def acquire_content_execution(
             content.status_owner_version,
         )
     )
-    initial = content.status is predecessor and owner_is_empty
+    initial = ready and owner_is_empty
     renewal = (
         (
             content.status is ContentStatus.FAILED
@@ -280,7 +286,8 @@ def acquire_content_execution(
     if not (initial or renewal or takeover):
         raise ClaimSuperseded(
             f"Content {content_id} cannot acquire {phase.value} ownership for "
-            f"operation {claim.job_id} generation {claim.claim_generation}"
+            f"operation {claim.job_id} generation {claim.claim_generation} "
+            f"(status {content.status}, owner {content.status_operation_id})"
         )
 
     content.status = phase_status

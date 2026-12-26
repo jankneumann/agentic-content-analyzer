@@ -474,6 +474,34 @@ def test_already_summarized_content_succeeds_without_a_second_summary(
     assert content.status is ContentStatus.COMPLETED
 
 
+def test_pending_content_that_has_text_can_be_summarized(db_session: Session) -> None:
+    """X search and similar sources deliver finished text and store it as PENDING."""
+    content = _create_content(db_session, source_id="pending-with-text")
+    job_id = _create_claimed_job(db_session, content_id=content.id)
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        acquire_content_execution(db_session, content.id, ContentExecutionPhase.PROCESSING)
+
+    assert content.status is ContentStatus.PROCESSING
+    assert content.status_operation_id == job_id
+
+
+@pytest.mark.parametrize("text", ["", "  \n"])
+def test_content_still_waiting_for_its_text_cannot_be_summarized(
+    db_session: Session, text: str
+) -> None:
+    content = _create_content(db_session, source_id="pending-without-text")
+    content.markdown_content = text
+    db_session.flush()
+    job_id = _create_claimed_job(db_session, content_id=content.id)
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        with pytest.raises(ClaimSuperseded, match=r"status pending, owner None"):
+            acquire_content_execution(db_session, content.id, ContentExecutionPhase.PROCESSING)
+
+    assert content.status is ContentStatus.PENDING
+
+
 def _content_held_by_another_operation(
     session: Session,
     *,
