@@ -478,7 +478,7 @@ class ScriptReviewService:
             return 0.0
 
         return self.model_config.calculate_cost(
-            model_id=self.reviser.model,
+            model_id=self.reviser.model_used,
             input_tokens=self.reviser.input_tokens,
             output_tokens=self.reviser.output_tokens,
             provider=self.reviser.provider_used,

@@ -211,6 +211,31 @@ config = ModelConfig(
 - All failures are logged; last error is raised if all providers fail
 - Provider used is tracked in `provider_used` attribute for cost calculation
 
+### Falling Back to Another Model
+
+When every provider of a model fails, `LLMRouter` tries the models listed under
+its `fallback_models` in `settings/models.yaml`, in order:
+
+```yaml
+claude-sonnet-5-6:
+  fallback_models: [gpt-6.2-sol, grok-4.7]
+claude-haiku-5-5:           # summaries
+  fallback_models: [gpt-6-luna, grok-4.7]
+```
+
+- It moves on when a model declines, stops without an answer, or its API returns
+  an error (outage, rate limit, no credits left). Errors in our own code don't
+  trigger a fallback.
+- A fallback model is skipped when its provider has no key (`OPENAI_API_KEY`,
+  `XAI_API_KEY`).
+- `LLMResponse.selected_model` and `provider` name the model that answered. Use
+  them, not the configured model, to calculate cost or record authorship.
+- If every model fails, the error names each one and its reason.
+- With tools, the next model starts over, so tools may run a second time.
+- Naming a `provider`, or passing `allow_fallback=False` to `generate()`, rules
+  out other models. Evaluation judges do this to keep scores comparable.
+- Chat does not fall back: its answer is already on screen as it streams.
+
 ### Provider-Specific Pricing
 
 The same model costs differently on different providers:
@@ -420,7 +445,9 @@ Current available models (see `model_registry.yaml` for full list):
 
 ### Claude Family
 
-- `claude-haiku-4-5`: Fastest, cheapest ($0.80/$4 per MTok)
+- `claude-haiku-5-5`: Fastest, cheapest; writes the summaries ($0.10/$0.50 per
+  MTok, five times that for prompts over 100K tokens)
+- `claude-haiku-4-5`: Previous Haiku ($1/$5 per MTok)
 - `claude-sonnet-5-6`: Balanced quality/cost ($2/$10 per MTok)
   - `refusal_fallback: true` in `settings/models.yaml` lets Anthropic finish a
     request this model declines on an older Sonnet, in the same call. The log

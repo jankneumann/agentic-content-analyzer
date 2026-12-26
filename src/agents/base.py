@@ -63,6 +63,7 @@ class SummarizationAgent(ABC):
 
         # Track provider used (set by subclass during API call)
         self.provider_used: Provider | None = None
+        self.model_used = self.model  # Differs from ``model`` after a fallback
         self.input_tokens: int = 0
         self.output_tokens: int = 0
         self.model_version: str | None = None  # Track model version used
@@ -91,7 +92,7 @@ class SummarizationAgent(ABC):
             return 0.0
 
         return self.model_config.calculate_cost(
-            model_id=self.model,
+            model_id=self.model_used,
             input_tokens=self.input_tokens,
             output_tokens=self.output_tokens,
             provider=self.provider_used,
@@ -123,7 +124,7 @@ class SummarizationAgent(ABC):
             relevant_links=data.get("relevant_links", []),
             relevance_scores=data.get("relevance_scores", {}),
             agent_framework=self.framework_name,
-            model_used=self.model,
+            model_used=self.model_used,
             model_version=self.model_version,
         )
 

@@ -7,6 +7,7 @@ from typing import Any
 from anthropic import BaseModel
 
 from src.config.models import MODEL_REGISTRY
+from src.services.model_errors import NoAnswerError
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -81,7 +82,7 @@ def create_message(
     """Send one request and return the complete message.
 
     Raises:
-        RuntimeError: Every model declined, or the model used the whole limit without
+        NoAnswerError: Every model declined, or the model used the whole limit without
             answering. Returning the empty text would pass for a finished answer.
     """
     options = output_options(model, max_tokens)
@@ -99,10 +100,10 @@ def create_message(
         response = stream.get_final_message()
     if response.stop_reason == "refusal":
         category = (stop_details or {}).get("category")
-        raise RuntimeError(f"{model} declined the request (category: {category})")
+        raise NoAnswerError(f"{model} declined the request (category: {category})")
     _settle_fallback(model, response)
     if response.stop_reason == "max_tokens" and not any(
         block.type == "text" for block in response.content
     ):
-        raise RuntimeError(f"{model} reached its output limit before answering")
+        raise NoAnswerError(f"{model} reached its output limit before answering")
     return response

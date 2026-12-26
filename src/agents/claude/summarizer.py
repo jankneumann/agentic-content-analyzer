@@ -161,6 +161,7 @@ class LLMSummarizationAgent(SummarizationAgent):
 
             # Track provider and token usage for cost calculation
             self.provider_used = llm_response.provider
+            self.model_used = llm_response.selected_model or self.model
             self.input_tokens += llm_response.input_tokens
             self.output_tokens += llm_response.output_tokens
             self.model_version = llm_response.model_version

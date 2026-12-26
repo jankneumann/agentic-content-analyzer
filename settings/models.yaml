@@ -26,6 +26,15 @@ models:
     supports_video: false
     always_thinks: true  # Rejects temperature; thinking counts towards max_tokens
     refusal_fallback: true  # Anthropic may retry a declined request on an older model
+    fallback_models: [gpt-6.2-sol, grok-4.7]  # Tried in order when Anthropic gives no answer
+
+  claude-haiku-5-5:
+    family: claude
+    name: "Claude Haiku 5.5"
+    supports_vision: true
+    supports_video: false
+    always_thinks: true  # Rejects temperature; thinking counts towards max_tokens
+    fallback_models: [gpt-6-luna, grok-4.7]  # Anthropic offers no fallback of its own here
 
   # Claude 4.5 Family
   claude-haiku-4-5:
@@ -33,6 +42,7 @@ models:
     name: "Claude 4.5 Haiku"
     supports_vision: true
     supports_video: false
+    fallback_models: [gpt-6-luna, grok-4.7]
     default_version: "20251001"
 
   # Retired by Anthropic on 2026-11-30; kept so older records can be priced.
@@ -125,6 +135,26 @@ models:
     default_version: ""
 
   # OpenAI GPT-4o Family
+  gpt-6.2-sol:
+    family: gpt
+    name: "GPT-6.2 Sol"
+    supports_vision: true
+    supports_video: false
+    always_thinks: true
+
+  gpt-6-luna:
+    family: gpt
+    name: "GPT-6 Luna"
+    supports_vision: true
+    supports_video: false
+    always_thinks: true
+
+  # xAI
+  grok-4.7:
+    family: grok
+    name: "Grok 4.7"
+    always_thinks: true
+
   gpt-5.2:
     family: gpt
     name: "GPT-5.2"
@@ -155,6 +185,15 @@ provider_model_configs:
     provider_model_id: "claude-sonnet-5-6"
     cost_per_mtok_input: 2.00
     cost_per_mtok_output: 10.00
+    context_window: 1000000
+    max_output_tokens: 128000
+    tier: standard
+
+  # Claude Haiku 5.5 (rates are for prompts up to 100K tokens; longer ones cost 5x)
+  anthropic.claude-haiku-5-5:
+    provider_model_id: "claude-haiku-5-5"
+    cost_per_mtok_input: 0.10
+    cost_per_mtok_output: 0.50
     context_window: 1000000
     max_output_tokens: 128000
     tier: standard
@@ -307,6 +346,31 @@ provider_model_configs:
     max_output_tokens: 8192
     tier: standard
 
+  # Rates are for prompts up to 272K tokens (Grok: 200K); longer ones cost more
+  openai.gpt-6.2-sol:
+    provider_model_id: "gpt-6.2-sol"
+    cost_per_mtok_input: 2.00
+    cost_per_mtok_output: 10.00
+    context_window: 1050000
+    max_output_tokens: 128000
+    tier: standard
+
+  openai.gpt-6-luna:
+    provider_model_id: "gpt-6-luna"
+    cost_per_mtok_input: 0.10
+    cost_per_mtok_output: 0.50
+    context_window: 1050000
+    max_output_tokens: 128000
+    tier: standard
+
+  xai.grok-4.7:
+    provider_model_id: "grok-4.7"
+    cost_per_mtok_input: 2.00
+    cost_per_mtok_output: 6.00
+    context_window: 500000
+    max_output_tokens: 128000  # xAI documents no limit; this is our own cap
+    tier: standard
+
   # GPT-5.2
   openai.gpt-5.2:
     provider_model_id: "gpt-5.2-2025-12-11"
@@ -380,7 +444,7 @@ provider_model_configs:
 
 # Default model selection per pipeline step (using family-based IDs)
 default_models:
-  summarization: claude-haiku-4-5  # Fast, cheap for structured extraction
+  summarization: claude-haiku-5-5  # Fast, cheap for structured extraction
   theme_analysis: claude-sonnet-5-6  # Better reasoning for theme extraction
   digest_creation: claude-sonnet-5-6  # Balanced quality/cost for long-form
   digest_revision: claude-sonnet-5-6  # Quality-critical for conversational refinement
@@ -408,7 +472,7 @@ routing:
     mode: fixed
     enabled: false
     strong_model: claude-sonnet-5-6
-    weak_model: claude-haiku-4-5
+    weak_model: claude-haiku-5-5
     threshold: 0.5
   theme_analysis:
     mode: fixed

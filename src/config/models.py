@@ -65,6 +65,7 @@ class Provider(StrEnum):
     MICROSOFT_AZURE = "microsoft_azure"  # Microsoft Azure OpenAI
     OPENAI = "openai"  # OpenAI API (direct)
     GOOGLE_AI = "google_ai"  # Google AI Studio (direct)
+    XAI = "xai"  # xAI API (direct)
 
 
 class ModelFamily(StrEnum):
@@ -73,6 +74,7 @@ class ModelFamily(StrEnum):
     CLAUDE = "claude"
     GEMINI = "gemini"
     GPT = "gpt"
+    GROK = "grok"
     WHISPER = "whisper"  # OpenAI Whisper (STT-only)
     DEEPGRAM = "deepgram"  # Deepgram (STT-only)
 
@@ -182,6 +184,7 @@ class ModelInfo:
     supports_audio: bool = False  # Whether model supports audio inputs (e.g., cloud STT)
     always_thinks: bool = False  # Thinking can't be turned off; rejects temperature
     refusal_fallback: bool = False  # Anthropic may retry declined requests on another model
+    fallback_models: tuple[str, ...] = ()  # Models to try, in order, when this one fails
     default_version: str | None = None  # Default version date (e.g., "20250929")
 
 
@@ -278,6 +281,7 @@ def load_model_registry() -> tuple[
             supports_audio=model_data.get("supports_audio", False),
             always_thinks=model_data.get("always_thinks", False),
             refusal_fallback=model_data.get("refusal_fallback", False),
+            fallback_models=tuple(model_data.get("fallback_models", ())),
             default_version=model_data.get("default_version"),
         )
 

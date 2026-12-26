@@ -262,77 +262,27 @@ class ThemeAnalyzer:
         system_prompt = self.prompt_service.get_pipeline_prompt("theme_analysis")
         user_prompt = prompt
 
-        # Call LLM for analysis with provider failover
+        # LLMRouter moves on to other providers and models when one fails
         start_time = time.time()
-
-        # Get providers for this model (in priority order)
         try:
-            providers = self.model_config.get_providers_for_model(self.model)
-        except ValueError as e:
-            logger.error(f"No providers configured for model {self.model}: {e}")
+            response = await self.llm_router.generate(
+                model=self.model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                max_tokens=8000 if "claude" in self.model else 4000,
+                temperature=0.3,
+                step=ModelStep.THEME_ANALYSIS,
+            )
+        except Exception as e:
+            logger.error(f"Theme analysis failed: {e}")
             return []
 
-        # Filter supported providers
-        supported_providers = [
-            p
-            for p in providers
-            if p.provider
-            in [
-                Provider.ANTHROPIC,
-                Provider.AWS_BEDROCK,
-                Provider.GOOGLE_VERTEX,
-                Provider.MICROSOFT_AZURE,
-                Provider.OPENAI,
-                Provider.GOOGLE_AI,
-            ]
-        ]
-
-        if not supported_providers:
-            logger.error(f"No supported providers for model {self.model}")
-            return []
-
-        # Try each provider in order (failover support)
-        response_text = None
-        last_error = None
-
-        for provider_config in supported_providers:
-            try:
-                logger.info(f"Trying provider: {provider_config.provider.value}")
-
-                # LLMRouter resolves credentials from environment variables
-                # (ANTHROPIC_API_KEY, AWS_REGION, etc.) — not from provider_config.api_key.
-                # Only the provider enum is needed for routing.
-                response = await self.llm_router.generate(
-                    model=self.model,
-                    provider=provider_config.provider,
-                    system_prompt=system_prompt,
-                    user_prompt=user_prompt,
-                    max_tokens=8000 if "claude" in self.model else 4000,
-                    temperature=0.3,
-                    step=ModelStep.THEME_ANALYSIS,
-                )
-
-                # Track provider and token usage
-                self.provider_used = response.provider
-                self.input_tokens = response.input_tokens
-                self.output_tokens = response.output_tokens
-                self.model_version = response.model_version
-                self.model_used = response.selected_model or self.model
-
-                response_text = response.text
-
-                # Success - break out of failover loop
-                break
-
-            except Exception as e:
-                error_msg = f"Error with provider {provider_config.provider.value}: {e!s}"
-                logger.error(error_msg)
-                last_error = str(e)
-                continue  # Try next provider
-
-        if response_text is None:
-            logger.error(f"All providers failed. Last error: {last_error}")
-            return []
+        # Track provider and token usage
+        self.provider_used = response.provider
+        self.input_tokens = response.input_tokens
+        self.output_tokens = response.output_tokens
+        self.model_version = response.model_version
+        self.model_used = response.selected_model or self.model
 
         llm_time = time.time() - start_time
 
@@ -353,7 +303,7 @@ class ThemeAnalyzer:
 
         # Parse response
         themes = self._parse_theme_response(
-            response_text,
+            response.text,
             contents,
         )
 
