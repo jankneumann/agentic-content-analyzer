@@ -593,7 +593,8 @@ async def test_claimed_job_uses_a_dedicated_lifecycle_connection(monkeypatch) ->
 
     await worker._process_claimed_job("postgres://queue", job)
 
-    connect.assert_awaited_once_with("postgres://queue")
+    connect.assert_awaited_once()
+    assert connect.await_args.args == ("postgres://queue",)
     process.assert_awaited_once_with(connection, job)
     connection.close.assert_awaited_once()
 

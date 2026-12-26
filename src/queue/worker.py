@@ -1098,7 +1098,9 @@ async def _process_claimed_job(
 ) -> None:
     """Process one claim on a connection not shared with polling or sibling jobs."""
 
-    conn = await asyncpg.connect(asyncpg_url)
+    from src.queue.setup import connect_with_retry
+
+    conn = await connect_with_retry(asyncpg_url)
     try:
         await _process_job(conn, job)
     finally:

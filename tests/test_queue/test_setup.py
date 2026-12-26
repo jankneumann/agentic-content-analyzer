@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import asyncpg
 import pytest
 
 from src.models.jobs import JobRecord, JobStatus
@@ -387,3 +388,47 @@ class TestSharedConnectionLoopAffinity:
         finally:
             other_loop.close()
         temp.close.assert_awaited_once()
+
+
+class TestConnectWithRetry:
+    @pytest.fixture(autouse=True)
+    def no_waiting(self, monkeypatch):
+        from src.queue import setup as queue_setup
+
+        monkeypatch.setattr(queue_setup, "_CONNECT_RETRY_DELAYS", (0, 0))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "hiccup", [TimeoutError(), ConnectionRefusedError(), asyncpg.CannotConnectNowError()]
+    )
+    async def test_a_brief_hiccup_is_survived(self, monkeypatch, hiccup):
+        from src.queue import setup as queue_setup
+
+        connection = MagicMock()
+        connect = AsyncMock(side_effect=[hiccup, connection])
+        monkeypatch.setattr(queue_setup.asyncpg, "connect", connect)
+
+        assert await queue_setup.connect_with_retry("postgres://db") is connection
+        assert connect.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_gives_up_when_the_database_stays_away(self, monkeypatch):
+        from src.queue import setup as queue_setup
+
+        connect = AsyncMock(side_effect=TimeoutError)
+        monkeypatch.setattr(queue_setup.asyncpg, "connect", connect)
+
+        with pytest.raises(TimeoutError):
+            await queue_setup.connect_with_retry("postgres://db")
+        assert connect.await_count == 3
+
+    @pytest.mark.asyncio
+    async def test_a_wrong_password_is_not_retried(self, monkeypatch):
+        from src.queue import setup as queue_setup
+
+        connect = AsyncMock(side_effect=asyncpg.InvalidPasswordError)
+        monkeypatch.setattr(queue_setup.asyncpg, "connect", connect)
+
+        with pytest.raises(asyncpg.InvalidPasswordError):
+            await queue_setup.connect_with_retry("postgres://db")
+        connect.assert_awaited_once()

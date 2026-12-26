@@ -392,10 +392,40 @@ def _sqlalchemy_url_to_asyncpg(url: str) -> str:
     return url
 
 
+# A healthy database answers in milliseconds, so waiting asyncpg's default of
+# 60 seconds for one attempt only delays the next one.
+_CONNECT_TIMEOUT_SECONDS = 10
+_CONNECT_RETRY_DELAYS = (0.5, 1.0, 2.0)
+_TRANSIENT_CONNECT_ERRORS = (
+    OSError,  # includes TimeoutError and a refused connection
+    asyncpg.CannotConnectNowError,  # the database is starting up or shutting down
+    asyncpg.TooManyConnectionsError,
+)
+
+
+async def connect_with_retry(asyncpg_url: str) -> asyncpg.Connection:
+    """Open a connection, trying again after a brief database or network hiccup.
+
+    Nothing has been sent to the database before a connection is open, so trying
+    again is always safe. Errors that waiting can't fix, such as a wrong password,
+    are raised at once.
+    """
+    for delay in _CONNECT_RETRY_DELAYS:
+        try:
+            return await asyncpg.connect(asyncpg_url, timeout=_CONNECT_TIMEOUT_SECONDS)
+        except _TRANSIENT_CONNECT_ERRORS as error:
+            logger.warning(
+                "Could not connect to the queue database (%s); trying again in %ss",
+                type(error).__name__,
+                delay,
+            )
+            await asyncio.sleep(delay)
+    return await asyncpg.connect(asyncpg_url, timeout=_CONNECT_TIMEOUT_SECONDS)
+
+
 async def _open_queue_connection() -> asyncpg.Connection:
     queue_url = get_queue_connection_string()
-    asyncpg_url = _sqlalchemy_url_to_asyncpg(queue_url)
-    return await asyncpg.connect(asyncpg_url)
+    return await connect_with_retry(_sqlalchemy_url_to_asyncpg(queue_url))
 
 
 @asynccontextmanager

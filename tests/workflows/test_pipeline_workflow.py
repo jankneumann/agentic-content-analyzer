@@ -213,6 +213,9 @@ class FakeOperations:
     async def get(self, operation_id: str | int) -> SimpleNamespace:
         return self.handles[int(operation_id)]
 
+    async def get_many(self, operation_ids: list[int]) -> list[SimpleNamespace]:
+        return [self.handles[int(value)] for value in operation_ids]
+
     async def submit_child(
         self,
         parent_operation_id: str | int,
