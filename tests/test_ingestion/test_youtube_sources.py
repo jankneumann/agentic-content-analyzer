@@ -5,6 +5,7 @@ YouTubeContentIngestionService respects visibility flags, uses the
 4-tier source resolution chain, and honors per-source settings.
 """
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -17,6 +18,7 @@ from src.config.sources import (
     YouTubePlaylistSource,
     use_sources_config,
 )
+from src.ingestion import youtube
 from src.ingestion.youtube import (
     SourceFetchResult,
     YouTubeClient,
@@ -522,6 +524,93 @@ class TestYouTubeChannelResolution:
         result = client.resolve_channel_to_playlist("UC_forbidden")
 
         assert result is None
+
+    @patch.object(YouTubeClient, "__init__", _mock_init)
+    def test_normal_channel_id_needs_no_request(self):
+        client = YouTubeClient()
+
+        result = client.resolve_channel_to_playlist("UCNJ1Ymd5yFuUPtn21xtRbbw")
+
+        assert result == "UUNJ1Ymd5yFuUPtn21xtRbbw"
+        client.service.channels.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# TestYouTubePlaylistPaging
+# ---------------------------------------------------------------------------
+
+
+def _page(*days: int, more: bool) -> dict:
+    page = {
+        "items": [
+            {
+                "snippet": {"title": f"Day {day}", "publishedAt": f"2026-12-{day:02}T12:00:00Z"},
+                "contentDetails": {"videoId": f"video-{day}"},
+            }
+            for day in days
+        ]
+    }
+    if more:
+        page["nextPageToken"] = "next"
+    return page
+
+
+class TestYouTubePlaylistPaging:
+    """How many pages YouTubeClient.get_playlist_videos() asks for."""
+
+    AFTER = datetime(2026, 12, 20, tzinfo=UTC)
+
+    def _client(self, *pages: dict) -> YouTubeClient:
+        client = YouTubeClient()
+        client.service.playlistItems.return_value.list.return_value.execute.side_effect = pages
+        return client
+
+    def _pages_read(self, client: YouTubeClient) -> int:
+        return client.service.playlistItems.return_value.list.return_value.execute.call_count
+
+    @patch.object(YouTubeClient, "__init__", _mock_init)
+    def test_channel_stops_at_the_first_page_with_older_videos(self):
+        client = self._client(
+            _page(25, 24, more=True), _page(21, 19, more=True), _page(18, more=True)
+        )
+
+        videos = client.get_playlist_videos("UUchannel", after_date=self.AFTER)
+
+        assert [v["video_id"] for v in videos] == ["video-25", "video-24", "video-21"]
+        assert self._pages_read(client) == 2
+
+    @patch.object(YouTubeClient, "__init__", _mock_init)
+    def test_playlist_is_read_to_the_end(self):
+        """New videos can sit behind old ones in a playlist somebody arranged."""
+        client = self._client(_page(1, 2, more=True), _page(25, more=False))
+
+        videos = client.get_playlist_videos("PLmine", after_date=self.AFTER)
+
+        assert [v["video_id"] for v in videos] == ["video-25"]
+        assert self._pages_read(client) == 2
+
+    @patch.object(YouTubeClient, "__init__", _mock_init)
+    def test_channels_leave_quota_for_playlists(self, monkeypatch):
+        monkeypatch.setattr(youtube, "CHANNEL_PAGES_PER_DAY", 1)
+        monkeypatch.setattr(youtube, "_channel_page_budget", youtube._ChannelPageBudget())
+        client = self._client(_page(25, more=False), _page(24, more=False))
+
+        client.get_playlist_videos("UUfirst")
+        with pytest.raises(youtube.ChannelQuotaReachedError):
+            client.get_playlist_videos("UUsecond")
+
+        assert client.get_playlist_videos("PLmine")[0]["video_id"] == "video-24"
+
+    def test_channel_quota_starts_over_the_next_day(self, monkeypatch):
+        monkeypatch.setattr(youtube, "CHANNEL_PAGES_PER_DAY", 1)
+        budget = youtube._ChannelPageBudget()
+
+        budget.spend_page()
+        with pytest.raises(youtube.ChannelQuotaReachedError):
+            budget.spend_page()
+
+        budget._day -= timedelta(days=1)
+        budget.spend_page()
 
 
 # ---------------------------------------------------------------------------
