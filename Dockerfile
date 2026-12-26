@@ -4,7 +4,7 @@
 # ============================================
 # Stage 1: Build dependencies
 # ============================================
-FROM python:3.12-slim as builder
+FROM python:3.15-slim as builder
 
 WORKDIR /app
 
@@ -37,7 +37,7 @@ RUN npm run build
 # ============================================
 # Stage 3: Runtime
 # ============================================
-FROM python:3.12-slim as runtime
+FROM python:3.15-slim as runtime
 
 WORKDIR /app
 
