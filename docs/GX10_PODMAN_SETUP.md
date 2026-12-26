@@ -527,10 +527,15 @@ publishes the address to the internet.
 
 Port 8080 is a second Caddy listener on the same fixed bridge address. It is
 plain HTTP because Tailscale already ended TLS and the last hop stays on this
-host. There are two logins:
+host. Two things guard it:
 
-1. **Caddy's**, asked by the browser: the same login as for Langfuse.
-2. **The app's**, on its login page: the `app_secret_key` value of
+1. **Tailscale.** Caddy only answers requests that `tailscale serve` marked with
+   a signed-in user (`Tailscale-User-Login`), so there is no Caddy password
+   here. Tagged devices have no user and get a 403. Anyone you add to the
+   tailnet, or share this machine with, can reach the app's login page unless
+   your Tailscale access rules say otherwise. So can programs on the GX-10
+   host itself.
+2. **The app's own login:** the `app_secret_key` value of
    `secret/newsletter/gx10/runtime`. It also signs the session cookies, so
    changing it signs every device out. Keep it in a password manager.
 

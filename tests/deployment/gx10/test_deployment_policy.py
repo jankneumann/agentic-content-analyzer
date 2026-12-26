@@ -200,15 +200,19 @@ def test_caddy_ingress_sits_on_a_fixed_application_address() -> None:
             assert "cap_add" not in service, name
 
 
-def test_every_caddy_listener_requires_the_login() -> None:
-    """The tailnet listener is plain HTTP behind `tailscale serve`; without the
-    shared block it would publish the API with no Caddy login."""
+def test_every_caddy_site_checks_who_is_asking() -> None:
+    """The API must not be published by a site that lets anyone through."""
     config = (ROOT / "deploy/gx10/Caddyfile").read_text(encoding="utf-8")
     sites = dict(re.findall(r"^(\S+) \{\n(.*?)^\}", config, re.MULTILINE | re.DOTALL))
-    assert "basic_auth {" in sites.pop("(ingress)")
-    assert set(sites) == {"{$GX10_PUBLIC_ORIGIN}", "http://:8080"}
-    for address, block in sites.items():
-        assert "import ingress" in block, address
+    assert set(sites) == {"(ingress)", "{$GX10_PUBLIC_ORIGIN}", "http://:8080"}
+    assert "basic_auth {" in sites["{$GX10_PUBLIC_ORIGIN}"]
+    # Tailscale identifies the user, but only the host may speak for Tailscale
+    tailnet = sites["http://:8080"]
+    assert re.search(
+        r"@unidentified not \{\s+remote_ip 10\.89\.1\.1\s+header_regexp Tailscale-User-Login \.\s+\}",
+        tailnet,
+    )
+    assert re.search(r"handle @unidentified \{\s+respond \"[^\"]+\" 403\s+\}", tailnet)
 
 
 def test_squid_runs_unprivileged_on_a_read_only_root() -> None:
