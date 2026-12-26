@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -156,6 +157,20 @@ class TestExecuteQuery:
 
         mock_graph.query.assert_called_once_with(
             "MATCH (n {id: $id}) RETURN n", params={"id": "123"}
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("method", ["execute_query", "execute_write"])
+    async def test_datetimes_are_sent_as_iso_strings(self, method):
+        """The client writes a datetime unquoted into the query, a syntax error."""
+        provider = FalkorDBGraphDBProvider(host="h", port=6379, database="db")
+        provider._graph = MagicMock()
+        provider._graph.query.return_value.result_set = []
+
+        await getattr(provider, method)("RETURN $day", {"day": datetime(2026, 9, 19, tzinfo=UTC)})
+
+        provider._graph.query.assert_called_once_with(
+            "RETURN $day", params={"day": "2026-09-19T00:00:00+00:00"}
         )
 
     @pytest.mark.asyncio

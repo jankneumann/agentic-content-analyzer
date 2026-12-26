@@ -111,21 +111,27 @@ class HistoricalContextAnalyzer:
                 )
 
             # Execute tasks concurrently
-            evolutions = await asyncio.gather(*tasks)
+            evolutions = await asyncio.gather(*tasks, return_exceptions=True)
 
             enriched_themes = []
-            for theme, evolution in zip(themes, evolutions, strict=False):
-                # Generate continuity text
-                continuity = self._generate_continuity_text(
-                    theme_name=theme.name,
-                    evolution=evolution,
-                    current_trend=theme.trend.value,
-                )
+            for theme, evolution in zip(themes, evolutions, strict=True):
+                if isinstance(evolution, Exception):
+                    # History is an extra: without it the theme is still usable
+                    logger.warning("No history for theme '%s': %s", theme.name, evolution)
+                    enriched_themes.append(theme)
+                    continue
+                if isinstance(evolution, BaseException):
+                    raise evolution
 
-                # Add to theme
                 theme.historical_context = evolution
-                theme.continuity_text = continuity
-
+                # Finding nothing doesn't prove the theme is new, so the digest
+                # must not be told that it is
+                if evolution.total_mentions:
+                    theme.continuity_text = self._generate_continuity_text(
+                        theme_name=theme.name,
+                        evolution=evolution,
+                        current_trend=theme.trend.value,
+                    )
                 enriched_themes.append(theme)
 
             logger.info(f"Enriched {len(enriched_themes)} themes with historical context")
