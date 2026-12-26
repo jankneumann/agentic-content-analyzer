@@ -8,9 +8,6 @@
 
 (ingress) {
   encode zstd gzip
-  basic_auth {
-    {$CADDY_USERNAME} {$CADDY_PASSWORD_HASH}
-  }
   handle {
     reverse_proxy api:8000
   }
@@ -36,6 +33,9 @@
 
 {$GX10_PUBLIC_ORIGIN} {
   tls internal
+  basic_auth {
+    {$CADDY_USERNAME} {$CADDY_PASSWORD_HASH}
+  }
   import ingress
   @langfuse path /langfuse/*
   handle @langfuse {
@@ -46,7 +46,19 @@
 
 # For `tailscale serve`, which ends TLS on the host and forwards here over the
 # internal bridge. No Langfuse: its login only works on GX10_PUBLIC_ORIGIN.
+#
+# No basic_auth: browsers fetch the service worker and manifest without it, and
+# the 401 makes them forget the login. Tailscale names the signed-in user
+# instead and drops any copy of the header a client sends. Only the host
+# (10.89.1.1, the bridge gateway) is believed, so other containers can't pose as it.
 http://:8080 {
+  @unidentified not {
+    remote_ip 10.89.1.1
+    header_regexp Tailscale-User-Login .
+  }
+  handle @unidentified {
+    respond "Open this address through Tailscale." 403
+  }
   import ingress
   @langfuse path /langfuse /langfuse/*
   handle @langfuse {
