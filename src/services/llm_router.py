@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from src.config.models import ModelConfig, ModelFamily, Provider
 from src.config.settings import get_gemini_api_key_from_env
 from src.contracts.operation_context import OperationOutcome, OperationStage
-from src.services.anthropic_messages import create_message
+from src.services.anthropic_messages import answer_text, create_message
 from src.services.batch.types import BatchPollResult, BatchRequest, BatchState
 from src.utils.logging import get_logger
 from src.workflows.stage_observability import operation_stage
@@ -1173,11 +1173,7 @@ class LLMRouter:
             temperature=temperature,
         )
 
-        text = ""
-        for block in response.content:
-            if hasattr(block, "text"):
-                text = block.text
-                break
+        text = answer_text(response)
 
         return LLMResponse(
             text=text,
@@ -1441,11 +1437,7 @@ class LLMRouter:
             temperature=temperature,
         )
 
-        text = ""
-        for block in response.content:
-            if hasattr(block, "text"):
-                text = block.text
-                break
+        text = answer_text(response)
 
         return LLMResponse(
             text=text,
@@ -1522,11 +1514,7 @@ class LLMRouter:
                 messages.append({"role": "user", "content": tool_results})
             else:
                 # Model finished
-                text = ""
-                for block in response.content:
-                    if hasattr(block, "text"):
-                        text = block.text
-                        break
+                text = answer_text(response)
 
                 logger.info(
                     f"Anthropic completed after {iteration + 1} iterations, {tool_call_count} tool calls"
@@ -1543,11 +1531,7 @@ class LLMRouter:
 
         # Hit max iterations
         logger.warning(f"Hit max iterations ({max_iterations})")
-        text = ""
-        for block in response.content:
-            if hasattr(block, "text"):
-                text = block.text
-                break
+        text = answer_text(response)
 
         return LLMResponse(
             text=text,

@@ -25,6 +25,7 @@ models:
     supports_vision: true
     supports_video: false
     always_thinks: true  # Rejects temperature; thinking counts towards max_tokens
+    refusal_fallback: true  # Anthropic may retry a declined request on an older model
 
   # Claude 4.5 Family
   claude-haiku-4-5:
