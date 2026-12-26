@@ -422,6 +422,11 @@ Current available models (see `model_registry.yaml` for full list):
 
 - `claude-haiku-4-5`: Fastest, cheapest ($0.80/$4 per MTok)
 - `claude-sonnet-5-6`: Balanced quality/cost ($2/$10 per MTok)
+  - `refusal_fallback: true` in `settings/models.yaml` lets Anthropic finish a
+    request this model declines on an older Sonnet, in the same call. The log
+    then says which model answered and the category. Some categories
+    (`general_harms`, `reasoning_extraction`) are never retried; those requests
+    fail with the category in the error.
 - `claude-opus-4-5`: Highest quality ($15/$75 per MTok)
 - `claude-sonnet-4`: Legacy Claude Sonnet 4 ($3/$15 per MTok)
 
