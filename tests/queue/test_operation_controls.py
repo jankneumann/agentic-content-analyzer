@@ -862,3 +862,27 @@ async def test_child_reconciliation_requeues_canonical_parent_for_finalization()
 
 def test_cancelled_job_is_terminal() -> None:
     assert _job(status=JobStatus.CANCELLED).is_terminal is True
+
+
+@pytest.mark.asyncio
+async def test_get_many_reads_every_operation_over_one_connection(monkeypatch) -> None:
+    opened = []
+
+    @asynccontextmanager
+    async def fake_connection(_conn=None):
+        opened.append(object())
+        yield opened[-1]
+
+    async def get_status(job_id, *, conn):
+        assert conn is opened[0]
+        return _job().model_copy(update={"id": job_id})
+
+    from src.queue import setup as queue_setup
+
+    monkeypatch.setattr(queue_setup, "_queue_connection", fake_connection)
+    monkeypatch.setattr(queue_setup, "get_job_status", get_status)
+
+    handles = await OperationService().get_many([12, "11"])
+
+    assert [int(handle.operation_id) for handle in handles] == [12, 11]
+    assert len(opened) == 1

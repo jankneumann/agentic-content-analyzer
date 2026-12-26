@@ -14,7 +14,7 @@ import os
 import re
 import secrets
 import socket
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
@@ -495,6 +495,12 @@ class OperationService:
     async def get(self, operation_id: str | int) -> OperationHandle:
         job_id = self._parse_operation_id(operation_id)
         return self.project(await self._get_job(job_id))
+
+    async def get_many(self, operation_ids: Iterable[str | int]) -> list[OperationHandle]:
+        """Read several operations over one connection, in the order given."""
+        job_ids = [self._parse_operation_id(value) for value in operation_ids]
+        async with queue_setup._queue_connection(self._connection) as conn:
+            return [self.project(await self._get_job(job_id, conn=conn)) for job_id in job_ids]
 
     async def wait(
         self,
@@ -1633,8 +1639,8 @@ class OperationService:
         async with queue_setup._queue_connection(self._connection) as conn:
             return await conn.fetchrow(query, *args)
 
-    async def _get_job(self, job_id: int) -> JobRecord:
-        job = await queue_setup.get_job_status(job_id, conn=self._connection)
+    async def _get_job(self, job_id: int, *, conn: Any | None = None) -> JobRecord:
+        job = await queue_setup.get_job_status(job_id, conn=conn or self._connection)
         if job is None:
             raise OperationNotFoundError(f"Operation {job_id} was not found")
         return job

@@ -154,7 +154,7 @@ class PipelineWorkflow:
         checkpoint = await self._ensure_ingestion_children(operation_id, checkpoint)
 
         source_ids = [int(value) for value in checkpoint["source_operation_ids"]]
-        source_children = [await self.operations.get(value) for value in source_ids]
+        source_children = await self.operations.get_many(source_ids)
         if self._has_active(source_children):
             return await self._defer(
                 operation_id,
