@@ -219,8 +219,8 @@ its `fallback_models` in `settings/models.yaml`, in order:
 ```yaml
 claude-sonnet-5-6:
   fallback_models: [gpt-6.2-sol, grok-4.7]
-claude-haiku-4-5:           # summaries
-  fallback_models: [gpt-6.1-terra, grok-4.7]
+claude-haiku-5-5:           # summaries
+  fallback_models: [gpt-6-luna, grok-4.7]
 ```
 
 - It moves on when a model declines, stops without an answer, or its API returns
@@ -445,7 +445,9 @@ Current available models (see `model_registry.yaml` for full list):
 
 ### Claude Family
 
-- `claude-haiku-4-5`: Fastest, cheapest ($0.80/$4 per MTok)
+- `claude-haiku-5-5`: Fastest, cheapest; writes the summaries ($0.10/$0.50 per
+  MTok, five times that for prompts over 100K tokens)
+- `claude-haiku-4-5`: Previous Haiku ($1/$5 per MTok)
 - `claude-sonnet-5-6`: Balanced quality/cost ($2/$10 per MTok)
   - `refusal_fallback: true` in `settings/models.yaml` lets Anthropic finish a
     request this model declines on an older Sonnet, in the same call. The log

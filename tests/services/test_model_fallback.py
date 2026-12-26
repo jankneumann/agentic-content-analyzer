@@ -243,7 +243,7 @@ async def test_tool_results_go_back_with_the_reasoning(
 def test_summary_records_the_model_that_wrote_it(providers: _Providers) -> None:
     providers.replies = [_reply(_text('{"executive_summary": "short"}'))]
     config = ModelConfig(
-        summarization="claude-haiku-4-5",
+        summarization="claude-haiku-5-5",
         providers=[ProviderConfig(Provider.ANTHROPIC, "test")],
     )
     content = Content(
@@ -257,8 +257,8 @@ def test_summary_records_the_model_that_wrote_it(providers: _Providers) -> None:
     result = LLMSummarizationAgent(model_config=config).summarize_content(content)
 
     assert result.success, result.error
-    assert result.data.model_used == "gpt-6.1-terra"
-    assert result.metadata["cost_usd"] == pytest.approx((10 * 1 + 5 * 5) / 1e6)
+    assert result.data.model_used == "gpt-6-luna"
+    assert result.metadata["cost_usd"] == pytest.approx((10 * 0.1 + 5 * 0.5) / 1e6)
 
 
 def test_configured_fallbacks_are_usable() -> None:
