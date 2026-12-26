@@ -316,4 +316,37 @@ items:
   - One explainer format works on demand for a story, with sources shown.
   - Cost, time and the reader's rating are recorded for each explainer.
   - A written recommendation says whether to extend, change or stop.
-updated_at: '2026-12-25T22:14:13.287405+00:00'
+- item_id: ri-18
+  title: Extract slides from marked talks
+  description: Let the reader mark a talk for slide extraction, first by adding it
+    to a dedicated YouTube playlist. For marked talks only, produce a detailed summary
+    with an entry per slide, and keep the slide images. Narrow the video down to candidate
+    frames with cheap scene detection, then let a local vision model choose the frames
+    to keep.
+  rationale: High-value talks carry much of their content on slides, which the transcript
+    misses. Doing this for every video would cost time and downloads for little gain.
+  effort: L
+  priority: 5
+  depends_on:
+  - ri-12
+  acceptance_outcomes:
+  - A talk added to the slides playlist gets slide extraction, and other videos do
+    not.
+  - Each slide entry has its timestamp, title, text and a description of its charts
+    or diagrams.
+  - Repeated slides and shots of the speaker are left out of the kept frames, judged
+    against labelled talks.
+  - When the video cannot be downloaded, the talk still gets its detailed summary,
+    and the missing images are reported.
+  status: approved
+  change_id: extract-slides-from-marked-talks
+updated_at: '2026-12-26T20:08:36.155499+00:00'
+refinements:
+- timestamp: '2026-12-26T20:08:36.155499+00:00'
+  actor: jankneumann
+  source: Operator request, 2026-12-26
+  rationale: Slides are worth extracting only for talks the reader picks, which needs
+    a way to mark a talk and a slide step of its own.
+  base_sha256: 20a09e978bd6aff45495a527055dd30090a15231e194defd51b7e43089df5fec
+  operations:
+  - add:ri-18
