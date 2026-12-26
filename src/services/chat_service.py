@@ -36,6 +36,7 @@ from src.config.models import (
 )
 from src.config.settings import get_gemini_api_key_from_env
 from src.services.anthropic_messages import output_options
+from src.services.openai_responses import XAI_BASE_URL
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -93,9 +94,9 @@ class ChatService:
                     messages, model, system_prompt, start_time
                 ):
                     yield chunk, meta
-            elif provider == Provider.OPENAI:
+            elif provider in (Provider.OPENAI, Provider.XAI):
                 async for chunk, meta in self._stream_openai(
-                    messages, model, system_prompt, start_time
+                    messages, model, system_prompt, start_time, provider
                 ):
                     yield chunk, meta
             elif provider == Provider.GOOGLE_AI:
@@ -130,6 +131,7 @@ class ChatService:
             ModelFamily.CLAUDE: Provider.ANTHROPIC,
             ModelFamily.GEMINI: Provider.GOOGLE_AI,
             ModelFamily.GPT: Provider.OPENAI,
+            ModelFamily.GROK: Provider.XAI,
         }
 
         return family_to_provider[model_info.family]
@@ -202,18 +204,21 @@ class ChatService:
         model: str,
         system_prompt: str | None,
         start_time: float,
+        provider: Provider = Provider.OPENAI,
     ) -> AsyncGenerator[tuple[str, ChatMetadata | None], None]:
         """Stream response from OpenAI Chat Completions API."""
         from openai import AsyncOpenAI
 
-        api_key = os.environ.get("OPENAI_API_KEY")
+        key_name = "XAI_API_KEY" if provider == Provider.XAI else "OPENAI_API_KEY"
+        api_key = os.environ.get(key_name)
         if not api_key:
-            raise ValueError("OPENAI_API_KEY environment variable not set")
+            raise ValueError(f"{key_name} environment variable not set")
 
-        client = AsyncOpenAI(api_key=api_key)
+        base_url = XAI_BASE_URL if provider == Provider.XAI else None
+        client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
         # Get provider-specific model ID
-        provider_model_id = self.model_config.get_provider_model_id(model, Provider.OPENAI)
+        provider_model_id = self.model_config.get_provider_model_id(model, provider)
 
         # Format messages for OpenAI
         formatted_messages = self._format_messages_openai(messages, system_prompt)
@@ -246,12 +251,12 @@ class ChatService:
             model,
             input_tokens,
             output_tokens,
-            Provider.OPENAI,
+            provider,
         )
 
         metadata = ChatMetadata(
             model=model,
-            provider=Provider.OPENAI.value,
+            provider=provider.value,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             processing_time_ms=processing_time_ms,

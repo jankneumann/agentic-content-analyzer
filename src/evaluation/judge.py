@@ -269,6 +269,7 @@ class LLMJudge:
             user_prompt=judge_prompt,
             temperature=0.1,  # Low temperature for consistent evaluation
             max_tokens=2048,
+            allow_fallback=False,  # Scores are only comparable from the same judge
         )
 
         try:
@@ -290,6 +291,7 @@ class LLMJudge:
                 user_prompt=retry_prompt,
                 temperature=0.0,
                 max_tokens=2048,
+                allow_fallback=False,
             )
             # Second attempt — let ValueError propagate
             ab_preference, critiques, reasoning = _parse_judge_response(response.text, criteria)

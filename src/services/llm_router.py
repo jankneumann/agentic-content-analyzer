@@ -56,11 +56,18 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from src.config.models import ModelConfig, ModelFamily, Provider
+from src.config.models import MODEL_REGISTRY, ModelConfig, ModelFamily, Provider
 from src.config.settings import get_gemini_api_key_from_env
 from src.contracts.operation_context import OperationOutcome, OperationStage
 from src.services.anthropic_messages import answer_text, create_message
 from src.services.batch.types import BatchPollResult, BatchRequest, BatchState
+from src.services.model_errors import NoAnswerError, another_model_may_answer
+from src.services.openai_responses import (
+    XAI_BASE_URL,
+    check_answered,
+    request_options,
+    uses_responses_api,
+)
 from src.utils.logging import get_logger
 from src.workflows.stage_observability import operation_stage
 
@@ -121,6 +128,14 @@ class LLMRouter:
         ModelFamily.CLAUDE: Provider.ANTHROPIC,
         ModelFamily.GEMINI: Provider.GOOGLE_AI,
         ModelFamily.GPT: Provider.OPENAI,
+        ModelFamily.GROK: Provider.XAI,
+    }
+
+    # A fallback model is skipped when its provider has no key
+    _FALLBACK_KEYS: ClassVar[dict[Provider, str]] = {
+        Provider.ANTHROPIC: "ANTHROPIC_API_KEY",
+        Provider.OPENAI: "OPENAI_API_KEY",
+        Provider.XAI: "XAI_API_KEY",
     }
 
     def __init__(self, model_config: ModelConfig, complexity_router=None):
@@ -223,6 +238,44 @@ class LLMRouter:
         candidates = tuple(config.provider for config in configured)
         return candidates or (self.resolve_provider(model),)
 
+    def _get_attempts(
+        self, model: str, provider: Provider | None, allow_fallback: bool
+    ) -> list[tuple[str, Provider]]:
+        """List what to try, in order: every provider of the model, then its fallback models.
+
+        An explicit provider is strict, so it rules out other models as well.
+        """
+        attempts = [
+            (model, candidate) for candidate in self.get_provider_candidates(model, provider)
+        ]
+        info = MODEL_REGISTRY.get(model)
+        if provider is not None or not allow_fallback or info is None:
+            return attempts
+        for fallback in info.fallback_models:
+            candidate = self.DEFAULT_PROVIDERS[MODEL_REGISTRY[fallback].family]
+            if os.environ.get(self._FALLBACK_KEYS.get(candidate, "")):
+                attempts.append((fallback, candidate))
+        return attempts
+
+    @staticmethod
+    def _should_stop(next_model: str, errors: list[tuple[str, Exception]]) -> bool:
+        """Whether to give up instead of moving on to a different model."""
+        if not errors or next_model == errors[-1][0]:
+            return False
+        if not another_model_may_answer(errors[-1][1]):
+            return True
+        logger.warning("%s gave no answer (%s); trying %s", *errors[-1], next_model)
+        return False
+
+    @staticmethod
+    def _failure(model: str, errors: list[tuple[str, Exception]]) -> Exception:
+        """Return the error to raise, naming every model when several were tried."""
+        if not errors:
+            return RuntimeError(f"No provider candidates available for model '{model}'")
+        if len({tried for tried, _ in errors}) == 1:
+            return errors[-1][1]
+        return NoAnswerError("; ".join(f"{tried}: {error}" for tried, error in errors))
+
     def get_available_providers(self, model: str) -> list[Provider]:
         """Get all providers that support a model.
 
@@ -258,6 +311,7 @@ class LLMRouter:
         max_tokens: int = 4096,
         temperature: float = 0.7,
         step: ModelStep | None = None,
+        allow_fallback: bool = True,
     ) -> LLMResponse:
         """Generate a simple text response (no tools).
 
@@ -272,6 +326,9 @@ class LLMRouter:
                   dynamic routing is enabled for this step, the model may be
                   overridden based on prompt complexity. If None, the explicitly
                   provided model is used (backward compatible).
+            allow_fallback: Let another model answer when this one cannot (see
+                ``fallback_models`` in settings/models.yaml). ``selected_model`` on
+                the response names the model that answered.
 
         Returns:
             LLMResponse with generated text
@@ -317,9 +374,14 @@ class LLMRouter:
         start_time = time.monotonic()
         response: LLMResponse | None = None
         resolved_provider: Provider | None = None
-        last_error: Exception | None = None
+        errors: list[tuple[str, Exception]] = []
+        requested_model = model
         with operation_stage("llm.generate", OperationStage.MODEL) as model_evidence:
-            for attempt, candidate in enumerate(self.get_provider_candidates(model, provider)):
+            attempts = self._get_attempts(model, provider, allow_fallback)
+            for attempt, (candidate_model, candidate) in enumerate(attempts):
+                if self._should_stop(candidate_model, errors):
+                    break
+                model = candidate_model
                 candidate_stage = OperationStage.MODEL if attempt == 0 else OperationStage.FALLBACK
                 with operation_stage(
                     f"llm.provider.{candidate.value}",
@@ -343,7 +405,7 @@ class LLMRouter:
                         )
                         break
                     except Exception as error:
-                        last_error = error
+                        errors.append((model, error))
                         provider_evidence.fail(
                             error,
                             error_code="model_provider_failed",
@@ -354,9 +416,7 @@ class LLMRouter:
                             extra={"provider": candidate.value},
                         )
             if response is None or resolved_provider is None:
-                if last_error is not None:
-                    raise last_error
-                raise RuntimeError("No provider candidates available")
+                raise self._failure(requested_model, errors)
             model_evidence.finish(
                 OperationOutcome.SUCCEEDED,
                 attributes={"model.provider": resolved_provider.value},
@@ -396,6 +456,10 @@ class LLMRouter:
         if provider in (Provider.ANTHROPIC, Provider.AWS_BEDROCK, Provider.GOOGLE_VERTEX):
             return await self._generate_anthropic(
                 model, provider, system_prompt, user_prompt, max_tokens, temperature
+            )
+        if uses_responses_api(model) and provider in (Provider.OPENAI, Provider.XAI):
+            return await self._generate_responses(
+                model, provider, system_prompt, user_prompt, max_tokens
             )
         if provider in (Provider.OPENAI, Provider.MICROSOFT_AZURE):
             return await self._generate_openai(
@@ -486,8 +550,12 @@ class LLMRouter:
 
         response: LLMResponse | None = None
         resolved_provider: Provider | None = None
-        last_error: Exception | None = None
-        for candidate in self.get_provider_candidates(model, provider):
+        errors: list[tuple[str, Exception]] = []
+        requested_model = model
+        for candidate_model, candidate in self._get_attempts(model, provider, True):
+            if self._should_stop(candidate_model, errors):
+                break
+            model = candidate_model
             try:
                 logger.info("Generating with tools: model=%s, provider=%s", model, candidate.value)
                 response = await self._generate_with_tools_for_provider(
@@ -504,7 +572,7 @@ class LLMRouter:
                 resolved_provider = candidate
                 break
             except Exception as exc:
-                last_error = exc
+                errors.append((model, exc))
                 logger.warning(
                     "Tool generation failed with model=%s provider=%s: %s",
                     model,
@@ -512,9 +580,7 @@ class LLMRouter:
                     exc,
                 )
         if response is None or resolved_provider is None:
-            if last_error is not None:
-                raise last_error
-            raise RuntimeError(f"No provider candidates available for model '{model}'")
+            raise self._failure(requested_model, errors)
         response.selected_model = model
 
         # Cost limit check
@@ -602,6 +668,17 @@ class LLMRouter:
             return await self._generate_gemini_with_tools(*args)
         if provider in (Provider.ANTHROPIC, Provider.AWS_BEDROCK, Provider.GOOGLE_VERTEX):
             return await self._generate_anthropic_with_tools(*args)
+        if uses_responses_api(model) and provider in (Provider.OPENAI, Provider.XAI):
+            return await self._generate_responses_with_tools(
+                model,
+                provider,
+                system_prompt,
+                user_prompt,
+                tools,
+                tool_executor,
+                max_tokens,
+                max_iterations,
+            )
         if provider in (Provider.OPENAI, Provider.MICROSOFT_AZURE):
             return await self._generate_openai_with_tools(*args)
         raise ValueError(f"Unsupported provider: {provider}")
@@ -1086,8 +1163,12 @@ class LLMRouter:
         start_time = time.monotonic()
         response: LLMResponse | None = None
         resolved_provider: Provider | None = None
-        last_error: Exception | None = None
-        for candidate in self.get_provider_candidates(model, provider):
+        errors: list[tuple[str, Exception]] = []
+        requested_model = model
+        for candidate_model, candidate in self._get_attempts(model, provider, True):
+            if self._should_stop(candidate_model, errors):
+                break
+            model = candidate_model
             try:
                 logger.info("Generating (sync) with model=%s, provider=%s", model, candidate.value)
                 response = self._generate_sync_for_provider(
@@ -1101,7 +1182,7 @@ class LLMRouter:
                 resolved_provider = candidate
                 break
             except Exception as exc:
-                last_error = exc
+                errors.append((model, exc))
                 logger.warning(
                     "Sync generation failed with model=%s provider=%s: %s",
                     model,
@@ -1109,9 +1190,7 @@ class LLMRouter:
                     exc,
                 )
         if response is None or resolved_provider is None:
-            if last_error is not None:
-                raise last_error
-            raise RuntimeError(f"No provider candidates available for model '{model}'")
+            raise self._failure(requested_model, errors)
         response.selected_model = model
 
         duration_ms = (time.monotonic() - start_time) * 1000
@@ -1143,6 +1222,10 @@ class LLMRouter:
         if provider in (Provider.ANTHROPIC, Provider.AWS_BEDROCK, Provider.GOOGLE_VERTEX):
             return self._generate_anthropic_sync(
                 model, provider, system_prompt, user_prompt, max_tokens, temperature
+            )
+        if uses_responses_api(model) and provider in (Provider.OPENAI, Provider.XAI):
+            return self._generate_responses_sync(
+                model, provider, system_prompt, user_prompt, max_tokens
             )
         if provider in (Provider.OPENAI, Provider.MICROSOFT_AZURE):
             return self._generate_openai_sync(
@@ -1253,6 +1336,12 @@ class LLMRouter:
             if not api_key:
                 raise RuntimeError("OPENAI_API_KEY environment variable not set")
             return OpenAI(api_key=api_key)
+
+        elif provider == Provider.XAI:
+            api_key = os.environ.get("XAI_API_KEY")
+            if not api_key:
+                raise RuntimeError("XAI_API_KEY environment variable not set")
+            return OpenAI(api_key=api_key, base_url=XAI_BASE_URL)
 
         elif provider == Provider.MICROSOFT_AZURE:
             api_key = os.environ.get("AZURE_OPENAI_API_KEY")
@@ -2145,6 +2234,12 @@ class LLMRouter:
                 raise RuntimeError("OPENAI_API_KEY environment variable not set")
             return AsyncOpenAI(api_key=api_key)
 
+        elif provider == Provider.XAI:
+            api_key = os.environ.get("XAI_API_KEY")
+            if not api_key:
+                raise RuntimeError("XAI_API_KEY environment variable not set")
+            return AsyncOpenAI(api_key=api_key, base_url=XAI_BASE_URL)
+
         elif provider == Provider.MICROSOFT_AZURE:
             api_key = os.environ.get("AZURE_OPENAI_API_KEY")
             endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT")
@@ -2302,3 +2397,102 @@ class LLMRouter:
             model_version=self.model_config.get_model_version(model, provider),
             raw_response=response,
         )
+
+    # =========================================================================
+    # Responses API (OpenAI and xAI models that always reason)
+    # =========================================================================
+
+    def _to_llm_response(self, model: str, provider: Provider, response: Any) -> LLMResponse:
+        """Convert a Responses API answer, or raise if the model gave none."""
+        check_answered(model, response)
+        return LLMResponse(
+            text=response.output_text,
+            input_tokens=response.usage.input_tokens if response.usage else 0,
+            output_tokens=response.usage.output_tokens if response.usage else 0,
+            provider=provider,
+            model_version=self.model_config.get_model_version(model, provider),
+            raw_response=response,
+        )
+
+    def _generate_responses_sync(
+        self, model: str, provider: Provider, system_prompt: str, user_prompt: str, max_tokens: int
+    ) -> LLMResponse:
+        """Generate synchronously with the Responses API."""
+        response = self._get_openai_sync_client(provider).responses.create(
+            model=self.get_provider_model_id(model, provider),
+            instructions=system_prompt,
+            input=user_prompt,
+            **request_options(max_tokens),
+        )
+        return self._to_llm_response(model, provider, response)
+
+    async def _generate_responses(
+        self, model: str, provider: Provider, system_prompt: str, user_prompt: str, max_tokens: int
+    ) -> LLMResponse:
+        """Generate with the Responses API."""
+        response = await self._get_openai_client(provider).responses.create(
+            model=self.get_provider_model_id(model, provider),
+            instructions=system_prompt,
+            input=user_prompt,
+            **request_options(max_tokens),
+        )
+        return self._to_llm_response(model, provider, response)
+
+    async def _generate_responses_with_tools(
+        self,
+        model: str,
+        provider: Provider,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[ToolDefinition],
+        tool_executor: ToolExecutor,
+        max_tokens: int,
+        max_iterations: int,
+    ) -> LLMResponse:
+        """Generate with tools using the Responses API."""
+        client = self._get_openai_client(provider)
+        conversation: list[Any] = [{"role": "user", "content": user_prompt}]
+        input_tokens = 0
+        output_tokens = 0
+
+        for iteration in range(max_iterations):
+            response = await client.responses.create(
+                model=self.get_provider_model_id(model, provider),
+                instructions=system_prompt,
+                input=conversation,
+                tools=[
+                    {
+                        "type": "function",
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.parameters,
+                        "strict": False,
+                    }
+                    for t in tools
+                ],
+                **request_options(max_tokens),
+            )
+            result = self._to_llm_response(model, provider, response)
+            input_tokens += result.input_tokens
+            output_tokens += result.output_tokens
+
+            calls = [item for item in response.output if item.type == "function_call"]
+            if not calls:
+                logger.info("%s completed after %d iterations", model, iteration + 1)
+                break
+            # Reasoning items have to go back together with the calls they led to
+            conversation += response.output
+            for call in calls:
+                conversation.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": call.call_id,
+                        "output": await tool_executor(call.name, json.loads(call.arguments)),
+                    }
+                )
+        else:
+            logger.warning("Hit max iterations (%d)", max_iterations)
+
+        result.input_tokens = input_tokens
+        result.output_tokens = output_tokens
+        return result

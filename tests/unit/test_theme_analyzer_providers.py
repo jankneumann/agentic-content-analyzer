@@ -129,36 +129,16 @@ async def test_extract_themes_anthropic(
 
 
 @pytest.mark.asyncio
-async def test_extract_themes_fallback(
+async def test_extract_themes_records_the_model_that_answered(
     theme_analyzer, mock_model_config, mock_newsletters_and_summaries, mock_llm_response
 ):
-    """Test fallback from Anthropic (failed) to OpenAI (success)."""
+    """The router may answer with another provider's model than the configured one."""
     newsletters, summaries = mock_newsletters_and_summaries
+    mock_llm_response.selected_model = "other-model"
 
-    # Configure mock to return both providers
-    mock_model_config.get_providers_for_model.return_value = [
-        ProviderConfig(provider=Provider.ANTHROPIC, api_key="anthropic-key"),
-        ProviderConfig(provider=Provider.OPENAI, api_key="openai-key"),
-    ]
-    mock_model_config.get_provider_model_id.side_effect = lambda m, p: f"{p}-model"
+    with patch.object(theme_analyzer.llm_router, "generate", return_value=mock_llm_response) as gen:
+        await theme_analyzer._extract_themes_with_llm(newsletters, summaries, [], 10, 0.5)
 
-    # Mock LLMRouter.generate to fail on first call (Anthropic) and succeed on second (OpenAI)
-    call_count = 0
-
-    async def mock_generate(*args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            # First call (Anthropic) fails
-            raise Exception("API Error")
-        # Second call (OpenAI) succeeds
-        mock_llm_response.provider = Provider.OPENAI
-        mock_llm_response.text = "[]"  # Empty themes for simplicity
-        return mock_llm_response
-
-    with patch.object(theme_analyzer.llm_router, "generate", side_effect=mock_generate):
-        themes = await theme_analyzer._extract_themes_with_llm(newsletters, summaries, [], 10, 0.5)
-
-    # Verify fallback occurred
-    assert call_count == 2
-    assert theme_analyzer.provider_used == Provider.OPENAI
+    assert "provider" not in gen.call_args.kwargs  # Naming one would rule out a fallback
+    assert theme_analyzer.model_used == "other-model"
+    assert mock_model_config.calculate_cost.call_args.kwargs["model_id"] == "other-model"

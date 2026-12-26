@@ -2110,6 +2110,15 @@ class Settings(BaseSettings):
                 )
             )
 
+        # Add xAI provider (primary for Grok models)
+        if self.xai_api_key:
+            config.add_provider(
+                ProviderConfig(
+                    provider=Provider.XAI,
+                    api_key=self.xai_api_key,
+                )
+            )
+
         # TODO: Add cloud provider fallbacks when configured
         # - AWS Bedrock (requires region, IAM credentials)
         # - Google Vertex AI (requires project_id, region, credentials)

@@ -26,6 +26,7 @@ models:
     supports_video: false
     always_thinks: true  # Rejects temperature; thinking counts towards max_tokens
     refusal_fallback: true  # Anthropic may retry a declined request on an older model
+    fallback_models: [gpt-6.2-sol, grok-4.7]  # Tried in order when Anthropic gives no answer
 
   # Claude 4.5 Family
   claude-haiku-4-5:
@@ -33,6 +34,7 @@ models:
     name: "Claude 4.5 Haiku"
     supports_vision: true
     supports_video: false
+    fallback_models: [gpt-6.1-terra, grok-4.7]
     default_version: "20251001"
 
   # Retired by Anthropic on 2026-11-30; kept so older records can be priced.
@@ -125,6 +127,26 @@ models:
     default_version: ""
 
   # OpenAI GPT-4o Family
+  gpt-6.2-sol:
+    family: gpt
+    name: "GPT-6.2 Sol"
+    supports_vision: true
+    supports_video: false
+    always_thinks: true
+
+  gpt-6.1-terra:
+    family: gpt
+    name: "GPT-6.1 Terra"
+    supports_vision: true
+    supports_video: false
+    always_thinks: true
+
+  # xAI
+  grok-4.7:
+    family: grok
+    name: "Grok 4.7"
+    always_thinks: true
+
   gpt-5.2:
     family: gpt
     name: "GPT-5.2"
@@ -305,6 +327,31 @@ provider_model_configs:
     cost_per_mtok_output: 0.60
     context_window: 1048576  # 1M token context
     max_output_tokens: 8192
+    tier: standard
+
+  # Rates are for prompts up to 272K tokens (Grok: 200K); longer ones cost more
+  openai.gpt-6.2-sol:
+    provider_model_id: "gpt-6.2-sol"
+    cost_per_mtok_input: 2.00
+    cost_per_mtok_output: 10.00
+    context_window: 1050000
+    max_output_tokens: 128000
+    tier: standard
+
+  openai.gpt-6.1-terra:
+    provider_model_id: "gpt-6.1-terra"
+    cost_per_mtok_input: 1.00
+    cost_per_mtok_output: 5.00
+    context_window: 1050000
+    max_output_tokens: 128000
+    tier: standard
+
+  xai.grok-4.7:
+    provider_model_id: "grok-4.7"
+    cost_per_mtok_input: 2.00
+    cost_per_mtok_output: 6.00
+    context_window: 500000
+    max_output_tokens: 128000  # xAI documents no limit; this is our own cap
     tier: standard
 
   # GPT-5.2
