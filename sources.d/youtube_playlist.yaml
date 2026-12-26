@@ -33,5 +33,10 @@ defaults:
 sources:
 - id: PLgmaR0EXVZsLXQ30zPCMobz0p02XrNBJq
   name: "Jan's AI Playlist"
+  # Chosen by hand, so Gemini watches these in full instead of searching the web
+  # for the long ones. 20-minute windows keep each transcription within the
+  # model's output limit.
+  long_video_strategy: segments
+  long_video_threshold_seconds: 1200
 - id: PLN4UY0S3lPrs40eHdRIiJ-iXJYMkjI4P6
   name: "Nate's Newsletter Playlist"

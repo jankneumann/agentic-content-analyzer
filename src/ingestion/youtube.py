@@ -11,10 +11,12 @@ import asyncio
 import json
 import os
 import random
+import re
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from google.auth.exceptions import RefreshError
@@ -133,6 +135,50 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.readonly"]
 
 # Default language preferences for transcripts
 DEFAULT_LANGUAGES = ["en", "en-US", "en-GB"]
+
+
+# A channel's uploads playlist has the channel's ID with "UU" in place of "UC".
+_CHANNEL_ID = re.compile(r"UC([A-Za-z0-9_-]{22})")
+_UPLOADS_PREFIX = "UU"
+
+# The Data API allows 10,000 units a day by default, and one listed page costs one.
+# Channels stop here so that the reader's own playlists can always be listed.
+CHANNEL_PAGES_PER_DAY = 8000
+
+
+class ChannelQuotaReachedError(RuntimeError):
+    """Channels have used their share of the day's YouTube quota."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Channels have used their share of today's YouTube quota; "
+            "the rest is kept for playlists"
+        )
+
+
+class _ChannelPageBudget:
+    """Counts the channel pages this process has listed since the last quota reset."""
+
+    # The quota resets at midnight Pacific time. Standard time is used all year, so
+    # in summer the count starts over an hour late, which only errs on the safe side.
+    _PACIFIC = timezone(timedelta(hours=-8))
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._day: date | None = None
+        self._used = 0
+
+    def spend_page(self) -> None:
+        with self._lock:
+            today = datetime.now(self._PACIFIC).date()
+            if today != self._day:
+                self._day, self._used = today, 0
+            if self._used >= CHANNEL_PAGES_PER_DAY:
+                raise ChannelQuotaReachedError
+            self._used += 1
+
+
+_channel_page_budget = _ChannelPageBudget()
 
 
 def _request_on_own_connection(
@@ -346,8 +392,9 @@ class YouTubeClient:
     def resolve_channel_to_playlist(self, channel_id: str) -> str | None:
         """Resolve a YouTube channel ID to its uploads playlist ID.
 
-        Uses the YouTube Data API channels().list(part="contentDetails") to look
-        up the channel's "uploads" playlist, which contains all public videos.
+        A normal channel ID gives the playlist ID without a request. Otherwise this
+        uses the YouTube Data API channels().list(part="contentDetails") to look up
+        the channel's "uploads" playlist, which contains all public videos.
 
         Results are cached in-memory to avoid repeated API calls for the same
         channel across multiple ingestion runs within a single process.
@@ -358,6 +405,9 @@ class YouTubeClient:
         Returns:
             Uploads playlist ID (e.g. "UUxxxxxx") or None if not found.
         """
+        if match := _CHANNEL_ID.fullmatch(channel_id):
+            return f"{_UPLOADS_PREFIX}{match[1]}"
+
         # Check cache first
         if channel_id in self._channel_playlist_cache:
             cached = self._channel_playlist_cache[channel_id]
@@ -399,6 +449,10 @@ class YouTubeClient:
         """
         Get videos from a YouTube playlist.
 
+        A channel's uploads are listed newest first, so with ``after_date`` listing
+        stops at the first page that reaches older videos. Other playlists can be in
+        any order and are read to the end.
+
         Args:
             playlist_id: YouTube playlist ID
             max_results: Maximum videos to fetch
@@ -409,13 +463,17 @@ class YouTubeClient:
         """
         videos: list[dict[str, Any]] = []
         next_page_token = None
+        is_uploads = playlist_id.startswith(_UPLOADS_PREFIX)
 
         while len(videos) < max_results:
+            if is_uploads:
+                _channel_page_budget.spend_page()
+            reached_older_videos = False
             try:
                 request = self.service.playlistItems().list(
                     part="snippet,contentDetails",
                     playlistId=playlist_id,
-                    maxResults=min(50, max_results - len(videos)),
+                    maxResults=50,  # a page costs the same whatever its size
                     pageToken=next_page_token,
                 )
                 response = request.execute()
@@ -430,6 +488,7 @@ class YouTubeClient:
 
                     # Filter by date if specified
                     if after_date and published_date < after_date:
+                        reached_older_videos = True
                         continue
 
                     video_data = {
@@ -444,7 +503,7 @@ class YouTubeClient:
                     videos.append(video_data)
 
                 next_page_token = response.get("nextPageToken")
-                if not next_page_token:
+                if not next_page_token or (is_uploads and reached_older_videos):
                     break
 
             except HttpError as e:
