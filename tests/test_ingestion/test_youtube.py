@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from google.oauth2.credentials import Credentials
+from googleapiclient.errors import HttpError
+from googleapiclient.http import HttpMockSequence
 
 from src.ingestion.youtube import (
     DEFAULT_LANGUAGES,
@@ -36,7 +38,7 @@ class TestYouTubeClient:
 
         mock_build.assert_called_once()
         assert mock_build.call_args.args == ("youtube", "v3")
-        assert mock_build.call_args.kwargs["developerKey"] == "test-api-key"
+        assert "developerKey" not in mock_build.call_args.kwargs
         assert client._service is not None
 
     @patch("src.ingestion.youtube.settings")
@@ -49,7 +51,19 @@ class TestYouTubeClient:
         second = service.channels().list(part="contentDetails", id="UC2")
 
         assert first.http is not second.http
-        assert "key=test-api-key" in first.uri
+
+    @patch("src.ingestion.youtube.settings")
+    def test_api_key_is_sent_but_stays_out_of_error_messages(self, mock_settings: Mock) -> None:
+        """HttpError repeats the URL, and callers log it."""
+        mock_settings.get_youtube_api_key.return_value = "test-api-key"
+        request = YouTubeClient(use_oauth=False).service.channels().list(part="id", id="UC1")
+        request.http = HttpMockSequence([({"status": "403"}, b"{}")])
+
+        with pytest.raises(HttpError) as error:
+            request.execute()
+
+        assert request.http.request_sequence[0][3]["X-Goog-Api-Key"] == "test-api-key"
+        assert "test-api-key" not in str(error.value)
 
     @patch("src.ingestion.youtube.os.path.exists", return_value=True)
     @patch("src.ingestion.youtube.Credentials.from_authorized_user_file")
