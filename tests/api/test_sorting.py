@@ -240,6 +240,46 @@ class TestSummarySorting:
         # Should be sorted by creation time
         assert len(data["items"]) == 2
 
+    @pytest.mark.parametrize(
+        ("search", "found"),
+        [
+            ("alpha SUMM", [0]),  # summary text and title
+            ("beta pub", [1]),  # publication
+            ("theme b", [1]),  # themes
+            ("theme", [0, 1]),
+            ("%", []),  # not a wildcard
+            ('["', []),  # not the stored form of the themes
+        ],
+    )
+    def test_search(self, client, sortable_summaries, search, found):
+        response = client.get("/api/v1/summaries", params={"search": search, "sort_by": "id"})
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert {i["id"] for i in data["items"]} == {sortable_summaries[n].id for n in found}
+        assert data["total"] == len(found)
+
+    def test_search_survives_themes_that_are_no_list(self, client, sortable_summaries, db_session):
+        sortable_summaries[0].key_themes = "Theme A"
+        db_session.flush()
+        response = client.get("/api/v1/summaries?search=theme")
+        assert [i["id"] for i in response.json()["items"]] == [sortable_summaries[1].id]
+
+    def test_sort_by_title_and_processing_time(self, client, sortable_summaries, db_session):
+        first, second = sortable_summaries
+        first.content.title, second.content.title = "B", "A"
+        first.processing_time_seconds, second.processing_time_seconds = 5.0, None
+        db_session.flush()
+
+        def ids(query):
+            data = client.get(f"/api/v1/summaries?{query}").json()
+            return [item["id"] for item in data["items"]]
+
+        assert ids("sort_by=title&sort_order=asc") == [second.id, first.id]
+        assert ids("sort_by=title&sort_order=desc") == [first.id, second.id]
+        # A missing time comes last either way.
+        assert ids("sort_by=processing_time_seconds&sort_order=asc") == [first.id, second.id]
+        assert ids("sort_by=processing_time_seconds&sort_order=desc") == [first.id, second.id]
+
     def test_invalid_sort_by_falls_back_to_default(self, client, sortable_summaries):
         """Test that invalid sort_by field falls back to default."""
         response = client.get("/api/v1/summaries?sort_by=invalid_field")

@@ -39,6 +39,16 @@ def _make_mock_digest(**overrides):
 
 
 class TestReviewList:
+    @patch("src.cli.api_client.get_api_client")
+    def test_asks_the_api_for_a_status_it_knows(self, get_client):
+        from src.models.digest import DigestStatus
+
+        get_client.return_value.list_digests.return_value = []
+        assert runner.invoke(app, ["review", "list"]).exit_code == 0
+        get_client.return_value.list_digests.assert_called_once_with(
+            status=DigestStatus.PENDING_REVIEW.value
+        )
+
     @patch("src.cli.review_commands.list_pending_reviews_sync")
     def test_list_with_results(self, mock_list):
         mock_list.return_value = [_make_mock_digest(), _make_mock_digest(id=2)]

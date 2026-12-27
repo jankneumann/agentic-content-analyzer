@@ -437,8 +437,8 @@ async def regenerate_digest(
 
 @router.get("/", response_model=list[DigestSummary])
 async def list_digests(
-    status: str | None = Query(None, description="Filter by status"),
-    digest_type: str | None = Query(None, description="Filter by type"),
+    status: DigestStatus | None = Query(None, description="Filter by status"),
+    digest_type: DigestType | None = Query(None, description="Filter by type"),
     limit: int = Query(50, ge=1, le=100, description="Maximum results"),
     offset: int = Query(0, ge=0, description="Offset for pagination"),
     sort_by: str = Query("created_at", description="Field to sort by"),
@@ -452,18 +452,10 @@ async def list_digests(
         query = query.filter(Digest.digest_type.in_([DigestType.DAILY, DigestType.WEEKLY]))
 
         if status:
-            try:
-                status_enum = DigestStatus(status)
-                query = query.filter(Digest.status == status_enum)
-            except ValueError:
-                pass  # Invalid status, ignore filter
+            query = query.filter(Digest.status == status)
 
         if digest_type:
-            try:
-                type_enum = DigestType(digest_type)
-                query = query.filter(Digest.digest_type == type_enum)
-            except ValueError:
-                pass  # Invalid type, ignore filter
+            query = query.filter(Digest.digest_type == digest_type)
 
         # Apply dynamic sorting
         if sort_by not in DIGEST_SORT_FIELDS:
@@ -688,8 +680,8 @@ async def get_digest_sources(
 @router.get("/{digest_id}/navigation")
 async def get_digest_navigation(
     digest_id: int,
-    status: str | None = Query(None, description="Filter by status"),
-    digest_type: str | None = Query(None, description="Filter by type"),
+    status: DigestStatus | None = Query(None, description="Filter by status"),
+    digest_type: DigestType | None = Query(None, description="Filter by type"),
 ) -> dict:
     """Get navigation info for prev/next digest within a filtered list."""
     with get_db() as db:
@@ -699,18 +691,10 @@ async def get_digest_navigation(
         query = query.filter(Digest.digest_type.in_([DigestType.DAILY, DigestType.WEEKLY]))
 
         if status:
-            try:
-                status_enum = DigestStatus(status)
-                query = query.filter(Digest.status == status_enum)
-            except ValueError:
-                pass
+            query = query.filter(Digest.status == status)
 
         if digest_type:
-            try:
-                type_enum = DigestType(digest_type)
-                query = query.filter(Digest.digest_type == type_enum)
-            except ValueError:
-                pass
+            query = query.filter(Digest.digest_type == digest_type)
 
         # Order by created_at descending (matching list view)
         ordered_query = query.order_by(Digest.created_at.desc())

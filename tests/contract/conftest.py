@@ -43,6 +43,7 @@ from tests.contract.hypothesis_profile import activate_contract_profile
 from tests.factories.content import ContentFactory
 from tests.factories.digest import DigestFactory
 from tests.factories.summary import SummaryFactory
+from tests.helpers.route_db import API_GET_DB_TARGETS
 from tests.helpers.test_db import create_test_engine, get_test_database_url
 
 TEST_DATABASE_URL = get_test_database_url()
@@ -325,28 +326,7 @@ def contract_schema(seeded_db):
         ("src.storage.database.get_db", mock_get_db),
         # Route-level patches — each route module has already imported get_db
         # at module load time, so the source patch alone doesn't cover them.
-        ("src.api.audio_digest_routes.get_db", mock_get_db),
-        ("src.api.summary_routes.get_db", mock_get_db),
-        ("src.api.digest_routes.get_db", mock_get_db),
-        ("src.api.podcast_routes.get_db", mock_get_db),
-        ("src.api.script_routes.get_db", mock_get_db),
-        ("src.api.chat_routes.get_db", mock_get_db),
-        ("src.api.settings_routes.get_db", mock_get_db),
-        ("src.api.settings_override_routes.get_db", mock_get_db),
-        ("src.api.model_settings_routes.get_db", mock_get_db),
-        ("src.api.voice_settings_routes.get_db", mock_get_db),
-        ("src.api.content_routes.get_db", mock_get_db),
-        ("src.api.source_routes.get_db", mock_get_db),
-        ("src.api.upload_routes.get_db", mock_get_db),
-        ("src.api.save_routes.get_db", mock_get_db),
-        ("src.api.search_routes.get_db", mock_get_db),
-        ("src.api.kb_routes.get_db", mock_get_db),
-        ("src.api.routes.kb_routes.get_db", mock_get_db),
-        ("src.api.routes.kb_search_routes.get_db", mock_get_db),
-        ("src.api.routes.theme_list_routes.get_db", mock_get_db),
-        ("src.api.shared_routes.get_db", mock_get_db),
-        ("src.api.evaluation_routes.get_db", mock_get_db),
-        ("src.api.agent_routes.get_db", mock_get_db),
+        *((target, mock_get_db) for target in API_GET_DB_TARGETS),
         # ContentQueryService owns its context and may execute after earlier
         # fuzz requests have completed; keep that lifecycle truly isolated.
         ("src.services.content_query.get_db", isolated_get_db),

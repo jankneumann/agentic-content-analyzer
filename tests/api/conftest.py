@@ -58,6 +58,7 @@ from tests.factories.content import ContentFactory
 from tests.factories.digest import DigestFactory
 from tests.factories.podcast import PodcastFactory, PodcastScriptRecordFactory
 from tests.factories.summary import SummaryFactory
+from tests.helpers.route_db import API_GET_DB_TARGETS
 from tests.helpers.test_db import create_test_engine, get_test_database_url
 
 # Worktree-aware test database URL (shared helper handles detection)
@@ -211,32 +212,7 @@ def client(db_session) -> Generator[AuthenticatedTestClient, None, None]:
 
     # All route/service modules that import get_db and need the test session
     db_patch_targets = [
-        "src.api.audio_digest_routes.get_db",
-        "src.api.summary_routes.get_db",
-        "src.api.digest_routes.get_db",
-        "src.api.podcast_routes.get_db",
-        "src.api.script_routes.get_db",
-        "src.api.chat_routes.get_db",
-        "src.api.settings_routes.get_db",
-        "src.api.settings_override_routes.get_db",
-        "src.api.model_settings_routes.get_db",
-        "src.api.voice_settings_routes.get_db",
-        "src.api.content_routes.get_db",
-        "src.api.source_routes.get_db",
-        "src.api.upload_routes.get_db",
-        "src.api.save_routes.get_db",
-        "src.api.search_routes.get_db",
-        "src.api.share_routes.get_db",
-        "src.api.shared_routes.get_db",
-        "src.api.image_generation_routes.get_db",
-        "src.api.notification_routes.get_db",
-        "src.api.notification_preferences_routes.get_db",
-        "src.api.reference_routes.get_db",
-        "src.api.theme_routes.get_db",
-        "src.api.kb_routes.get_db",
-        "src.api.routes.kb_routes.get_db",
-        "src.api.routes.kb_search_routes.get_db",
-        "src.api.routes.theme_list_routes.get_db",
+        *API_GET_DB_TARGETS,
         "src.services.script_review_service.get_db",
         "src.services.content_query.get_db",
     ]
