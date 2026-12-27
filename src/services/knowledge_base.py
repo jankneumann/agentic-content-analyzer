@@ -37,9 +37,17 @@ from src.models.theme import (
     ThemeCategory,
     ThemeTrend,
 )
-from src.models.topic import KBIndex, Topic, TopicNote, TopicNoteType, TopicStatus
+from src.models.topic import (
+    HIDDEN_TOPIC_STATUSES,
+    KBIndex,
+    Topic,
+    TopicNote,
+    TopicNoteType,
+    TopicStatus,
+)
 from src.services.llm_router import LLMRouter
 from src.services.prompt_service import PromptService
+from src.services.theme_list import ThemeListService, unique_slug
 
 logger = logging.getLogger(__name__)
 
@@ -375,7 +383,12 @@ class KnowledgeBaseService:
 
         if mode == "full":
             # Recompile every active topic from its accumulated source themes.
-            topics = self.db.query(Topic).filter(Topic.status == TopicStatus.ACTIVE).all()
+            # A theme on the list without any evidence has nothing to write about.
+            topics = (
+                self.db.query(Topic)
+                .filter(Topic.status == TopicStatus.ACTIVE, Topic.not_an_empty_theme())
+                .all()
+            )
             return [self._theme_payload_for_existing_topic(t) for t in topics]
 
         # Incremental: gather themes from completed ThemeAnalysis records
@@ -450,8 +463,14 @@ class KnowledgeBaseService:
         Returns:
             (matched_topic, embedding) — embedding may be None if generation failed.
         """
-        # Phase 1: exact name match
-        existing = self.db.query(Topic).filter(Topic.name == payload["name"]).first()
+        # Phase 1: a known name, also one from before a rename or merge
+        existing = ThemeListService(self.db).owner_of(payload["name"])
+        if existing is None or existing.status in HIDDEN_TOPIC_STATUSES:
+            existing = (
+                self.db.query(Topic)
+                .filter(Topic.name == payload["name"], Topic.status.notin_(HIDDEN_TOPIC_STATUSES))
+                .first()
+            )
         if existing is not None:
             return existing, None
 
@@ -479,7 +498,7 @@ class KnowledgeBaseService:
                 text(
                     "SELECT id, slug, embedding::text "
                     "FROM topics WHERE embedding IS NOT NULL "
-                    "AND status != 'archived'"
+                    "AND status::text NOT IN ('proposed', 'archived', 'merged')"
                 )
             ).fetchall()
         except Exception:
@@ -525,7 +544,7 @@ class KnowledgeBaseService:
 
             if topic is None:
                 # Create new draft topic
-                slug = self._unique_slug(payload["name"])
+                slug = unique_slug(self.db, payload["name"])
                 topic = Topic(
                     slug=slug,
                     name=payload["name"],
@@ -541,6 +560,7 @@ class KnowledgeBaseService:
                 )
                 self.db.add(topic)
                 self.db.flush()
+                ThemeListService(self.db).claim_name_if_free(topic, topic.name)
             else:
                 # Merge new evidence into existing topic
                 self._merge_evidence(topic, payload)
@@ -594,15 +614,6 @@ class KnowledgeBaseService:
         new_relevance = float(payload.get("relevance_score", 0.0))
         if new_relevance > (topic.relevance_score or 0.0):
             topic.relevance_score = new_relevance
-
-    def _unique_slug(self, name: str) -> str:
-        base = slugify(name)
-        candidate = base
-        suffix = 2
-        while self.db.query(Topic).filter_by(slug=candidate).first() is not None:
-            candidate = f"{base}-{suffix}"
-            suffix += 1
-        return candidate
 
     async def _render_article(
         self, topic: Topic, payload: dict[str, Any]
@@ -767,7 +778,11 @@ class KnowledgeBaseService:
 
     def _regenerate_indices(self) -> None:
         """Regenerate master/category/trend/recency indices."""
-        topics = self.db.query(Topic).filter(Topic.status == TopicStatus.ACTIVE).all()
+        topics = (
+            self.db.query(Topic)
+            .filter(Topic.status == TopicStatus.ACTIVE, Topic.not_an_empty_theme())
+            .all()
+        )
 
         master_md = self._render_master_index(topics)
         self._upsert_index("master", master_md)

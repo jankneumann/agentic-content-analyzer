@@ -341,6 +341,8 @@ def contract_schema(seeded_db):
         ("src.api.save_routes.get_db", mock_get_db),
         ("src.api.search_routes.get_db", mock_get_db),
         ("src.api.kb_routes.get_db", mock_get_db),
+        ("src.api.routes.kb_routes.get_db", mock_get_db),
+        ("src.api.routes.theme_list_routes.get_db", mock_get_db),
         ("src.api.shared_routes.get_db", mock_get_db),
         ("src.api.evaluation_routes.get_db", mock_get_db),
         ("src.api.agent_routes.get_db", mock_get_db),

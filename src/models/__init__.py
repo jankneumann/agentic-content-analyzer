@@ -71,7 +71,15 @@ from src.models.settings_override import SettingsOverride
 from src.models.source_override import SourceOverride
 from src.models.summary import NewsletterSummary, Summary, SummaryData
 from src.models.theme import ThemeAnalysis
-from src.models.topic import KBIndex, Topic, TopicNote, TopicNoteType, TopicStatus
+from src.models.topic import (
+    KBIndex,
+    ThemeGroup,
+    Topic,
+    TopicAlias,
+    TopicNote,
+    TopicNoteType,
+    TopicStatus,
+)
 from src.models.workflow_alert import (
     WorkflowAlertDelivery,
     WorkflowAlertDeliveryStatus,
@@ -217,4 +225,6 @@ __all__ = [
     "TimestampedQuote",
     "format_timestamp",
     "parse_timestamp",
+    "ThemeGroup",
+    "TopicAlias",
 ]

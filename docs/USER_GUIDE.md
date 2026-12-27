@@ -584,6 +584,22 @@ Discover patterns across your content:
 - **Configurable analysis**: Set date range, max themes, minimum newsletter count, and relevance threshold
 - Knowledge graph integration surfaces historical context
 
+### Theme List
+
+**Theme List** holds the themes your articles are filed under: areas contain groups, groups contain themes. Each theme has a definition, which decides what belongs to it, and other names that mean the same.
+
+To get a starting list, have one proposed from existing summaries on the server:
+
+```bash
+aca kb propose-themes --after 2026-12-10 --before 2026-12-26
+```
+
+Edit the proposed list on the page, then choose **Approve list**. Nothing else uses the themes before that. `--replace` proposes a new list and discards the old one with your edits; an approved list is never replaced.
+
+- **Rename**: the old name keeps leading to the theme.
+- **Merge**: use it when two themes mean the same. The old address and all names lead to the remaining theme. This can't be undone.
+- **Remove**: takes the theme off the list and frees its names.
+
 ### Digests
 
 **Path**: `/digests`

@@ -19,6 +19,7 @@ Design notes:
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from enum import StrEnum
 
@@ -34,8 +35,11 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
+    or_,
 )
 from sqlalchemy.orm import Mapped, relationship
+from sqlalchemy.sql.elements import ColumnElement
 
 from src.models.base import Base
 
@@ -43,11 +47,24 @@ from src.models.base import Base
 class TopicStatus(StrEnum):
     """Topic lifecycle status."""
 
+    PROPOSED = "proposed"  # Suggested for the theme list, not confirmed by the reader
     DRAFT = "draft"  # Just created, not yet compiled
     ACTIVE = "active"  # Compiled and current
     STALE = "stale"  # No new evidence in >threshold days
     ARCHIVED = "archived"  # Hidden from indices, not recompiled
     MERGED = "merged"  # Merged into another topic (see merged_into_id)
+
+
+# Topics left out wherever topics are listed, searched, checked or matched.
+HIDDEN_TOPIC_STATUSES = (TopicStatus.PROPOSED, TopicStatus.ARCHIVED, TopicStatus.MERGED)
+
+
+def theme_name_key(name: str) -> str:
+    """Reduce a theme name to what makes it different from others.
+
+    Case, punctuation and spacing don't count. ``+`` and ``#`` do: "C++" is not "C".
+    """
+    return " ".join(re.sub(r"[^\w+#]|_", " ", name.lower()).split())
 
 
 class TopicNoteType(StrEnum):
@@ -90,6 +107,13 @@ class Topic(Base):  # type: ignore[valid-type, misc]
         nullable=False,
         default=TopicStatus.DRAFT,
         index=True,
+    )
+
+    # Theme list: whether the reader manages it there, what belongs to it, where it is shown
+    on_theme_list = Column(Boolean, nullable=False, default=False, server_default="false")
+    definition = Column(Text, nullable=True)
+    group_id = Column(
+        Integer, ForeignKey("theme_groups.id", ondelete="RESTRICT"), nullable=True, index=True
     )
 
     # Article content
@@ -156,11 +180,55 @@ class Topic(Base):  # type: ignore[valid-type, misc]
         Index("ix_topics_last_compiled", "last_compiled_at"),
     )
 
+    @classmethod
+    def not_an_empty_theme(cls) -> ColumnElement[bool]:
+        """Leaves out themes on the list that nothing was written about yet.
+
+        There is nothing to compile, export or check in them.
+        """
+        return or_(
+            cls.on_theme_list.is_(False),
+            cls.article_md.isnot(None),
+            func.json_array_length(cls.source_content_ids) > 0,
+        )
+
     def __repr__(self) -> str:
         return (
             f"<Topic(id={self.id}, slug='{self.slug}', "
             f"status='{self.status}', version={self.article_version})>"
         )
+
+
+class ThemeGroup(Base):  # type: ignore[valid-type, misc]
+    """An area of the theme list (no ``area_id``) or a group within an area.
+
+    Not a ``Topic``: every topic is compiled into an article, exported and
+    checked for evidence, which makes no sense for a heading.
+    """
+
+    __tablename__ = "theme_groups"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(200), nullable=False)
+    area_id = Column(
+        Integer, ForeignKey("theme_groups.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    position = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+
+class TopicAlias(Base):  # type: ignore[valid-type, misc]
+    """A name that leads to a topic, its own name included."""
+
+    __tablename__ = "topic_aliases"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name_key = Column(String(500), nullable=False, unique=True)
+    name = Column(String(500), nullable=False)
+    topic_id = Column(
+        Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
 
 
 class TopicNote(Base):  # type: ignore[valid-type, misc]

@@ -52,7 +52,12 @@ class KBHealthService:
         fixed_count = 0
         if findings["stale"]:
             fixed_slugs = set(findings["stale"])
-            stale_topics = self.db.query(Topic).filter(Topic.slug.in_(fixed_slugs)).all()
+            # The reader decides about themes on the theme list.
+            stale_topics = (
+                self.db.query(Topic)
+                .filter(Topic.slug.in_(fixed_slugs), Topic.on_theme_list.is_(False))
+                .all()
+            )
             for topic in stale_topics:
                 if topic.status != TopicStatus.STALE:
                     topic.status = TopicStatus.STALE
@@ -74,7 +79,10 @@ class KBHealthService:
         """Run every check and return a findings dict."""
         active = (
             self.db.query(Topic)
-            .filter(Topic.status.in_([TopicStatus.ACTIVE, TopicStatus.DRAFT]))
+            .filter(
+                Topic.status.in_([TopicStatus.ACTIVE, TopicStatus.DRAFT]),
+                Topic.not_an_empty_theme(),
+            )
             .all()
         )
 

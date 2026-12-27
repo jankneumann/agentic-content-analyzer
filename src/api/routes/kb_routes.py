@@ -35,7 +35,8 @@ from src.api.schemas.kb import (
     KBLintResponse,
     LintIssue,
 )
-from src.models.topic import Topic, TopicStatus
+from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic, TopicStatus
+from src.services.theme_list import ThemeListService
 from src.storage.database import get_db
 
 router = APIRouter(
@@ -73,7 +74,7 @@ def _scan_stale(db: Session, threshold: timedelta) -> list[LintIssue]:
     cutoff = now - threshold
     rows = (
         db.query(Topic)
-        .filter(Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]))
+        .filter(Topic.status.notin_(HIDDEN_TOPIC_STATUSES), Topic.not_an_empty_theme())
         .all()
     )
     issues: list[LintIssue] = []
@@ -97,7 +98,7 @@ def _scan_stale(db: Session, threshold: timedelta) -> list[LintIssue]:
 def _scan_orphaned(db: Session) -> list[LintIssue]:
     rows = (
         db.query(Topic)
-        .filter(Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]))
+        .filter(Topic.status.notin_(HIDDEN_TOPIC_STATUSES), Topic.not_an_empty_theme())
         .all()
     )
     issues: list[LintIssue] = []
@@ -118,7 +119,7 @@ def _scan_orphaned(db: Session) -> list[LintIssue]:
 def _scan_score_anomalies(db: Session) -> list[LintIssue]:
     rows = (
         db.query(Topic)
-        .filter(Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]))
+        .filter(Topic.status.notin_(HIDDEN_TOPIC_STATUSES), Topic.not_an_empty_theme())
         .all()
     )
     by_category: dict[str, list[Topic]] = {}
@@ -188,12 +189,12 @@ async def apply_knowledge_base_lint_fix(request: Request) -> KBLintFixResponse:
             topics = (
                 db.query(Topic)
                 .filter(Topic.slug.in_(orphan_slugs))
-                .filter(Topic.status != TopicStatus.ARCHIVED)
+                .filter(Topic.status != TopicStatus.ARCHIVED, Topic.on_theme_list.is_(False))
                 .all()
             )
             for topic in topics:
                 before = str(topic.status)
-                topic.status = TopicStatus.ARCHIVED
+                ThemeListService(db).retire(topic)
                 corrections.append(
                     CorrectionApplied(
                         slug=topic.slug,
@@ -209,7 +210,7 @@ async def apply_knowledge_base_lint_fix(request: Request) -> KBLintFixResponse:
             topics = (
                 db.query(Topic)
                 .filter(Topic.slug.in_(stale_slugs))
-                .filter(Topic.status == TopicStatus.ACTIVE)
+                .filter(Topic.status == TopicStatus.ACTIVE, Topic.on_theme_list.is_(False))
                 .all()
             )
             for topic in topics:
