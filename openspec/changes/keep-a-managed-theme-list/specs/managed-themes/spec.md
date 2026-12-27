@@ -106,3 +106,12 @@ The system SHALL allow the matching model to be set by configuration, and the ch
 #### Scenario: No clear winner
 - **WHEN** the difference between qualifying models is smaller than the labels can show
 - **THEN** the model from a provider already in use is chosen
+
+#### Scenario: Refused or shortened question
+- **WHEN** a model refuses a question, or the input is too long for it
+- **THEN** the pair goes to the review list
+- **AND** it is not counted as "doesn't fit"
+
+#### Scenario: Missing key
+- **WHEN** no key is stored for a candidate model
+- **THEN** the comparison runs without it and the report names it

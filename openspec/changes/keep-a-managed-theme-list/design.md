@@ -111,14 +111,44 @@ The reader confirmed 60 to 100 themes and asked for the two levels above. Compan
 
 ### Candidates
 
-| Candidate | Price per million tokens (input / output) | Notes |
+Prices and limits are from the providers' documentation, read on 27 December 2026.
+
+| Candidate | Input price per million tokens | Notes |
 |---|---|---|
 | Embedding similarity only | none | Baseline. If a model doesn't beat this clearly, use none. |
-| Haiku 5.5 | $0.10 / $0.50 | Provider already in use. States its probability in text, which may be poorly calibrated. |
-| GPT-6 Luna | $0.10 / $0.50 | Provider already in use as fallback. Same limitation. |
-| Jev 1.16.0 (TypeSafe) | $0.042 input ($0.021 until 31 December 2026) | Made for yes/no judgments and returns the probability directly. New provider, new key. No published calibration figures found. |
+| Haiku 5.5 | $0.10 (output $0.50) | Text model, already in use. States its probability in text, which may be poorly calibrated. |
+| GPT-6 Luna, Decisions API | $0.10 | Existing OpenAI key. |
+| Gemini Decision 1 | $0.10 | Existing Google key. Paid tier isn't used for training. |
+| Jev 1.16.0 (TypeSafe) | $0.042 ($0.021 until 31 December 2026) | New key. |
+| Clef 2 (Cloudflare) | $0.24 | New token and account ID. Open weights, so it could later run on the gx-10. |
 
-Estimated daily cost is about 1 cent for Jev and 2 to 3 cents for the others. **Cost therefore does not decide; quality does.**
+Decision models return a probability directly and don't bill output. Gemini Decision 2 is a preview without a published price, so it is left out for now. Clef Flash ($0.038) is tried only if Clef 2 does well.
+
+Estimated daily cost is a few cents at most for each. **Cost therefore does not decide; quality does.**
+
+### Decision models behind the model router
+
+`LLMRouter` gets one method next to `generate`:
+
+```python
+await router.decide(model, state, questions)  # -> {question id: probability}
+```
+
+- A question has an ID, instructions, and optional descriptions of yes and no. Only yes/no questions are built, because matching needs nothing else.
+- The registry in `settings/models.yaml` lists the decision models with their providers and prices. `Provider` gains `typesafe` and `cloudflare`. The step is `theme_matching`, so changing the model is a configuration change.
+- `decide` uses the same fallback order, cost tracking and tracing as `generate`. A text model such as Haiku 5.5 answers the same questions through structured output, so it can be compared and can serve as fallback.
+- Thresholds belong to a model and are stored with it. A fallback to another model uses that model's thresholds; a model without thresholds only fills the review list.
+
+One adapter per provider hides these differences:
+
+| | Questions | Per request | Special case |
+|---|---|---|---|
+| OpenAI | List, type `predicate` | 400 | Can refuse a single question |
+| Google | Map, type `noul` | 1,000 | A safety block fails the whole request |
+| TypeSafe | Map, type `noul` | 64k tokens | Error when too long |
+| Cloudflare | Map, type `noul` | 64 | **Shortens long input without an error** |
+
+A refused question goes to the review list; it never counts as "no". For Clef, input that could exceed its 65,536 tokens is refused before sending, because an answer about half an article would look like any other.
 
 ### Labels
 
@@ -138,13 +168,15 @@ Thresholds are chosen on part of the labels and measured on the rest, in five ro
 
 1. A candidate must keep wrong attachments at or below 10% of all attachments.
 2. Among those, prefer the one with the fewest missed themes plus review cases.
-3. 100 pairs can only show large differences, roughly 10 percentage points. If the difference is smaller, use Haiku 5.5, which needs no new provider.
+3. 100 pairs can only show large differences, roughly 10 percentage points. If the difference is smaller, prefer a model whose provider is already in use, and Haiku 5.5 among those.
 
 The model is set in configuration as step `theme_matching`, with the existing fallback order. Labels are kept as a dataset for later models. The production rate of reader corrections is recorded per model.
 
 ### Privacy
 
-Jev would receive summaries, including those of paid newsletters. TypeSafe states it doesn't train on customer data; a standard retention period was not found. The reader agreed on 27 December 2026 to use it for the comparison. Daily use follows the decision rule. It needs a TypeSafe key, stored in OpenBao.
+Summaries, including those of paid newsletters, go to every provider in the comparison. OpenAI and Google already receive content from this app; TypeSafe and Cloudflare are new. The reader agreed to TypeSafe on 27 December 2026 and named Cloudflare's Clef as a candidate the same day. TypeSafe states it doesn't train on customer data; a standard retention period was not found. Daily use sends summaries only to the chosen model and its fallbacks.
+
+Keys are stored in OpenBao as `typesafe_api_key`, `cloudflare_api_token` and `cloudflare_account_id`. The seeding script and the renderer accept only names they know, so both are extended first (task 2.1). A candidate without a key is skipped and named in the report.
 
 ## Not included
 
