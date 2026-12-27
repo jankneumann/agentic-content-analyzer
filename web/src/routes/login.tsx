@@ -7,24 +7,35 @@
  * In development mode (auth disabled), redirects to /.
  */
 
-import { createRoute, useNavigate, useSearch } from "@tanstack/react-router"
+import {
+  createRoute,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router"
 import { useState, type FormEvent } from "react"
 
 import { Route as rootRoute } from "./__root"
 import { isAuthEnabled, login } from "@/lib/api"
 import { isApiError } from "@/lib/api/client"
 
+/** Only return to pages of this app, never to another site */
+function toLocalPath(value: unknown): string {
+  return typeof value === "string" && /^\/(?![/\\])/.test(value) ? value : "/"
+}
+
 export const LoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   validateSearch: (search: Record<string, unknown>) => ({
-    returnTo: (search.returnTo as string) || "/",
+    returnTo: toLocalPath(search.returnTo),
   }),
   component: LoginPage,
 })
 
 function LoginPage() {
   const navigate = useNavigate()
+  const router = useRouter()
   const { returnTo } = useSearch({ from: LoginRoute.id })
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
@@ -43,7 +54,8 @@ function LoginPage() {
 
     try {
       await login(password)
-      navigate({ to: returnTo || "/" })
+      // A full address with its query, which `navigate({ to })` can't take
+      router.history.push(returnTo)
     } catch (err) {
       if (isApiError(err)) {
         if (err.status === 429) {

@@ -27,8 +27,10 @@ test.describe("Summary Detail Dialog", () => {
     const dialog = summariesPage.page.getByRole("dialog")
     await expect(dialog).toBeVisible()
 
-    // Should show dialog title
-    await expect(dialog.getByText("Summary Details")).toBeVisible()
+    // Should show the article's title
+    await expect(
+      dialog.getByRole("heading", { name: "AI Weekly: GPT-5 Announced" })
+    ).toBeVisible()
   })
 
   test("shows executive summary text", async ({ summariesPage }) => {

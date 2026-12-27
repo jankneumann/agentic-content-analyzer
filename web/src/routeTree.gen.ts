@@ -8,10 +8,13 @@
 import { Route as rootRoute } from "./routes/__root"
 import { IndexRoute } from "./routes/index"
 import { ContentsRoute } from "./routes/contents"
+import { ContentRoute } from "./routes/content.$id"
 import { IngestRoute } from "./routes/ingest"
 import { SummariesRoute } from "./routes/summaries"
+import { SummaryRoute } from "./routes/summary.$id"
 import { ThemesRoute } from "./routes/themes"
 import { DigestsRoute } from "./routes/digests"
+import { DigestRoute } from "./routes/digest.$id"
 import { ScriptsRoute } from "./routes/scripts"
 import { PodcastsRoute } from "./routes/podcasts"
 import { AudioDigestsRoute } from "./routes/audio-digests"
@@ -63,10 +66,13 @@ const SettingsRouteWithChildren = SettingsRoute.addChildren([
 export const routeTree = rootRoute.addChildren([
   IndexRoute,
   ContentsRoute,
+  ContentRoute,
   IngestRoute,
   SummariesRoute,
+  SummaryRoute,
   ThemesRoute,
   DigestsRoute,
+  DigestRoute,
   ScriptsRoute,
   PodcastsRoute,
   AudioDigestsRoute,

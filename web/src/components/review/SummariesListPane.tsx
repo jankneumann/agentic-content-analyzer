@@ -131,11 +131,11 @@ const CollapsibleSummary = React.memo(function CollapsibleSummary({
                 <span className="text-muted-foreground font-normal">
                   [{summary.content_id}]
                 </span>{" "}
-                {summary.title}
+                {summary.newsletter_title}
               </div>
-              {summary.publication && (
+              {summary.newsletter_publication && (
                 <div className="text-muted-foreground truncate text-xs">
-                  {summary.publication}
+                  {summary.newsletter_publication}
                 </div>
               )}
             </div>

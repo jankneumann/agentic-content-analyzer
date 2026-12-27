@@ -213,8 +213,8 @@ export async function reviseDigestSection(
 export interface DigestSourceSummary {
   id: number
   content_id: number
-  title: string
-  publication: string | null
+  newsletter_title: string
+  newsletter_publication: string | null
   executive_summary: string
   key_themes: string[]
   strategic_insights: string[]

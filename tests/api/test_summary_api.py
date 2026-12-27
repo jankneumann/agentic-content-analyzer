@@ -179,6 +179,9 @@ class TestGetSummaryByContent:
         data = response.json()
         assert data["content_id"] == content.id
         assert data["executive_summary"] is not None
+        assert data["title"] == content.title
+        assert data["publication"] == content.publication
+        assert data["source_url"] == content.source_url
 
     def test_get_summary_by_content_not_found(self, client, sample_content):
         """Test getting summary for content without summary returns 404."""

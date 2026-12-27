@@ -95,7 +95,7 @@ export const Route = createRootRoute({
       if (!authenticated) {
         throw redirect({
           to: "/login",
-          search: { returnTo: location.pathname },
+          search: { returnTo: location.href },
         })
       }
     } catch (error) {

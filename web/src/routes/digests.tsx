@@ -7,7 +7,6 @@
  * Route: /digests
  */
 
-import * as React from "react"
 import { useState } from "react"
 import { createRoute, Link } from "@tanstack/react-router"
 import {
@@ -21,16 +20,7 @@ import {
   Eye,
   ThumbsUp,
   ThumbsDown,
-  Newspaper,
-  Lightbulb,
-  TrendingUp,
-  Cpu,
   FileSearch,
-  MessageSquare,
-  Copy,
-  Check,
-  ChevronDown,
-  ChevronRight,
 } from "lucide-react"
 import { formatDistanceToNow, format } from "date-fns"
 import { toast } from "sonner"
@@ -63,17 +53,12 @@ import {
   TableRow,
   SortableTableHead,
 } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  DigestReader,
+  OpenAsPageLink,
+  ReadingDialog,
+} from "@/components/reading"
 import {
   useDigests,
   useDigestStats,
@@ -82,12 +67,13 @@ import {
   useApproveDigest,
   useRejectDigest,
 } from "@/hooks"
+import { describeDigest } from "@/lib/digest-display"
 import { useBackgroundTasks } from "@/contexts/BackgroundTasksContext"
 import {
   GenerateDigestDialog,
   type DigestGenerationParams,
 } from "@/components/generation"
-import type { DigestListItem, DigestStatus, DigestSection, DigestFilters } from "@/types"
+import type { DigestListItem, DigestStatus, DigestFilters } from "@/types"
 
 export const DigestsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -419,147 +405,18 @@ function DigestsPage() {
         </CardContent>
       </Card>
 
-      {/* Digest detail dialog */}
-      <Dialog
+      <ReadingDialog
         open={!!selectedDigestId}
-        onOpenChange={(open) => !open && setSelectedDigestId(null)}
-      >
-        <DialogContent className="w-full md:w-[50vw] md:min-w-[600px] max-w-[95vw] h-[70vh] min-h-[400px] max-h-[95vh] resize flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>{selectedDigest?.title ?? "Digest Details"}</DialogTitle>
-            <DialogDescription>
-              {selectedDigest?.digest_type === "daily" ? "Daily" : "Weekly"} digest
-              {selectedDigest?.period_start && selectedDigest?.period_end && (
-                <> covering {format(new Date(selectedDigest.period_start), "MMM d")} - {format(new Date(selectedDigest.period_end), "MMM d, yyyy")}</>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          {isLoadingDigest ? (
-            <div className="space-y-4 py-4 flex-1">
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : selectedDigest ? (
-            <ScrollArea className="flex-1 min-h-0 pr-4">
-              <div className="space-y-6 py-4">
-                {/* Metadata row */}
-                <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-                  <div>
-                    <span className="text-muted-foreground">Content Items:</span>{" "}
-                    <span className="font-medium">{selectedDigest.content_count}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Model:</span>{" "}
-                    <span className="font-medium">{selectedDigest.model_used}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Revisions:</span>{" "}
-                    <span className="font-medium">{selectedDigest.revision_count}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Status:</span>{" "}
-                    <Badge variant="secondary">{selectedDigest.status}</Badge>
-                  </div>
-                </div>
-
-                {/* Executive Overview */}
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2 flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    Executive Overview
-                  </h4>
-                  <p className="text-sm whitespace-pre-wrap">
-                    {selectedDigest.executive_overview}
-                  </p>
-                </div>
-
-                {/* Tabbed sections */}
-                <Tabs defaultValue="strategic" className="w-full">
-                  <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="strategic" className="flex items-center gap-1">
-                      <Lightbulb className="h-3 w-3" />
-                      Strategic ({selectedDigest.strategic_insights?.length ?? 0})
-                    </TabsTrigger>
-                    <TabsTrigger value="technical" className="flex items-center gap-1">
-                      <Cpu className="h-3 w-3" />
-                      Technical ({selectedDigest.technical_developments?.length ?? 0})
-                    </TabsTrigger>
-                    <TabsTrigger value="trends" className="flex items-center gap-1">
-                      <TrendingUp className="h-3 w-3" />
-                      Trends ({selectedDigest.emerging_trends?.length ?? 0})
-                    </TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="strategic" className="mt-4">
-                    <SectionList sections={selectedDigest.strategic_insights} />
-                  </TabsContent>
-                  <TabsContent value="technical" className="mt-4">
-                    <SectionList sections={selectedDigest.technical_developments} />
-                  </TabsContent>
-                  <TabsContent value="trends" className="mt-4">
-                    <SectionList sections={selectedDigest.emerging_trends} />
-                  </TabsContent>
-                </Tabs>
-
-                {/* Recommendations */}
-                {selectedDigest.actionable_recommendations && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                      Actionable Recommendations
-                    </h4>
-                    <div className="grid gap-4 md:grid-cols-3">
-                      {Object.entries(selectedDigest.actionable_recommendations).map(
-                        ([role, items]) => (
-                          <div key={role} className="p-3 rounded-lg border">
-                            <h5 className="text-xs font-medium mb-2 capitalize">
-                              {role.replace(/_/g, " ")}
-                            </h5>
-                            <ul className="text-xs space-y-1">
-                              {(items as string[])?.map((item, i) => (
-                                <li key={i} className="flex gap-2">
-                                  <span className="text-muted-foreground">•</span>
-                                  {item}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Sources */}
-                {selectedDigest.sources && selectedDigest.sources.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2 flex items-center gap-2">
-                      <Newspaper className="h-4 w-4" />
-                      Sources ({selectedDigest.sources.length})
-                    </h4>
-                    <div className="grid gap-2">
-                      {selectedDigest.sources.slice(0, 10).map((source, i) => (
-                        <div key={i} className="text-xs p-2 rounded border">
-                          <span className="font-medium">{source.title}</span>
-                          {source.publication && (
-                            <span className="text-muted-foreground"> - {source.publication}</span>
-                          )}
-                          {source.date && (
-                            <span className="text-muted-foreground"> ({source.date})</span>
-                          )}
-                        </div>
-                      ))}
-                      {selectedDigest.sources.length > 10 && (
-                        <p className="text-xs text-muted-foreground">
-                          ... and {selectedDigest.sources.length - 10} more sources
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          ) : null}
-          <DialogFooter className="shrink-0 flex gap-2">
+        onClose={() => setSelectedDigestId(null)}
+        title={selectedDigest?.title ?? "Digest Details"}
+        description={selectedDigest ? describeDigest(selectedDigest) : "Loading..."}
+        pageLink={
+          selectedDigest && (
+            <OpenAsPageLink to="/digests/$id" id={selectedDigest.id} />
+          )
+        }
+        footer={
+          <>
             <Button variant="outline" onClick={() => setSelectedDigestId(null)}>
               Close
             </Button>
@@ -582,9 +439,19 @@ function DigestsPage() {
                 </Button>
               </>
             )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        {isLoadingDigest ? (
+          <div className="space-y-4 py-4">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : (
+          selectedDigest && <DigestReader digest={selectedDigest} />
+        )}
+      </ReadingDialog>
 
       {/* Generate digest dialog */}
       <GenerateDigestDialog
@@ -594,115 +461,6 @@ function DigestsPage() {
         isGenerating={generateMutation.isPending}
       />
     </PageContainer>
-  )
-}
-
-/**
- * Section list component
- */
-function SectionList({ sections }: { sections?: DigestSection[] }) {
-  if (!sections || sections.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground text-center py-4">
-        No items in this section
-      </p>
-    )
-  }
-
-  return (
-    <div className="space-y-3">
-      {sections.map((section, i) => (
-        <div key={i} className="p-3 rounded-lg border">
-          <h5 className="font-medium text-sm mb-1">{section.title}</h5>
-          <p className="text-xs text-muted-foreground mb-2">{section.summary}</p>
-          {section.details && section.details.length > 0 && (
-            <ul className="text-xs space-y-1">
-              {section.details.map((detail, j) => (
-                <li key={j} className="flex gap-2">
-                  <span className="text-muted-foreground">•</span>
-                  {detail}
-                </li>
-              ))}
-            </ul>
-          )}
-          {section.themes && section.themes.length > 0 && (
-            <div className="flex gap-1 mt-2 flex-wrap">
-              {section.themes.map((theme, j) => (
-                <Badge key={j} variant="outline" className="text-xs">
-                  {theme}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {section.followup_prompts && section.followup_prompts.length > 0 && (
-            <FollowUpPromptsSection prompts={section.followup_prompts} />
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/**
- * Collapsible follow-up prompts with copy-to-clipboard
- */
-function FollowUpPromptsSection({ prompts }: { prompts: string[] }) {
-  const [isOpen, setIsOpen] = React.useState(false)
-
-  return (
-    <div className="mt-2">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-auto gap-1.5 px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
-        onClick={() => setIsOpen(!isOpen)}
-        aria-expanded={isOpen}
-      >
-        <MessageSquare className="h-3 w-3" />
-        Follow-up prompts ({prompts.length})
-        {isOpen ? (
-          <ChevronDown className="h-3 w-3" />
-        ) : (
-          <ChevronRight className="h-3 w-3" />
-        )}
-      </Button>
-      {isOpen && (
-        <div className="mt-2 space-y-2">
-          {prompts.map((prompt, idx) => (
-            <CopyablePromptItem key={idx} prompt={prompt} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function CopyablePromptItem({ prompt }: { prompt: string }) {
-  const [copied, setCopied] = React.useState(false)
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(prompt)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  return (
-    <div className="group relative rounded-md border bg-muted/30 p-2.5 pr-9 text-xs leading-relaxed">
-      {prompt}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="absolute right-1 top-1 h-6 w-6 p-0 opacity-0 transition-opacity group-hover:opacity-100"
-        onClick={handleCopy}
-        title="Copy prompt"
-      >
-        {copied ? (
-          <Check className="h-3 w-3 text-green-500" />
-        ) : (
-          <Copy className="h-3 w-3" />
-        )}
-      </Button>
-    </div>
   )
 }
 
@@ -787,7 +545,7 @@ function DigestRow({
       </TableCell>
       <TableCell>
         <span className="text-sm text-muted-foreground">
-          {digest.content_count}
+          {digest.newsletter_count}
         </span>
       </TableCell>
       <TableCell>

@@ -51,16 +51,12 @@ import {
   TableRow,
   SortableTableHead,
 } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ScrollArea } from "@/components/ui/scroll-area"
+import {
+  OpenAsPageLink,
+  ReadingDialog,
+  SummaryReader,
+} from "@/components/reading"
 import {
   useSummaries,
   useSummary,
@@ -293,7 +289,7 @@ function SummariesPage() {
                     currentOrder={filters.sort_order}
                     onSort={handleSort}
                   />
-                  <TableHead className="w-[200px]">Key Themes</TableHead>
+                  <TableHead className="w-2/5">Key Themes</TableHead>
                   <SortableTableHead
                     column="model_used"
                     label="Model"
@@ -372,130 +368,32 @@ function SummariesPage() {
         </CardContent>
       </Card>
 
-      {/* Summary detail dialog - wider and resizable */}
-      <Dialog
+      <ReadingDialog
         open={!!selectedSummaryId}
-        onOpenChange={(open) => !open && setSelectedSummaryId(null)}
+        onClose={() => setSelectedSummaryId(null)}
+        title={selectedSummary?.title ?? "Summary Details"}
+        description={selectedSummary?.publication ?? "AI-generated summary"}
+        pageLink={
+          selectedSummary && (
+            <OpenAsPageLink to="/summaries/$id" id={selectedSummary.content_id} />
+          )
+        }
+        footer={
+          <Button variant="outline" onClick={() => setSelectedSummaryId(null)}>
+            Close
+          </Button>
+        }
       >
-        <DialogContent className="w-full md:w-[50vw] md:min-w-[600px] max-w-[95vw] h-[70vh] min-h-[400px] max-h-[95vh] resize flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>Summary Details</DialogTitle>
-            <DialogDescription>
-              AI-generated summary with key insights and themes
-            </DialogDescription>
-          </DialogHeader>
-          {isLoadingSummary ? (
-            <div className="space-y-4 py-4 flex-1">
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : selectedSummary ? (
-            <ScrollArea className="flex-1 min-h-0 pr-4">
-              <div className="space-y-6 py-4">
-                {/* Executive Summary */}
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                    Executive Summary
-                  </h4>
-                  <p className="text-sm">{selectedSummary.executive_summary}</p>
-                </div>
-
-                {/* Key Themes */}
-                {(selectedSummary.key_themes?.length ?? 0) > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                      Key Themes
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      {(selectedSummary.key_themes ?? []).map((theme, i) => (
-                        <Badge key={i} variant="secondary">
-                          {theme}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Strategic Insights */}
-                {(selectedSummary.strategic_insights?.length ?? 0) > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                      Strategic Insights
-                    </h4>
-                    <ul className="list-disc list-inside space-y-1">
-                      {(selectedSummary.strategic_insights ?? []).map((insight, i) => (
-                        <li key={i} className="text-sm">
-                          {insight}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Technical Details */}
-                {(selectedSummary.technical_details?.length ?? 0) > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                      Technical Details
-                    </h4>
-                    <ul className="list-disc list-inside space-y-1">
-                      {(selectedSummary.technical_details ?? []).map((detail, i) => (
-                        <li key={i} className="text-sm">
-                          {detail}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Actionable Items */}
-                {(selectedSummary.actionable_items?.length ?? 0) > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                      Actionable Items
-                    </h4>
-                    <ul className="list-disc list-inside space-y-1">
-                      {(selectedSummary.actionable_items ?? []).map((item, i) => (
-                        <li key={i} className="text-sm">
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Metadata */}
-                <div className="pt-4 border-t">
-                  <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
-                    <div>
-                      <span className="text-muted-foreground">Model:</span>{" "}
-                      <span className="font-medium">{selectedSummary.model_used}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Processing:</span>{" "}
-                      <span className="font-medium">
-                        {selectedSummary.processing_time_seconds?.toFixed(1)}s
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Tokens:</span>{" "}
-                      <span className="font-medium">
-                        {selectedSummary.token_usage?.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </ScrollArea>
-          ) : null}
-          <DialogFooter className="shrink-0">
-            <Button variant="outline" onClick={() => setSelectedSummaryId(null)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        {isLoadingSummary ? (
+          <div className="space-y-4 py-4">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : (
+          selectedSummary && <SummaryReader summary={selectedSummary} />
+        )}
+      </ReadingDialog>
 
       {/* Generate summaries dialog */}
       <GenerateSummaryDialog
@@ -521,7 +419,7 @@ function SummaryRow({
 }) {
   return (
     <TableRow className="hover:bg-muted/50">
-      <TableCell>
+      <TableCell className="min-w-64 whitespace-normal">
         <div className="flex items-start gap-2">
           {/* Action buttons on the left */}
           <div className="flex items-center gap-1 shrink-0 pt-0.5">
@@ -560,28 +458,23 @@ function SummaryRow({
             tabIndex={0}
             onKeyDown={(e) => e.key === "Enter" && onView()}
           >
-            <div className="font-medium line-clamp-1">
+            <div className="font-medium line-clamp-2">
               <span className="text-muted-foreground font-normal">[{summary.content_id}]</span>{" "}
               {summary.title}
             </div>
-            <div className="text-sm text-muted-foreground line-clamp-1">
+            <div className="text-sm text-muted-foreground line-clamp-2">
               {summary.publication ?? "Unknown"} • {summary.executive_summary_preview}
             </div>
           </div>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="min-w-72">
         <div className="flex flex-wrap gap-1">
-          {(summary.key_themes ?? []).slice(0, 3).map((theme, i) => (
-            <Badge key={i} variant="outline" className="text-xs">
+          {(summary.key_themes ?? []).map((theme, i) => (
+            <Badge key={i} variant="outline" className="whitespace-normal">
               {theme}
             </Badge>
           ))}
-          {(summary.key_themes?.length ?? 0) > 3 && (
-            <Badge variant="outline" className="text-xs">
-              +{(summary.key_themes?.length ?? 0) - 3}
-            </Badge>
-          )}
         </div>
       </TableCell>
       <TableCell>

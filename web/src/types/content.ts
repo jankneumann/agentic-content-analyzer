@@ -41,6 +41,7 @@ export type ContentStatus =
   | "processing"
   | "completed"
   | "failed"
+  | "filtered_out"
 
 /**
  * Content entity
