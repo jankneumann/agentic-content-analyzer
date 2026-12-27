@@ -13,6 +13,23 @@ The system SHALL keep one list of themes in which different names for the same s
 - **WHEN** a summary's free-text theme equals a listed name but the article does not fit the theme's definition
 - **THEN** the article is not attached to that theme
 
+### Requirement: Themes are grouped in three levels
+
+The system SHALL group themes into groups and groups into areas, SHALL match articles to themes only, and SHALL derive an article's groups and areas from its themes.
+
+#### Scenario: Filter by group
+- **WHEN** the reader filters by a group
+- **THEN** all articles attached to any theme of that group are shown, each once
+
+#### Scenario: Theme moved to another group
+- **WHEN** the reader moves a theme to another group
+- **THEN** its articles appear under the new group
+- **AND** no article is matched again
+
+#### Scenario: Proposed theme without a fitting group
+- **WHEN** a proposed theme becomes active and no group fits
+- **THEN** it is shown as not grouped yet
+
 ### Requirement: Matches carry a probability
 
 The system SHALL store the probability and the deciding model or reader for each match, and SHALL attach automatically only at or above the configured upper threshold.

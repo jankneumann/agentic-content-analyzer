@@ -6,11 +6,11 @@ Themes are how the reader finds related material, but today each summary invents
 
 ## What Changes
 
-- One list of themes, each with a name, a short definition, other names and an optional parent.
+- One list of themes, each with a name, a short definition and other names, grouped into three levels: 5 to 8 areas, 20 to 30 groups and 60 to 100 themes.
 - Every summarized article is matched to themes on the list. Each match stores a probability and who decided it.
 - Clear matches are attached automatically, unclear ones go to a review list.
 - When nothing fits, a new theme is proposed. It becomes real when an article from another publication matches it or when the reader approves it.
-- The reader can rename, merge, split and retire themes. Links and history follow.
+- The reader can rename, move, merge, split and retire themes. Links and history follow.
 - The matching model is chosen by a comparison on examples the reader labels.
 - The original free-text themes are kept, so any decision can be repeated.
 

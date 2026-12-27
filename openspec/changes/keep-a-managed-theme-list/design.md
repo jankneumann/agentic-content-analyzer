@@ -16,6 +16,7 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 | Change | Purpose |
 |---|---|
 | `topics.definition` | One or two sentences: what belongs, what doesn't. The model judges against this, not the name alone. |
+| `topics.level` | Area, group or theme. |
 | `TopicStatus.PROPOSED` | A theme not yet confirmed. Shown only on the review page. |
 | table `topic_aliases` (`name_key` unique, `topic_id`) | Other names. `name_key` is lower case with punctuation and extra spaces removed. |
 | table `content_topics` (`content_id`, `topic_id`, unique pair) | The match: `probability`, `state` (`attached`, `review`, `rejected`), `decided_by` (`model`, `reader`), `model`, `created_at`. |
@@ -23,7 +24,25 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 
 A table instead of the JSON lists because filtering, counting and merging need it.
 
-### 2. Match in three steps
+### 2. Three levels, matched only at the lowest
+
+| Level | Number | Example |
+|---|---|---|
+| Area | 5 to 8 | AI engineering |
+| Group | 20 to 30 | Agents |
+| Theme | 60 to 100 | Agent evaluation |
+
+- `topics.level` (`area`, `group`, `theme`) states the level, `parent_topic_id` the place. A theme's parent is a group, a group's parent an area. The service refuses other combinations.
+- **Articles are matched to themes only.** Groups and areas follow from the parents, so the levels can't contradict each other, and moving a theme needs no new model calls.
+- An article counts once per group and area, even when several of its themes belong there.
+- Each theme has one parent. A theme that fits two groups goes where the reader would look first; the other link is stored in `related_topic_ids`.
+- Areas and groups change only by the reader's decision. A proposed theme comes with a suggested group, which the reader can change. If no group fits, it is shown under "Not grouped yet" rather than forced into one.
+- The numbers are targets for the starting list, not limits. "As appropriate" wins: an area with a single group is fine.
+- The existing `category` column holds eight fixed values (`ml_ai`, `security`, ...). It stays for theme analysis until that uses the areas, then it is removed.
+
+In the web app, filters and the Themes view show the levels as a tree. Choosing a group or an area includes everything below it.
+
+### 3. Match in three steps
 
 1. **Known names (code).** A summary's free-text theme that equals a theme name or alias gives a candidate.
 2. **Find candidates (local embeddings).** For each free-text theme, the 5 nearest themes by name, alias and definition; for the executive summary, the 5 nearest. Merged, at most 20. This step only has to include the right theme, not rank it. Proposed themes are candidates too.
@@ -33,7 +52,7 @@ A table instead of the JSON lists because filtering, counting and merging need i
 
 Known names still go through the judgment: "Agents" in an article on estate agents should not count.
 
-### 3. Act on the probability
+### 4. Act on the probability
 
 | Probability | Result |
 |---|---|
@@ -43,35 +62,36 @@ Known names still go through the judgment: "Agents" in an article on estate agen
 
 These are starting values. The comparison sets the final ones.
 
-### 4. New themes
+### 5. New themes
 
 A free-text theme with "none" at 0.7 or more becomes a proposal, with a definition written by the summary model. A proposal becomes active when an article from a *different publication* matches it, or when the reader approves it. One newsletter repeating itself is not enough. A proposal without a second match for 30 days is archived.
 
 Articles are matched one at a time, so a proposal from one article is already a candidate for the next. Ten articles about one launch then give one proposal.
 
-### 5. Reader decisions win
+### 6. Reader decisions win
 
 - A pair the reader accepted or rejected is never changed by the model.
 - Merge: matches and aliases move to the remaining theme, the old one keeps `merged_into_id`, and its address leads to the new one.
 - Split: the reader names the new themes, and the articles of the old one are matched again against those only.
 - Rename: the old name becomes an alias.
+- Move: the theme gets another group; its matches stay as they are.
 
-### 6. Failures stay isolated
+### 7. Failures stay isolated
 
 Matching is a separate step after summarization, one transaction per article. If the model or the embedding server fails, the summary and the digest are still produced, the article is recorded as unmatched, and the next run tries it again.
 
-### 7. Same functions everywhere
+### 8. Same functions everywhere
 
 The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, merge and split). `aca themes` and the MCP tools call the API.
 
 ## Starting list
 
 1. Collect the free-text themes of the 10 to 25 December summaries.
-2. Group them by embedding, then let Sonnet 5.6 propose names, definitions, aliases and parents.
+2. Cluster them by embedding in steps: names for the same subject become one theme, close themes one group, close groups one area. Then let Sonnet 5.6 propose names, definitions and aliases, and move what the clustering put in the wrong place.
 3. The reader edits the result on the review page. Nothing is active before that.
 4. Match the December articles against the approved list.
 
-Aim for about 60 to 100 themes. Fewer lose detail, more overlap and make filters useless. This range is a judgment, to be corrected once the grouped list is visible. Company and product names are not themes; they belong to the knowledge graph.
+The reader confirmed 60 to 100 themes and asked for the two levels above. Company and product names are not themes; they belong to the knowledge graph.
 
 ## Model comparison
 
@@ -110,7 +130,7 @@ The model is set in configuration as step `theme_matching`, with the existing fa
 
 ### Privacy
 
-Jev would receive summaries, including those of paid newsletters. TypeSafe states it doesn't train on customer data; a standard retention period was not found. It is used only if the reader agrees.
+Jev would receive summaries, including those of paid newsletters. TypeSafe states it doesn't train on customer data; a standard retention period was not found. The reader agreed on 27 December 2026 to use it for the comparison. Daily use follows the decision rule. It needs a TypeSafe key, stored in OpenBao.
 
 ## Not included
 
