@@ -14,11 +14,12 @@ Each numbered part is one pull request.
 
 ## 2. Model comparison
 
-- [ ] 2.1 Candidate search, measured on its own
-- [ ] 2.2 One question format with adapters for Haiku 5.5, GPT-6 Luna and Jev (needs a TypeSafe key from the reader)
-- [ ] 2.3 Label view that hides model answers
-- [ ] 2.4 Reader labels about 100 pairs and 40 names
-- [ ] 2.5 Report with the measures and the decision by the fixed rule
+- [ ] 2.1 `LLMRouter.decide` with step `theme_matching`, registry entries, and adapters for OpenAI, Google, TypeSafe, Cloudflare and text models; new key names in settings, seeding script and renderer
+- [ ] 2.2 Reader stores the TypeSafe key and the Cloudflare token and account ID
+- [ ] 2.3 Candidate search, measured on its own
+- [ ] 2.4 Label view that hides model answers
+- [ ] 2.5 Reader labels about 100 pairs and 40 names
+- [ ] 2.6 Report with the measures and the decision by the fixed rule
 
 ## 3. Matching in the daily run
 
