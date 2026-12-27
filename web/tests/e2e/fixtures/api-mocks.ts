@@ -233,6 +233,13 @@ export class ApiMocks {
   }
 
   async mockSummaryDetail(data?: unknown): Promise<void> {
+    await this.page.route("**/api/v1/summaries/by-content/*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(data ?? mockData.createSummary()),
+      })
+    )
     await this.page.route("**/api/v1/summaries/*", (route) => {
       const url = route.request().url()
       if (url.includes("/stats") || url.includes("/navigation")) {

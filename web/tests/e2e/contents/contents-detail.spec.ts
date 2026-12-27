@@ -28,8 +28,10 @@ test.describe("Content Detail Dialog", () => {
     const dialog = contentsPage.page.getByRole("dialog")
     await expect(dialog).toBeVisible()
 
-    // Dialog should show "Content Details" title
-    await expect(dialog.getByText("Content Details")).toBeVisible()
+    // Dialog should show the article's title
+    await expect(
+      dialog.getByRole("heading", { name: "AI Weekly: GPT-5 Announced" })
+    ).toBeVisible()
   })
 
   test("dialog shows content title and description", async ({ contentsPage }) => {

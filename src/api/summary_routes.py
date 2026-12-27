@@ -73,6 +73,10 @@ class SummaryDetail(BaseModel):
 
     id: int
     content_id: int
+    # The summarized article, so a summary can be shown without its content
+    title: str | None = None
+    publication: str | None = None
+    source_url: str | None = None
     executive_summary: str
     key_themes: list[str]
     strategic_insights: list[str]
@@ -640,9 +644,14 @@ def _summary_to_detail(
     if include_parsed_sections and summary.markdown_content:
         parsed_sections = parse_markdown_summary(summary.markdown_content)
 
+    content = summary.content
+
     return SummaryDetail(
         id=summary.id,
         content_id=summary.content_id,
+        title=content.title if content else None,
+        publication=content.publication if content else None,
+        source_url=content.source_url if content else None,
         executive_summary=summary.executive_summary,
         key_themes=summary.key_themes or [],
         strategic_insights=summary.strategic_insights or [],

@@ -2,7 +2,7 @@
  * Digest Detail Dialog Tests
  *
  * Tests the digest detail dialog including executive overview,
- * tabbed sections, recommendations, sources, and review actions.
+ * collapsible sections, recommendations, sources, and review actions.
  */
 
 import { test, expect } from "../fixtures"
@@ -53,7 +53,7 @@ test.describe("Digest Detail Dialog", () => {
     ).toBeVisible()
   })
 
-  test("has tabs for Strategic, Technical, and Trends sections", async ({ digestsPage }) => {
+  test("shows Strategic, Technical, and Trends below each other", async ({ digestsPage }) => {
     await digestsPage.navigate()
 
     const viewButton = digestsPage.page
@@ -65,73 +65,30 @@ test.describe("Digest Detail Dialog", () => {
     const dialog = digestsPage.page.getByRole("dialog")
     await expect(dialog).toBeVisible()
 
-    // Should have three section tabs
-    await expect(dialog.getByRole("tab", { name: /strategic/i })).toBeVisible()
-    await expect(dialog.getByRole("tab", { name: /technical/i })).toBeVisible()
-    await expect(dialog.getByRole("tab", { name: /trends/i })).toBeVisible()
+    // All three are open at once, without switching
+    await expect(dialog.getByRole("button", { name: "Strategic (1)" })).toBeVisible()
+    await expect(dialog.getByText("GPT-5 Changes Enterprise AI Landscape").first()).toBeVisible()
+    await expect(dialog.getByText("Mixture-of-Experts Architecture").first()).toBeVisible()
+    await expect(dialog.getByText("AI Safety Regulation")).toBeVisible()
   })
 
-  test("strategic tab shows section content", async ({ digestsPage }) => {
+  test("collapsing a part hides its sections", async ({ digestsPage }) => {
     await digestsPage.navigate()
 
-    const viewButton = digestsPage.page
+    await digestsPage.page
       .locator("tbody tr")
       .first()
       .getByRole("button", { name: /view digest/i })
-    await viewButton.click()
+      .click()
 
     const dialog = digestsPage.page.getByRole("dialog")
-    await expect(dialog).toBeVisible()
+    const trends = dialog.getByRole("button", { name: "Trends (1)" })
+    await expect(dialog.getByText("AI Safety Regulation")).toBeVisible()
 
-    // Strategic tab should be active by default
-    await expect(dialog.getByRole("tab", { name: /strategic/i })).toHaveAttribute(
-      "data-state",
-      "active"
-    )
+    await trends.click()
+    await expect(dialog.getByText("AI Safety Regulation")).toHaveCount(0)
 
-    // Should show strategic insight content from mock
-    await expect(
-      dialog.getByText("GPT-5 Changes Enterprise AI Landscape")
-    ).toBeVisible()
-  })
-
-  test("technical tab shows section content when clicked", async ({ digestsPage }) => {
-    await digestsPage.navigate()
-
-    const viewButton = digestsPage.page
-      .locator("tbody tr")
-      .first()
-      .getByRole("button", { name: /view digest/i })
-    await viewButton.click()
-
-    const dialog = digestsPage.page.getByRole("dialog")
-    await expect(dialog).toBeVisible()
-
-    // Click Technical tab
-    await dialog.getByRole("tab", { name: /technical/i }).click()
-
-    // Should show technical content from mock
-    await expect(
-      dialog.getByText("Mixture-of-Experts Architecture")
-    ).toBeVisible()
-  })
-
-  test("trends tab shows section content when clicked", async ({ digestsPage }) => {
-    await digestsPage.navigate()
-
-    const viewButton = digestsPage.page
-      .locator("tbody tr")
-      .first()
-      .getByRole("button", { name: /view digest/i })
-    await viewButton.click()
-
-    const dialog = digestsPage.page.getByRole("dialog")
-    await expect(dialog).toBeVisible()
-
-    // Click Trends tab
-    await dialog.getByRole("tab", { name: /trends/i }).click()
-
-    // Should show emerging trends content from mock
+    await trends.click()
     await expect(dialog.getByText("AI Safety Regulation")).toBeVisible()
   })
 
@@ -169,7 +126,7 @@ test.describe("Digest Detail Dialog", () => {
     await expect(dialog).toBeVisible()
 
     // Should show Sources heading with count
-    await expect(dialog.getByText(/sources/i)).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Sources (1)" })).toBeVisible()
 
     // Should show source item from mock
     await expect(dialog.getByText("AI Weekly: GPT-5 Announced")).toBeVisible()

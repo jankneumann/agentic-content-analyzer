@@ -269,6 +269,9 @@ export function createSummary(overrides: Partial<Summary> = {}): Summary {
   return {
     id: 1,
     content_id: 1,
+    title: "AI Weekly: GPT-5 Announced",
+    publication: "AI Weekly Newsletter",
+    source_url: "https://example.com/1",
     executive_summary:
       "OpenAI announced GPT-5 with significant improvements in reasoning, multimodal processing, and safety alignment.",
     key_themes: ["Large Language Models", "AI Safety", "Multimodal AI"],
@@ -338,7 +341,7 @@ export function createDigestListItem(
     title: "Daily AI & Data Digest - Jan 15, 2025",
     period_start: "2025-01-15T00:00:00Z",
     period_end: "2025-01-15T23:59:59Z",
-    content_count: 8,
+    newsletter_count: 8,
     status: "COMPLETED",
     created_at: "2025-01-16T06:00:00Z",
     model_used: "claude-sonnet-4-5",
@@ -363,7 +366,7 @@ export function createDigestDetail(
       {
         title: "GPT-5 Changes Enterprise AI Landscape",
         summary:
-          "The announcement signals a shift toward more capable AI systems.",
+          "The announcement signals a shift toward more capable AI systems [160].",
         details: [
           "Improved reasoning capabilities enable new use cases",
           "Safety features address enterprise compliance needs",
@@ -379,7 +382,7 @@ export function createDigestDetail(
     technical_developments: [
       {
         title: "Mixture-of-Experts Architecture",
-        summary: "GPT-5 uses MoE with 8 specialized modules.",
+        summary: "GPT-5 uses MoE with 8 specialized modules [160].",
         details: [
           "Each expert focuses on different reasoning domains",
           "Dynamic routing reduces computational cost by 40%",
@@ -421,9 +424,11 @@ export function createDigestDetail(
         publication: "AI Weekly",
         date: "2025-01-15",
         url: "https://example.com/1",
+        content_id: 160,
       },
     ],
-    content_count: 8,
+    source_content_ids: [160],
+    newsletter_count: 8,
     status: "COMPLETED",
     created_at: "2025-01-16T06:00:00Z",
     completed_at: "2025-01-16T06:05:00Z",

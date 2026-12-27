@@ -201,6 +201,15 @@ export function getBreadcrumbs(
   const currentItem = findNavItemByPath(path)
   if (currentItem) {
     breadcrumbs.push({ title: currentItem.title, href: currentItem.href })
+    return breadcrumbs
+  }
+
+  // One item of a list page, such as /summaries/160
+  const [, listPath, id] = path.match(/^(\/[^/]+)\/(\d+)$/) ?? []
+  const listItem = listPath && findNavItemByPath(listPath)
+  if (listItem) {
+    breadcrumbs.push({ title: listItem.title, href: listItem.href })
+    breadcrumbs.push({ title: id, href: path })
   }
 
   return breadcrumbs

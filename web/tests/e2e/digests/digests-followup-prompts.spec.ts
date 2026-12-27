@@ -31,8 +31,9 @@ test.describe("Digest Follow-Up Prompts", () => {
   }) => {
     const dialog = await openDigestDialog(digestsPage)
 
-    // Strategic tab is active by default — expand the first section
-    const sectionTitle = dialog.getByText("GPT-5 Changes Enterprise AI Landscape")
+    const sectionTitle = dialog.getByRole("heading", {
+      name: "GPT-5 Changes Enterprise AI Landscape",
+    })
     await expect(sectionTitle).toBeVisible()
 
     // Look for the follow-up prompts trigger button
@@ -77,14 +78,13 @@ test.describe("Digest Follow-Up Prompts", () => {
     await expect(copyButtons).toHaveCount(2)
   })
 
-  test("technical tab shows follow-up prompts", async ({ digestsPage }) => {
+  test("technical part shows follow-up prompts", async ({ digestsPage }) => {
     const dialog = await openDigestDialog(digestsPage)
 
-    // Switch to Technical tab
-    await dialog.getByRole("tab", { name: /technical/i }).click()
-
     // Technical section has 1 follow-up prompt in mock data
-    const promptsTrigger = dialog.getByRole("button", {
+    const promptsTrigger = dialog
+      .locator("#digest-technical-0")
+      .getByRole("button", {
       name: /follow-up prompts \(1\)/i,
     })
     await expect(promptsTrigger).toBeVisible()
@@ -96,14 +96,13 @@ test.describe("Digest Follow-Up Prompts", () => {
     ).toBeVisible()
   })
 
-  test("trends tab shows follow-up prompts", async ({ digestsPage }) => {
+  test("trends part shows follow-up prompts", async ({ digestsPage }) => {
     const dialog = await openDigestDialog(digestsPage)
 
-    // Switch to Trends tab
-    await dialog.getByRole("tab", { name: /trends/i }).click()
-
     // Emerging trends section has 1 follow-up prompt in mock data
-    const promptsTrigger = dialog.getByRole("button", {
+    const promptsTrigger = dialog
+      .locator("#digest-trends-0")
+      .getByRole("button", {
       name: /follow-up prompts \(1\)/i,
     })
     await expect(promptsTrigger).toBeVisible()
@@ -141,7 +140,9 @@ test.describe("Digest Follow-Up Prompts", () => {
     await expect(dialog.getByText("AI Trends Overview")).toBeVisible()
 
     // Should NOT show follow-up prompts trigger
-    const promptsTrigger = dialog.getByRole("button", {
+    const promptsTrigger = dialog
+      .locator("#digest-strategic-0")
+      .getByRole("button", {
       name: /follow-up prompts/i,
     })
     await expect(promptsTrigger).toHaveCount(0)

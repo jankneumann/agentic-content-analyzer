@@ -38,13 +38,21 @@ type GraphTab = "network" | "timeline"
 export const ThemesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "themes",
+  // A past analysis has its own address: /themes?analysis=12
+  validateSearch: (search: Record<string, unknown>): { analysis?: number } => {
+    const analysis = Number(search.analysis)
+    return Number.isInteger(analysis) && analysis > 0 ? { analysis } : {}
+  },
   component: ThemesPage,
 })
 
 function ThemesPage() {
   const [showAnalyzeDialog, setShowAnalyzeDialog] = useState(false)
   const [currentAnalysisId] = useState<number | null>(null)
-  const [selectedHistoryId, setSelectedHistoryId] = useState<number | null>(null)
+  const selectedHistoryId = ThemesRoute.useSearch().analysis ?? null
+  const navigate = ThemesRoute.useNavigate()
+  const setSelectedHistoryId = (id: number | null) =>
+    navigate({ search: id === null ? {} : { analysis: id } })
   const [view, setView] = useState<ThemeView>("cards")
   const [graphTab, setGraphTab] = useState<GraphTab>("network")
   const { addOperation } = useBackgroundTasks()

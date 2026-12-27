@@ -53,17 +53,17 @@ export async function fetchSummary(id: string): Promise<Summary> {
 }
 
 /**
- * Fetch summary by newsletter ID
+ * Fetch the summary of an article
  *
- * @param newsletterId - Newsletter ID
- * @returns Summary for the newsletter (if exists)
+ * @param contentId - Content ID
+ * @returns Summary of the article, or null if it has none
  */
-export async function fetchSummaryByNewsletter(
-  newsletterId: string
+export async function fetchSummaryByContent(
+  contentId: string
 ): Promise<Summary | null> {
   try {
     return await apiClient.get<Summary>(
-      `/summaries/by-newsletter/${newsletterId}`
+      `/summaries/by-content/${contentId}`
     )
   } catch (error) {
     // Return null if not found

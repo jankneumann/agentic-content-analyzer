@@ -440,7 +440,7 @@ function ScriptsPage() {
         open={!!selectedScriptId}
         onOpenChange={(open) => !open && setSelectedScriptId(null)}
       >
-        <DialogContent className="w-full md:w-[50vw] md:min-w-[600px] max-w-[95vw] h-[70vh] min-h-[400px] max-h-[95vh] resize flex flex-col overflow-hidden">
+        <DialogContent className="flex h-[95dvh] w-[95vw] max-w-[95vw] flex-col overflow-hidden">
           <DialogHeader className="shrink-0">
             <DialogTitle>Script Details</DialogTitle>
             <DialogDescription>

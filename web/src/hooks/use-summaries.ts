@@ -19,7 +19,7 @@ import { queryKeys } from "@/lib/api/query-keys"
 import {
   fetchSummaries,
   fetchSummary,
-  fetchSummaryByNewsletter,
+  fetchSummaryByContent,
   triggerSummarization,
   regenerateSummary,
   deleteSummary,
@@ -71,7 +71,7 @@ export function useSummaryByContent(
 ) {
   return useQuery({
     queryKey: queryKeys.summaries.byContent(contentId),
-    queryFn: () => fetchSummaryByNewsletter(contentId),
+    queryFn: () => fetchSummaryByContent(contentId),
     enabled: options?.enabled ?? !!contentId,
   })
 }

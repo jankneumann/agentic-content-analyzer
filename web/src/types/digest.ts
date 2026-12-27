@@ -51,6 +51,8 @@ export interface DigestSource {
   date: string
   /** Original URL if available */
   url?: string | null
+  /** Database ID of the article; missing on old digests */
+  content_id?: number | null
 }
 
 /**
@@ -119,7 +121,7 @@ export interface DigestListItem {
   title: string
   period_start: string
   period_end: string
-  content_count: number
+  newsletter_count: number
   status: DigestStatus
   created_at: string
   model_used: string
@@ -144,7 +146,7 @@ export interface DigestDetail {
   emerging_trends: DigestSection[]
   actionable_recommendations: ActionableRecommendations
   sources: DigestSource[]
-  content_count: number
+  newsletter_count: number
   status: DigestStatus
   created_at: string
   completed_at: string | null
@@ -157,6 +159,8 @@ export interface DigestDetail {
   review_notes: string | null
   is_combined: boolean
   child_digest_ids: number[] | null
+  /** Database IDs of every article the digest was made from */
+  source_content_ids?: number[] | null
 }
 
 /**

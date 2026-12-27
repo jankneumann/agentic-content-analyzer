@@ -20,6 +20,15 @@ export interface Summary {
   /** ID of the content this summary belongs to */
   content_id: number
 
+  /** Title of the summarized article */
+  title?: string | null
+
+  /** Publication of the summarized article */
+  publication?: string | null
+
+  /** Address of the original article */
+  source_url?: string | null
+
   /**
    * Executive summary - 2-3 sentence high-level overview
    * Suitable for leadership or quick scanning

@@ -9,23 +9,17 @@
  */
 
 import { useState } from "react"
-import { createRoute, Link, useNavigate } from "@tanstack/react-router"
+import { createRoute, useNavigate } from "@tanstack/react-router"
 import {
   FileText,
   RefreshCw,
-  CheckCircle,
-  Clock,
   AlertCircle,
   Loader2,
   FileSearch,
   Eye,
-  ExternalLink,
   Plus,
-  Code,
-  BookOpen,
 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
-import ReactMarkdown from "react-markdown"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
@@ -55,22 +49,19 @@ import {
   SortableTableHead,
 } from "@/components/ui/table"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Toggle } from "@/components/ui/toggle"
+import {
+  ContentReader,
+  OpenAsPageLink,
+  ReadingDialog,
+} from "@/components/reading"
 import { useContents, useContent, useContentStats } from "@/hooks/use-contents"
 import { getContentSourceDisplay } from "@/lib/content-source-display"
+import { CONTENT_STATUS_DISPLAY } from "@/lib/content-status-display"
 import type { ContentStatus, ContentSource, ContentFilters } from "@/types"
 
 /**
@@ -83,45 +74,6 @@ export const ContentsRoute = createRoute({
 })
 
 /**
- * Status badge configuration
- */
-const statusConfig: Record<
-  ContentStatus,
-  { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: React.ReactNode }
-> = {
-  pending: {
-    label: "Pending",
-    variant: "secondary",
-    icon: <Clock className="h-3 w-3" />,
-  },
-  parsing: {
-    label: "Parsing",
-    variant: "outline",
-    icon: <Loader2 className="h-3 w-3 animate-spin" />,
-  },
-  parsed: {
-    label: "Parsed",
-    variant: "outline",
-    icon: <CheckCircle className="h-3 w-3" />,
-  },
-  processing: {
-    label: "Processing",
-    variant: "outline",
-    icon: <Loader2 className="h-3 w-3 animate-spin" />,
-  },
-  completed: {
-    label: "Completed",
-    variant: "default",
-    icon: <CheckCircle className="h-3 w-3" />,
-  },
-  failed: {
-    label: "Failed",
-    variant: "destructive",
-    icon: <AlertCircle className="h-3 w-3" />,
-  },
-}
-
-/**
  * Contents page component
  */
 function ContentsPage() {
@@ -131,7 +83,6 @@ function ContentsPage() {
   })
   const [searchValue, setSearchValue] = useState("")
   const [selectedContentId, setSelectedContentId] = useState<number | null>(null)
-  const [showRawMarkdown, setShowRawMarkdown] = useState(false)
 
   const { data, isLoading, isError, error, refetch } = useContents(filters)
   const { data: stats } = useContentStats()
@@ -364,7 +315,7 @@ function ContentsPage() {
               </TableHeader>
               <TableBody>
                 {data?.items.map((content) => {
-                  const status = statusConfig[content.status]
+                  const status = CONTENT_STATUS_DISPLAY[content.status]
                   const source = getContentSourceDisplay(content.source_type)
                   return (
                     <TableRow key={content.id} className="hover:bg-muted/50">
@@ -497,161 +448,29 @@ function ContentsPage() {
         </CardContent>
       </Card>
 
-      {/* Content detail dialog */}
-      <Dialog
+      <ReadingDialog
         open={!!selectedContentId}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedContentId(null)
-            setShowRawMarkdown(false) // Reset to rendered view when closing
-          }
-        }}
+        onClose={() => setSelectedContentId(null)}
+        title={selectedContent?.title ?? "Content Details"}
+        description="Article as it was collected"
+        pageLink={
+          selectedContent && (
+            <OpenAsPageLink to="/contents/$id" id={selectedContent.id} />
+          )
+        }
       >
-        <DialogContent className="w-full md:w-[50vw] md:min-w-[600px] max-w-[95vw] h-[70vh] min-h-[400px] max-h-[95vh] resize flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Content Details
-            </DialogTitle>
-            <DialogDescription>
-              {selectedContent?.title ?? "Loading..."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {isLoadingContent ? (
-            <div className="flex items-center justify-center py-8 flex-1">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : selectedContent ? (
-            <div className="flex flex-col flex-1 min-h-0 space-y-4">
-              {/* Metadata */}
-              <div className="flex flex-wrap gap-4 text-sm shrink-0">
-                {selectedContent.author && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-muted-foreground">Author:</span>
-                    <span className="font-medium">{selectedContent.author}</span>
-                  </div>
-                )}
-                {selectedContent.publication && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-muted-foreground">Publication:</span>
-                    <span className="font-medium">{selectedContent.publication}</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Source:</span>
-                  <Badge variant="outline" className="gap-1">
-                    {getContentSourceDisplay(selectedContent.source_type).icon}
-                    {getContentSourceDisplay(selectedContent.source_type).label}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-muted-foreground">Status:</span>
-                  <Badge variant={statusConfig[selectedContent.status].variant} className="gap-1">
-                    {statusConfig[selectedContent.status].icon}
-                    {statusConfig[selectedContent.status].label}
-                  </Badge>
-                </div>
-                {selectedContent.published_date && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-muted-foreground">Published:</span>
-                    <span>{formatDistanceToNow(new Date(selectedContent.published_date), { addSuffix: true })}</span>
-                  </div>
-                )}
-                {selectedContent.parser_used && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-muted-foreground">Parser:</span>
-                    <span className="font-mono text-xs">{selectedContent.parser_used}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Content - Markdown rendering with toggle */}
-              <div className="border rounded-lg flex-1 min-h-0 overflow-hidden flex flex-col">
-                {/* View mode toggle header */}
-                <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30 shrink-0">
-                  <span className="text-sm text-muted-foreground">
-                    {showRawMarkdown ? "Raw Markdown" : "Rendered View"}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <Toggle
-                      size="sm"
-                      pressed={!showRawMarkdown}
-                      onPressedChange={() => setShowRawMarkdown(false)}
-                      aria-label="Rendered view"
-                      title="Rendered view"
-                    >
-                      <BookOpen className="h-4 w-4" />
-                    </Toggle>
-                    <Toggle
-                      size="sm"
-                      pressed={showRawMarkdown}
-                      onPressedChange={() => setShowRawMarkdown(true)}
-                      aria-label="Raw markdown"
-                      title="Raw markdown"
-                    >
-                      <Code className="h-4 w-4" />
-                    </Toggle>
-                  </div>
-                </div>
-
-                {/* Content area */}
-                <ScrollArea className="flex-1">
-                  <div className="p-4">
-                    {selectedContent.markdown_content ? (
-                      showRawMarkdown ? (
-                        <pre className="text-sm font-mono whitespace-pre-wrap break-words text-muted-foreground bg-muted/50 p-4 rounded-md overflow-x-auto">
-                          {selectedContent.markdown_content}
-                        </pre>
-                      ) : (
-                        <div className="prose prose-sm max-w-none">
-                          <ReactMarkdown>
-                            {selectedContent.markdown_content}
-                          </ReactMarkdown>
-                        </div>
-                      )
-                    ) : (
-                      <p className="text-muted-foreground italic">No content available</p>
-                    )}
-                  </div>
-                </ScrollArea>
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end gap-2 shrink-0">
-                {selectedContent.source_url && (
-                  <Button variant="outline" asChild>
-                    <a
-                      href={selectedContent.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <ExternalLink className="mr-2 h-4 w-4" />
-                      View Original
-                    </a>
-                  </Button>
-                )}
-                {selectedContent.status === "completed" && (
-                  <Button asChild>
-                    <Link
-                      to="/review/summary/$id"
-                      params={{ id: String(selectedContent.id) }}
-                      search={{ source: "content" }}
-                    >
-                      <FileSearch className="mr-2 h-4 w-4" />
-                      Review Summary
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-center py-8 flex-1">
-              <p className="text-muted-foreground">Content not found</p>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+        {isLoadingContent ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
+          </div>
+        ) : selectedContent ? (
+          <ContentReader content={selectedContent} />
+        ) : (
+          <p className="text-muted-foreground py-8 text-center">
+            Content not found
+          </p>
+        )}
+      </ReadingDialog>
 
     </PageContainer>
   )
