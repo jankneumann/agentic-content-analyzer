@@ -45,9 +45,10 @@ class TestChatConfig:
         # Get model IDs from response
         returned_model_ids = {m["id"] for m in data["available_models"]}
 
-        # All registry models should be in response
-        for model_id in MODEL_REGISTRY.keys():
-            assert model_id in returned_model_ids, f"Model {model_id} not in response"
+        # Every registry model that can write text
+        assert returned_model_ids == {
+            model_id for model_id, info in MODEL_REGISTRY.items() if not info.decision_only
+        }
 
     def test_get_chat_config_has_default_model(self, client):
         """Test that chat config includes a default model."""

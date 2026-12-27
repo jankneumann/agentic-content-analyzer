@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 SEED = ROOT / "deploy/gx10/openbao/seed-providers-secret.sh"
 RENDERER = ROOT / "deploy/gx10/openbao/render-secrets.sh"
-FIELD_COUNT = 12
+FIELD_COUNT = 15
 
 
 def _seed(

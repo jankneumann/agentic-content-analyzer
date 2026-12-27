@@ -148,6 +148,29 @@ models:
     supports_vision: true
     supports_video: false
     always_thinks: true
+    decision_api: true
+
+  # Decision models: answer yes/no questions with a probability, can't write text
+  gemini-decision-1:
+    family: gemini
+    name: "Gemini Decision 1"
+    decision_api: true
+    decision_only: true
+    fallback_models: [claude-haiku-5-5]
+
+  jev-1.16:
+    family: jev
+    name: "Jev 1.16"
+    decision_api: true
+    decision_only: true
+    fallback_models: [claude-haiku-5-5]
+
+  clef-2:
+    family: clef
+    name: "Clef 2"
+    decision_api: true
+    decision_only: true
+    fallback_models: [claude-haiku-5-5]
 
   # xAI
   grok-4.7:
@@ -363,6 +386,31 @@ provider_model_configs:
     max_output_tokens: 128000
     tier: standard
 
+  # Decision models don't charge for output
+  google_ai.gemini-decision-1:
+    provider_model_id: "gemini-decision-1"
+    cost_per_mtok_input: 0.10
+    cost_per_mtok_output: 0.0
+    context_window: 262144
+    max_output_tokens: 0
+    tier: standard
+
+  typesafe.jev-1.16:
+    provider_model_id: "jev-1.16.0"
+    cost_per_mtok_input: 0.042  # Half of this until 2026-12-31
+    cost_per_mtok_output: 0.0
+    context_window: 64000
+    max_output_tokens: 0
+    tier: standard
+
+  cloudflare.clef-2:
+    provider_model_id: "clef-2"
+    cost_per_mtok_input: 0.24
+    cost_per_mtok_output: 0.0
+    context_window: 65536
+    max_output_tokens: 0
+    tier: standard
+
   xai.grok-4.7:
     provider_model_id: "grok-4.7"
     cost_per_mtok_input: 2.00
@@ -462,6 +510,7 @@ default_models:
   content_filtering: gemini-3.1-flash-lite  # Fast, cheap for relevance classification
   kb_compilation: claude-sonnet-5-6  # Capable model for topic article synthesis from multiple sources
   kb_index: claude-haiku-4-5  # Fast, cheap for index summary generation
+  theme_matching: claude-haiku-5-5  # Until the model comparison has decided
 
 # Routing Configuration
 # Per-step routing mode: 'fixed' uses default_models above; 'dynamic' routes by complexity

@@ -16,6 +16,7 @@ from src.config.models import (
     MODEL_REGISTRY,
     PROVIDER_MODEL_CONFIGS,
     ModelStep,
+    model_fits_step,
 )
 from src.services.settings_service import SettingsService
 from src.storage.database import get_db
@@ -40,6 +41,7 @@ class ModelOption(BaseModel):
     supports_vision: bool
     supports_video: bool
     supports_audio: bool
+    decision_only: bool = False  # Fits the theme_matching step only
     cost_per_mtok_input: float | None = None
     cost_per_mtok_output: float | None = None
     providers: list[str] = []
@@ -137,6 +139,7 @@ async def get_model_settings() -> ModelSettingsResponse:
                     supports_vision=info.supports_vision,
                     supports_video=info.supports_video,
                     supports_audio=info.supports_audio,
+                    decision_only=info.decision_only,
                     cost_per_mtok_input=cost_input,
                     cost_per_mtok_output=cost_output,
                     providers=sorted(providers),
@@ -173,6 +176,12 @@ async def set_model_for_step(step: str, request: ModelUpdateRequest) -> dict:
         raise HTTPException(
             status_code=400,
             detail=f"Unknown model: {request.model_id}. Available: {sorted(MODEL_REGISTRY.keys())}",
+        )
+
+    if not model_fits_step(MODEL_REGISTRY[request.model_id], ModelStep(step)):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{request.model_id} only answers yes/no questions, so it can't be used for {step}",
         )
 
     # Check if controlled by env var

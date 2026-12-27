@@ -22,6 +22,8 @@ export interface ModelOption {
   supports_vision: boolean
   supports_video: boolean
   supports_audio: boolean
+  /** Answers yes/no questions only */
+  decision_only: boolean
   cost_per_mtok_input: number | null
   cost_per_mtok_output: number | null
   providers: string[]

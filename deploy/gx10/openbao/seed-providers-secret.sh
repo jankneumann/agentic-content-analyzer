@@ -26,7 +26,8 @@ POLICY_FILE="$(dirname "$0")/aca-gx10.hcl"
 case "$GROUP" in
   providers) FIELDS=(gemini_api_key anthropic_api_key openai_api_key youtube_api_key tavily_api_key
     perplexity_api_key xai_api_key semantic_scholar_api_key elevenlabs_api_key
-    voyage_api_key cohere_api_key jina_api_key) ;;
+    voyage_api_key cohere_api_key jina_api_key
+    typesafe_api_key cloudflare_api_token cloudflare_account_id) ;;
   # gmail_oauth_token_json: paste token.json from `aca auth gmail` on one line.
   ingestion) FIELDS=(gmail_oauth_token_json substack_session_cookie readwise_api_key) ;;
   # ntfy_url: https://ntfy.sh/<long-random-topic>; anyone who knows it can read the alerts.

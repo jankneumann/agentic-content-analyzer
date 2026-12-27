@@ -4,6 +4,7 @@ Usage:
     aca models discover [--provider google_ai]
     aca models refresh [--provider anthropic] [--apply]
     aca models propose-default --step youtube_processing --candidate gemini-3.1-flash-lite [--approve]
+    aca models check-decisions
 
 Safe by default: `refresh` previews diffs unless `--apply`; `propose-default`
 stays pending unless `--approve` (a default swap is HIGH risk).
@@ -14,7 +15,7 @@ See openspec/changes/auto-update-model-registry/.
 from __future__ import annotations
 
 import asyncio
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -97,3 +98,47 @@ def propose_default(
         typer.echo(f"  reason: {result['reason']}")
     if result["status"] == "pending_approval":
         typer.echo("  Re-run with --approve to apply (writes a settings_overrides row).")
+
+
+_CHECK_TEXT = (
+    "A team made its document search faster by storing embeddings in Postgres and "
+    "reranking the best fifty results before the language model answers."
+)
+_CHECK_QUESTIONS = {
+    "retrieval": "Is this about finding documents for a language model?",
+    "chips": "Is this about manufacturing computer chips?",
+}
+
+
+@app.command("check-decisions")
+def check_decisions() -> None:
+    """Ask every decision model two sample questions, to check keys and access.
+
+    Sends a made-up text, never your content. Costs far less than a cent.
+    """
+    from src.config.models import MODEL_REGISTRY, get_model_config
+    from src.services.llm_router import LLMRouter
+
+    router = LLMRouter(get_model_config())
+    models = [model_id for model_id, info in MODEL_REGISTRY.items() if info.decision_api]
+
+    async def ask_all() -> list[Any]:
+        return await asyncio.gather(
+            *(
+                router.decide(model, _CHECK_TEXT, _CHECK_QUESTIONS, allow_fallback=False)
+                for model in models
+            ),
+            return_exceptions=True,
+        )
+
+    failed = False
+    for model, answer in zip(models, asyncio.run(ask_all()), strict=True):
+        if isinstance(answer, BaseException):
+            failed = True
+            typer.echo(f"{model}: failed - {answer}")
+            continue
+        probabilities = ", ".join(f"{q} {p:.0%}" for q, p in answer.probabilities.items())
+        typer.echo(f"{model}: {probabilities} ({answer.input_tokens} tokens)")
+    typer.echo("Expected: retrieval high, chips low.")
+    if failed:
+        raise typer.Exit(1)

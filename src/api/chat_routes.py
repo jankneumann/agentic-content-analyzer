@@ -877,6 +877,7 @@ async def get_chat_config() -> ChatConfigResponse:
             "provider": model_info.family.value,  # claude, gemini, gpt
         }
         for model_id, model_info in MODEL_REGISTRY.items()
+        if not model_info.decision_only
     ]
 
     # Get default from config (digest_revision for chat)

@@ -131,12 +131,12 @@ Estimated daily cost is a few cents at most for each. **Cost therefore does not 
 `LLMRouter` gets one method next to `generate`:
 
 ```python
-await router.decide(model, state, questions)  # -> {question id: probability}
+await router.decide(model, text, {question_id: question})  # -> probabilities, unanswered
 ```
 
-- A question has an ID, instructions, and optional descriptions of yes and no. Only yes/no questions are built, because matching needs nothing else.
+- Only yes/no questions are built, at most 64 at a time, because matching needs nothing else.
 - The registry in `settings/models.yaml` lists the decision models with their providers and prices. `Provider` gains `typesafe` and `cloudflare`. The step is `theme_matching`, so changing the model is a configuration change.
-- `decide` uses the same fallback order, cost tracking and tracing as `generate`. A text model such as Haiku 5.5 answers the same questions through structured output, so it can be compared and can serve as fallback.
+- `decide` uses the same fallback order, cost tracking and tracing as `generate`. A text model such as Haiku 5.5 answers the same questions as JSON, so it can be compared and can serve as fallback.
 - Thresholds belong to a model and are stored with it. A fallback to another model uses that model's thresholds; a model without thresholds only fills the review list.
 
 One adapter per provider hides these differences:

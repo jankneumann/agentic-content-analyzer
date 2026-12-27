@@ -236,6 +236,32 @@ claude-haiku-5-5:           # summaries
   out other models. Evaluation judges do this to keep scores comparable.
 - Chat does not fall back: its answer is already on screen as it streams.
 
+### Yes/No Decisions
+
+`LLMRouter.decide(model, text, questions)` answers up to 64 yes/no questions
+about one text, each with the probability of "yes". Changing the model is a
+configuration change (`MODEL_THEME_MATCHING`, or **Settings → Models**).
+
+| Model | Provider | Key |
+|---|---|---|
+| `gpt-6-luna` | OpenAI | `OPENAI_API_KEY` |
+| `gemini-decision-1` | Google | `GEMINI_API_KEY` |
+| `jev-1.16` | TypeSafe | `TYPESAFE_API_KEY` |
+| `clef-2` | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+
+Any text model works too: it answers the same questions as JSON.
+
+`aca models check-decisions` asks all four models two sample questions about a
+made-up text and shows which keys work.
+
+- Refused or missing answers are listed in `unanswered`. **They never mean "no".**
+- Clef shortens long input without an error, so a request that might not fit is
+  not sent.
+- Models marked `decision_only` can't write text. Only the `theme_matching` step
+  accepts them.
+- Probabilities of two models aren't on the same scale. Check `model` on the
+  result before applying a threshold, because a fallback may have answered.
+
 ### Provider-Specific Pricing
 
 The same model costs differently on different providers:

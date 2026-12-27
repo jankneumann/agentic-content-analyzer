@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from src.config.models import (
     MODEL_REGISTRY,
     PROVIDER_MODEL_CONFIGS,
+    model_fits_step,
 )
 from src.utils.logging import get_logger
 
@@ -318,6 +319,10 @@ class ModelRegistryService:
         if candidate not in MODEL_REGISTRY:
             result["status"] = "rejected"
             result["reason"] = f"unknown model '{candidate}'"
+            return result
+        if not model_fits_step(MODEL_REGISTRY[candidate], ModelStep(step)):
+            result["status"] = "rejected"
+            result["reason"] = f"'{candidate}' only answers yes/no questions"
             return result
 
         if decision is not None and not getattr(decision, "recommend", False):

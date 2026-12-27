@@ -679,6 +679,11 @@ class Settings(BaseSettings):
     grok_x_max_turns: int = 5  # Max tool calling turns per search
     grok_x_max_threads: int = 50  # Max threads per search run
 
+    # Decision models (yes/no questions with a probability)
+    typesafe_api_key: str | None = None
+    cloudflare_api_token: str | None = None
+    cloudflare_account_id: str | None = None
+
     # Semantic Scholar Configuration
     semantic_scholar_api_key: str = ""  # Semantic Scholar API key (optional, increases rate limits)
 
@@ -2117,6 +2122,16 @@ class Settings(BaseSettings):
                     provider=Provider.XAI,
                     api_key=self.xai_api_key,
                 )
+            )
+
+        if self.typesafe_api_key:
+            config.add_provider(
+                ProviderConfig(provider=Provider.TYPESAFE, api_key=self.typesafe_api_key)
+            )
+
+        if self.cloudflare_api_token and self.cloudflare_account_id:
+            config.add_provider(
+                ProviderConfig(provider=Provider.CLOUDFLARE, api_key=self.cloudflare_api_token)
             )
 
         # TODO: Add cloud provider fallbacks when configured
