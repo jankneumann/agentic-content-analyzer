@@ -13,16 +13,23 @@
 
 A second table would mean two lists to keep in step, and `ri-06` already builds on `topics`. Additions:
 
-| Change | Purpose |
-|---|---|
-| `topics.definition` | One or two sentences: what belongs, what doesn't. The model judges against this, not the name alone. |
-| `topics.level` | Area, group or theme. |
-| `TopicStatus.PROPOSED` | A theme not yet confirmed. Shown only on the review page. |
-| table `topic_aliases` (`name_key` unique, `topic_id`) | Other names. `name_key` is lower case with punctuation and extra spaces removed. |
-| table `content_topics` (`content_id`, `topic_id`, unique pair) | The match: `probability`, `state` (`attached`, `review`, `rejected`), `decided_by` (`model`, `reader`), `model`, `created_at`. |
-| table `theme_match_runs` (`content_id` unique) | Whether an article was matched, when, and the last error. |
+| Change | Part | Purpose |
+|---|---|---|
+| `topics.definition` | 1 | One or two sentences: what belongs, what doesn't. The model judges against this, not the name alone. |
+| `topics.group_id` | 1 | The group a theme belongs to. |
+| `TopicStatus.PROPOSED` | 1 | A theme not yet confirmed. Shown only on the theme list page. |
+| table `theme_groups` (`name`, `area_id`, `position`) | 1 | Areas (`area_id` empty) and groups. |
+| table `topic_aliases` (`name_key` unique, `name`, `topic_id`) | 1 | All names of a theme, its own included. `name_key` is lower case with punctuation and extra spaces removed; `+` and `#` stay, so "C++" and "C" differ. |
+| table `content_topics` (`content_id`, `topic_id`, unique pair) | 3 | The match: `probability`, `state` (`attached`, `review`, `rejected`), `decided_by` (`model`, `reader`), `model`, `created_at`. |
+| table `theme_match_runs` (`content_id` unique) | 3 | Whether an article was matched, when, and the last error. |
 
-A table instead of the JSON lists because filtering, counting and merging need it.
+A table for matches instead of the JSON lists because filtering, counting and merging need it. It is added when something writes it.
+
+**Existing code that reads `topics`:**
+
+- Seven places hide `archived` and `merged` by naming them. They get one shared constant that also contains `proposed`.
+- `kb lint --fix` archives topics without evidence, and `kb health --fix` marks old ones stale. Themes with a group were put there by the reader, so both leave them alone.
+- Names are changed in one service function, also for the existing `/kb/topics` routes, so names and aliases can't drift apart. A name that belongs to another theme is refused with a hint to merge; names of archived themes are free.
 
 ### 2. Three levels, matched only at the lowest
 
@@ -32,7 +39,7 @@ A table instead of the JSON lists because filtering, counting and merging need i
 | Group | 20 to 30 | Agents |
 | Theme | 60 to 100 | Agent evaluation |
 
-- `topics.level` (`area`, `group`, `theme`) states the level, `parent_topic_id` the place. A theme's parent is a group, a group's parent an area. The service refuses other combinations.
+- Areas and groups have their own table, not rows in `topics`: compiling articles, health checks, search and the Obsidian export treat every topic as an article. An area has groups, a group has themes; the foreign keys allow nothing else.
 - **Articles are matched to themes only.** Groups and areas follow from the parents, so the levels can't contradict each other, and moving a theme needs no new model calls.
 - An article counts once per group and area, even when several of its themes belong there.
 - Each theme has one parent. A theme that fits two groups goes where the reader would look first; the other link is stored in `related_topic_ids`.
@@ -72,7 +79,7 @@ Articles are matched one at a time, so a proposal from one article is already a 
 
 - A pair the reader accepted or rejected is never changed by the model.
 - Merge: matches and aliases move to the remaining theme, the old one keeps `merged_into_id`, and its address leads to the new one.
-- Split: the reader names the new themes, and the articles of the old one are matched again against those only.
+- Split (part 3, needs matching): the reader names the new themes, and the articles of the old one are matched again against those only.
 - Rename: the old name becomes an alias.
 - Move: the theme gets another group; its matches stay as they are.
 
@@ -82,14 +89,17 @@ Matching is a separate step after summarization, one transaction per article. If
 
 ### 8. Same functions everywhere
 
-The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, merge and split). `aca themes` and the MCP tools call the API.
+The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, merge and split). `aca kb` commands and the MCP tools call the API, apart from the one-off command below. Every route needs the admin key or a login, as the existing `/kb` routes do.
 
 ## Starting list
 
 1. Collect the free-text themes of the 10 to 25 December summaries.
-2. Cluster them by embedding in steps: names for the same subject become one theme, close themes one group, close groups one area. Then let Sonnet 5.6 propose names, definitions and aliases, and move what the clustering put in the wrong place.
-3. The reader edits the result on the review page. Nothing is active before that.
-4. Match the December articles against the approved list.
+2. Names that differ only in spelling become one, close ones (embedding) a cluster. This only shortens the input.
+3. Sonnet 5.6 gets up to 300 clusters with their names, number of articles and publications, and returns areas, groups and themes with definitions, and which clusters belong to each theme. The names in those clusters become the theme's other names. Clusters it leaves out are counted in the output, not lost: part 3 matches those articles.
+4. The reader edits the result on the theme list page. Nothing is active before that.
+5. Match the December articles against the approved list (part 3).
+
+This is a one-off maintenance command, `aca kb propose-themes`, run on the host like `aca manage backfill-chunks`. It is not a workflow and gets no operation type. It refuses to run when a list exists; `--replace` discards a list only while nothing in it is approved.
 
 The reader confirmed 60 to 100 themes and asked for the two levels above. Company and product names are not themes; they belong to the knowledge graph.
 

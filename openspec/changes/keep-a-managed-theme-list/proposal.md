@@ -16,6 +16,6 @@ Themes are how the reader finds related material, but today each summary invents
 
 ## Impact
 
-- Affected code: `src/models/topic.py`, `src/services/knowledge_base.py`, `src/api/kb_routes.py`, the daily pipeline, `web/src/routes/themes.tsx`, one migration.
+- Affected code: `src/models/topic.py`, `src/services/knowledge_base.py`, `src/api/kb_routes.py`, the daily pipeline, `web/src/routes/themes.tsx`, one migration in part 1 and one in part 3.
 - Brings the matching part of roadmap item `ri-06` (track topics over time) forward. `ri-06` then keeps the daily counts and trends.
 - Needed by: clickable themes, the theme filter in the Summary list, and opening a theme's summaries from the Themes view.

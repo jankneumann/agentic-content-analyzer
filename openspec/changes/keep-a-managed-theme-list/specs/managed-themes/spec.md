@@ -64,6 +64,31 @@ The system SHALL NOT change a match or theme decision made by the reader through
 - **THEN** all matches and names belong to the remaining theme
 - **AND** the address of the merged theme leads to the remaining one
 
+#### Scenario: Name already taken
+- **WHEN** the reader renames a theme to a name another theme on the list has
+- **THEN** the change is refused with the name of that theme
+- **AND** nothing is changed
+
+#### Scenario: Automatic clean-up
+- **WHEN** the knowledge base clean-up runs and a theme in a group has no articles yet
+- **THEN** the theme stays on the list
+
+### Requirement: The reader approves the starting list
+
+The system SHALL propose the starting list from existing summaries and SHALL NOT show or use its themes elsewhere before the reader approves the list.
+
+#### Scenario: Before approval
+- **WHEN** a list was proposed and not approved
+- **THEN** its themes appear on the theme list page only
+
+#### Scenario: Proposing again after approval
+- **WHEN** the propose command runs while an approved theme is on the list
+- **THEN** it stops without changing anything
+
+#### Scenario: Unusable model reply
+- **WHEN** the model's reply can't be read or contains no themes
+- **THEN** the command reports the failure and stores nothing
+
 ### Requirement: Matching failures are isolated
 
 The system SHALL finish summaries and digests when theme matching fails, and SHALL retry failed articles in the next run.

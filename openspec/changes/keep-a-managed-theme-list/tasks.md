@@ -4,12 +4,13 @@ Each numbered part is one pull request.
 
 ## 1. List and starting themes
 
-- [ ] 1.1 Migration: `topics.definition`, `topics.level`, status `proposed`, `topic_aliases`, `content_topics`, `theme_match_runs`
-- [ ] 1.2 Exclude proposed themes from existing `/kb` lists and article compilation
-- [ ] 1.3 Rename, move, merge, split, retire in the service and API, with tests on real PostgreSQL
-- [ ] 1.4 `aca themes propose-list`: cluster existing free-text themes into a proposed list with areas, groups and themes
-- [ ] 1.5 Review page: edit the tree and approve the starting list; check it in the running app on desktop and phone size
-- [ ] 1.6 Reader edits and approves the list
+- [ ] 1.1 Migration and models: `topics.definition`, `topics.group_id`, status `proposed`, `theme_groups`, `topic_aliases` (filled from existing topics)
+- [ ] 1.2 One shared constant for hidden statuses; lint and health leave grouped themes alone (depends on 1.1)
+- [ ] 1.3 Service: create, rename, move, merge, retire themes; add, rename, move, delete groups; approve the list; tests on real PostgreSQL (depends on 1.1)
+- [ ] 1.4 API routes for 1.3 (depends on 1.3)
+- [ ] 1.5 `aca kb propose-themes`: cluster existing free-text themes into a proposed list with areas, groups and themes (depends on 1.3)
+- [ ] 1.6 Theme list page: edit the tree and approve; check it in the running app on desktop and phone size (depends on 1.4)
+- [ ] 1.7 Reader edits and approves the list
 
 ## 2. Model comparison
 
@@ -21,6 +22,7 @@ Each numbered part is one pull request.
 
 ## 3. Matching in the daily run
 
+- [ ] 3.0 Migration: `content_topics`, `theme_match_runs`; merge moves matches; split
 - [ ] 3.1 Matching step after summarization, one transaction per article, with retry in the next run
 - [ ] 3.2 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run
 - [ ] 3.3 Review list for unclear matches and proposals
