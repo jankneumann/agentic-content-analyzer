@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
@@ -492,3 +493,45 @@ def lint_kb(
         console.print(result["report_md"])
     if fix and "fixed_count" in result:
         console.print(f"\n[green]Fixed:[/green] {result['fixed_count']} topics")
+
+
+# ---------------------------------------------------------------------------
+# propose-themes
+# ---------------------------------------------------------------------------
+
+
+@app.command("propose-themes")
+def propose_themes(
+    after: Annotated[
+        datetime, typer.Option("--after", formats=["%Y-%m-%d"], help="First day of summaries.")
+    ],
+    before: Annotated[
+        datetime, typer.Option("--before", formats=["%Y-%m-%d"], help="Day after the last one.")
+    ],
+    replace: Annotated[
+        bool,
+        typer.Option("--replace", help="Discard a proposed list, including your edits to it."),
+    ] = False,
+) -> None:
+    """Propose a theme list from existing summaries, to edit and approve in the web app."""
+    guard_remote_backend("kb propose-themes")
+    from src.services.theme_proposal import ThemeProposalError, propose_theme_list
+
+    try:
+        result = asyncio.run(propose_theme_list(after, before, replace=replace))
+    except ThemeProposalError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    if is_json_mode():
+        output_result(result)
+        return
+    typer.echo(
+        f"Proposed {result['themes']} themes in {result['groups']} groups and "
+        f"{result['areas']} areas, from {result['names']} names."
+    )
+    typer.echo(
+        f"Left out: {result['clusters_left_out']} clusters that fit no theme, "
+        f"{result['rare_clusters_not_shown']} rare ones over the limit."
+    )
+    typer.echo("Edit and approve the list in the web app under Theme List.")

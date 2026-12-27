@@ -764,7 +764,7 @@ class ObsidianExporter:
         with Session(self._engine) as session:
             stmt = (
                 select(Topic)
-                .where(Topic.status == TopicStatus.ACTIVE)
+                .where(Topic.status == TopicStatus.ACTIVE, Topic.not_an_empty_theme())
                 .order_by(Topic.relevance_score.desc().nullslast())
             )
 
@@ -939,7 +939,11 @@ class ObsidianExporter:
         """Write a per-category ``_index.md`` listing topics in that category."""
         from src.models.topic import Topic as TopicModel, TopicStatus
 
-        topics = session.query(TopicModel).filter(TopicModel.status == TopicStatus.ACTIVE).all()
+        topics = (
+            session.query(TopicModel)
+            .filter(TopicModel.status == TopicStatus.ACTIVE, TopicModel.not_an_empty_theme())
+            .all()
+        )
         by_category: dict[str, list[Any]] = {}
         for t in topics:
             by_category.setdefault(t.category or "uncategorized", []).append(t)

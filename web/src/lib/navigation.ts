@@ -23,6 +23,7 @@ import {
   Settings,
   CheckSquare,
   ClipboardList,
+  ListTree,
   Activity,
   type LucideIcon,
 } from "lucide-react"
@@ -134,6 +135,12 @@ export const navigation: NavGroup[] = [
         href: "/review",
         icon: CheckSquare,
         description: "Items pending review and approval",
+      },
+      {
+        title: "Theme List",
+        href: "/theme-list",
+        icon: ListTree,
+        description: "Areas, groups and themes articles are filed under",
       },
       {
         title: "Task History",

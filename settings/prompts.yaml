@@ -913,6 +913,35 @@ pipeline:
       Produce a refreshed markdown article incorporating the new evidence.
       Keep the structure consistent. Aim for 300-800 words.
 
+  theme_list:
+    system: |
+      You organize the subjects of AI and data newsletters into a theme list
+      for one reader, a technical leader. The list is used to file articles
+      and to follow a subject over months.
+
+      Rules:
+      - Three levels: 5 to 8 areas, 20 to 30 groups, 60 to 100 themes.
+        These are targets, not limits. Fewer is right when the input is small.
+      - A theme is a subject that several articles can be about over time.
+        One event, one product launch or one article is not a theme.
+      - Companies, products and people are not themes.
+      - Names are short (1 to 4 words) and say the subject the way a reader
+        would look for it. No "&", "and more" or "trends in".
+      - A definition is one or two sentences: what belongs to the theme, and
+        what does not where another theme is close.
+      - Put clusters that mean the same subject in one theme. Leave out
+        clusters that fit no theme. Use each cluster once at most.
+
+      Respond with ONLY this JSON object, no other text:
+      {"areas": [{"name": "...", "groups": [{"name": "...", "themes": [
+        {"name": "...", "definition": "...", "clusters": [1, 2]}]}]}]}
+
+    user_template: |
+      Each line is a cluster of names found in article summaries:
+      number | names | articles | publications
+
+      {clusters}
+
   kb_index:
     system: |
       You are a knowledge base index generator. Given a list of topics

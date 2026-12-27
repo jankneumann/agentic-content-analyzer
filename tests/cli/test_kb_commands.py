@@ -279,3 +279,51 @@ class TestKBHttpRouting:
         result = runner.invoke(app, ["--direct", "kb", "list"])
         assert result.exit_code == 1
         assert "Refusing to run" in result.output
+
+
+# ---------------------------------------------------------------------------
+# propose-themes
+# ---------------------------------------------------------------------------
+
+
+PROPOSE_RESULT = {
+    "names": 77,
+    "rare_clusters_not_shown": 2,
+    "areas": 7,
+    "groups": 18,
+    "themes": 56,
+    "clusters": 77,
+    "clusters_left_out": 8,
+}
+
+
+class TestKBProposeThemes:
+    ARGS = ("kb", "propose-themes", "--after", "2026-12-10", "--before", "2026-12-26")
+
+    def _run(self, runner, *args, **mock):
+        with patch("src.services.theme_proposal.propose_theme_list", AsyncMock(**mock)) as propose:
+            return runner.invoke(app, list(args)), propose
+
+    def test_reports_the_counts(self, runner):
+        from datetime import datetime
+
+        result, propose = self._run(runner, *self.ARGS, return_value=PROPOSE_RESULT)
+        assert result.exit_code == 0, result.output
+        assert "56 themes in 18 groups and 7 areas" in result.output
+        propose.assert_awaited_once_with(
+            datetime(2026, 12, 10), datetime(2026, 12, 26), replace=False
+        )
+
+    def test_json_output(self, runner):
+        result, propose = self._run(
+            runner, "--json", *self.ARGS, "--replace", return_value=PROPOSE_RESULT
+        )
+        assert json.loads(result.stdout) == PROPOSE_RESULT
+        assert propose.await_args.kwargs == {"replace": True}
+
+    def test_refusal_exits_with_an_error(self, runner):
+        from src.services.theme_proposal import ThemeProposalError
+
+        result, _ = self._run(runner, *self.ARGS, side_effect=ThemeProposalError("exists"))
+        assert result.exit_code == 1
+        assert "Error: exists" in result.output

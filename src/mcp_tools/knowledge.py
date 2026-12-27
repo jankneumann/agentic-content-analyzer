@@ -69,14 +69,14 @@ async def search_knowledge_base(query: str, limit: int = 20) -> Any:
     """Search compiled knowledge-base topics."""
     if runtime.transport_mode() is runtime.TransportMode.HTTP:
         return runtime.request_json("GET", "/api/v1/kb/search", params={"q": query, "limit": limit})
-    from src.models.topic import Topic, TopicStatus
+    from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic
     from src.storage.database import get_db
 
     needle = f"%{query.strip()}%"
     with get_db() as db:
         rows = (
             db.query(Topic)
-            .filter(Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]))
+            .filter(Topic.status.notin_(HIDDEN_TOPIC_STATUSES))
             .filter(
                 (Topic.name.ilike(needle))
                 | (Topic.slug.ilike(needle))
@@ -107,11 +107,11 @@ async def get_topic(slug: str) -> Any:
     """Get one compiled knowledge-base topic."""
     if runtime.transport_mode() is runtime.TransportMode.HTTP:
         return runtime.request_json("GET", f"/api/v1/kb/topics/{slug}")
-    from src.models.topic import Topic
+    from src.services.theme_list import resolve_topic
     from src.storage.database import get_db
 
     with get_db() as db:
-        topic = db.query(Topic).filter(Topic.slug == slug).first()
+        topic = resolve_topic(db, slug)
         if topic is None:
             raise ValueError(f"Topic '{slug}' not found")
         return runtime.native(topic)

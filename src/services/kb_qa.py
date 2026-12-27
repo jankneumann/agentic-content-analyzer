@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from src.config.models import ModelConfig, ModelStep, get_model_config
 from src.config.settings import get_settings
-from src.models.topic import Topic, TopicStatus
+from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic
 from src.services.knowledge_base import KnowledgeBaseService
 from src.services.llm_router import LLMRouter
 from src.services.prompt_service import PromptService
@@ -202,7 +202,7 @@ class KBQAService:
             conditions.append(Topic.article_md.ilike(like))
 
         query = self.db.query(Topic).filter(
-            Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]),
+            Topic.status.notin_(HIDDEN_TOPIC_STATUSES),
             or_(*conditions),
         )
         return query.order_by(Topic.relevance_score.desc()).limit(50).all()

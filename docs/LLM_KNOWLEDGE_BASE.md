@@ -282,6 +282,7 @@ aca kb compile --full                   # Full recompile of all topics
 aca kb compile --topic "RAG"            # Recompile specific topic
 
 # Browsing
+aca kb propose-themes --after 2026-12-10 --before 2026-12-26  # Propose the theme list
 aca kb list                             # List all active topics
 aca kb list --category ml_ai --trend emerging
 aca kb show <slug>                      # Show topic article

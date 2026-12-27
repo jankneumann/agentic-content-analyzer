@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query
 
 from src.api.dependencies import verify_admin_key
 from src.api.schemas.kb import KBSearchResponse, TopicSearchResult
-from src.models.topic import Topic, TopicStatus
+from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic
 from src.storage.database import get_db
 
 router = APIRouter(
@@ -106,7 +106,7 @@ async def search_knowledge_base(
         candidates: list[Any] = (
             db.query(Topic)
             .filter(
-                Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]),
+                Topic.status.notin_(HIDDEN_TOPIC_STATUSES),
             )
             .filter(
                 (Topic.name.ilike(needle_like))

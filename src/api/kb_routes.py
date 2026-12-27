@@ -8,6 +8,8 @@ compile attempt returns 409.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -17,12 +19,25 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from src.api.dependencies import verify_admin_key
 from src.api.middleware.audit import audited
 from src.models.theme import ThemeCategory
-from src.models.topic import KBIndex, Topic, TopicNote, TopicNoteType, TopicStatus
+from src.models.topic import (
+    HIDDEN_TOPIC_STATUSES,
+    KBIndex,
+    Topic,
+    TopicNote,
+    TopicNoteType,
+    TopicStatus,
+)
 from src.services.kb_qa import KBQAProviderError, KBQAService
 from src.services.knowledge_base import (
     KBCompileLockError,
     KnowledgeBaseService,
-    slugify,
+)
+from src.services.theme_list import (
+    ThemeConflictError,
+    ThemeListError,
+    ThemeListService,
+    ThemeNotFoundError,
+    resolve_topic,
 )
 from src.storage.database import get_db
 from src.utils.logging import get_logger
@@ -253,15 +268,35 @@ def _status_value(value: Any) -> str:
     return value.value if hasattr(value, "value") else str(value)
 
 
-def _unique_slug_for(db, name: str) -> str:
-    """Pick a non-colliding slug for a new topic."""
-    base = slugify(name)
-    candidate = base
-    suffix = 2
-    while db.query(Topic).filter_by(slug=candidate).first() is not None:
-        candidate = f"{base}-{suffix}"
-        suffix += 1
-    return candidate
+@contextmanager
+def theme_list_errors() -> Iterator[None]:
+    """Answer refused theme changes with the matching HTTP status."""
+    try:
+        yield
+    except ThemeNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ThemeConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ThemeListError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _change_status(themes: ThemeListService, topic: Topic, status: TopicStatus) -> None:
+    """Change a status without breaking names, merges or the approval of the list."""
+    if status == topic.status:
+        return
+    if status in (TopicStatus.PROPOSED, TopicStatus.MERGED) or topic.status == TopicStatus.PROPOSED:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Status can't change from {topic.status} to {status} here. Use the theme list.",
+        )
+    with theme_list_errors():
+        if status == TopicStatus.ARCHIVED:
+            themes.retire(topic)
+        elif topic.status in HIDDEN_TOPIC_STATUSES:
+            themes.restore(topic, status)
+        else:
+            topic.status = status
 
 
 # =========================================================================
@@ -302,11 +337,11 @@ async def list_topics(
         if status:
             query = query.filter(Topic.status == status)
         else:
-            # Exclude both ARCHIVED and MERGED from the default view.
+            # Exclude PROPOSED, ARCHIVED and MERGED from the default view.
             # MERGED topics are folded into another topic and shouldn't
             # appear alongside active results. Users can still query them
             # explicitly via ?status=merged.
-            query = query.filter(Topic.status.notin_([TopicStatus.ARCHIVED, TopicStatus.MERGED]))
+            query = query.filter(Topic.status.notin_(HIDDEN_TOPIC_STATUSES))
 
         rows = (
             query.order_by(Topic.relevance_score.desc(), Topic.id.asc())
@@ -319,9 +354,12 @@ async def list_topics(
 
 @router.get("/topics/{slug}", response_model=TopicResponse)
 async def get_topic(slug: TopicSlug) -> TopicResponse:
-    """Fetch a single topic including its compiled article."""
+    """Fetch a single topic including its compiled article.
+
+    The address of a merged topic returns the topic it was merged into.
+    """
     with get_db() as db:
-        topic = db.query(Topic).filter_by(slug=slug).first()
+        topic = resolve_topic(db, slug)
         if topic is None:
             raise HTTPException(status_code=404, detail=f"Topic not found: {slug}")
         return _topic_to_response(topic)
@@ -335,16 +373,15 @@ async def get_topic(slug: TopicSlug) -> TopicResponse:
 async def create_topic(body: TopicCreate) -> TopicResponse:
     """Create a new topic (status=draft) with an auto-generated slug."""
     with get_db() as db:
-        slug = _unique_slug_for(db, body.name)
-        topic = Topic(
-            slug=slug,
-            name=body.name,
-            category=body.category,
-            status=TopicStatus.DRAFT,
-            summary=body.summary,
-            trend=body.trend,
-        )
-        db.add(topic)
+        with theme_list_errors():
+            topic = ThemeListService(db).create_theme(
+                body.name,
+                category=body.category,
+                status=TopicStatus.DRAFT,
+                on_theme_list=False,
+                summary=body.summary,
+                trend=body.trend,
+            )
         db.commit()
         db.refresh(topic)
         return _topic_to_response(topic)
@@ -358,8 +395,10 @@ async def update_topic(slug: TopicSlug, body: TopicUpdate) -> TopicResponse:
         if topic is None:
             raise HTTPException(status_code=404, detail=f"Topic not found: {slug}")
 
+        themes = ThemeListService(db)
         if body.name is not None:
-            topic.name = body.name
+            with theme_list_errors():
+                themes.rename(topic, body.name)
         if body.category is not None:
             topic.category = body.category
         if body.summary is not None:
@@ -373,12 +412,13 @@ async def update_topic(slug: TopicSlug, body: TopicUpdate) -> TopicResponse:
             topic.article_version = (topic.article_version or 0) + 1
         if body.status is not None:
             try:
-                topic.status = TopicStatus(body.status)
+                status = TopicStatus(body.status)
             except ValueError:
                 raise HTTPException(
                     status_code=422,
                     detail=f"Invalid status: {body.status}",
                 ) from None
+            _change_status(themes, topic, status)
 
         db.commit()
         db.refresh(topic)
@@ -398,7 +438,7 @@ async def archive_topic(slug: TopicSlug) -> Response:
         topic = db.query(Topic).filter_by(slug=slug).first()
         if topic is None:
             raise HTTPException(status_code=404, detail=f"Topic not found: {slug}")
-        topic.status = TopicStatus.ARCHIVED
+        ThemeListService(db).retire(topic)
         db.commit()
     return Response(status_code=204)
 

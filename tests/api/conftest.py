@@ -234,6 +234,9 @@ def client(db_session) -> Generator[AuthenticatedTestClient, None, None]:
         "src.api.reference_routes.get_db",
         "src.api.theme_routes.get_db",
         "src.api.kb_routes.get_db",
+        "src.api.routes.kb_routes.get_db",
+        "src.api.routes.kb_search_routes.get_db",
+        "src.api.routes.theme_list_routes.get_db",
         "src.services.script_review_service.get_db",
         "src.services.content_query.get_db",
     ]
