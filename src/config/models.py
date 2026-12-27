@@ -66,6 +66,8 @@ class Provider(StrEnum):
     OPENAI = "openai"  # OpenAI API (direct)
     GOOGLE_AI = "google_ai"  # Google AI Studio (direct)
     XAI = "xai"  # xAI API (direct)
+    TYPESAFE = "typesafe"  # TypeSafe (yes/no decisions only)
+    CLOUDFLARE = "cloudflare"  # Cloudflare Workers AI (yes/no decisions only)
 
 
 class ModelFamily(StrEnum):
@@ -77,6 +79,8 @@ class ModelFamily(StrEnum):
     GROK = "grok"
     WHISPER = "whisper"  # OpenAI Whisper (STT-only)
     DEEPGRAM = "deepgram"  # Deepgram (STT-only)
+    JEV = "jev"  # TypeSafe Jev (decisions only)
+    CLEF = "clef"  # Cloudflare Clef (decisions only)
 
 
 class ModelStep(StrEnum):
@@ -102,6 +106,7 @@ class ModelStep(StrEnum):
     TREE_SEARCH = "tree_search"  # Tree search retrieval
     KB_COMPILATION = "kb_compilation"  # Knowledge base topic article compilation
     KB_INDEX = "kb_index"  # Knowledge base index summarization
+    THEME_MATCHING = "theme_matching"  # Yes/no: does a theme fit an article
 
 
 class RoutingMode(StrEnum):
@@ -184,6 +189,8 @@ class ModelInfo:
     supports_audio: bool = False  # Whether model supports audio inputs (e.g., cloud STT)
     always_thinks: bool = False  # Thinking can't be turned off; rejects temperature
     refusal_fallback: bool = False  # Anthropic may retry declined requests on another model
+    decision_api: bool = False  # Answers yes/no questions through its provider's decision API
+    decision_only: bool = False  # Can't write text
     fallback_models: tuple[str, ...] = ()  # Models to try, in order, when this one fails
     default_version: str | None = None  # Default version date (e.g., "20250929")
 
@@ -222,6 +229,11 @@ class ProviderModelConfig:
 
         match = re.search(r"(\d{8})", self.provider_model_id)
         return match.group(1) if match else "unknown"
+
+
+def model_fits_step(model: ModelInfo, step: ModelStep) -> bool:
+    """Whether a step can use a model. Decision-only models can't write text."""
+    return not model.decision_only or step is ModelStep.THEME_MATCHING
 
 
 def load_model_registry() -> tuple[
@@ -281,6 +293,8 @@ def load_model_registry() -> tuple[
             supports_audio=model_data.get("supports_audio", False),
             always_thinks=model_data.get("always_thinks", False),
             refusal_fallback=model_data.get("refusal_fallback", False),
+            decision_api=model_data.get("decision_api", False),
+            decision_only=model_data.get("decision_only", False),
             fallback_models=tuple(model_data.get("fallback_models", ())),
             default_version=model_data.get("default_version"),
         )
@@ -400,6 +414,9 @@ class ModelConfig:
             ),
             ModelStep.TREE_SEARCH: DEFAULT_MODELS.get(
                 "tree_search", DEFAULT_MODELS["summarization"]
+            ),
+            ModelStep.THEME_MATCHING: DEFAULT_MODELS.get(
+                "theme_matching", DEFAULT_MODELS["summarization"]
             ),
         }
 

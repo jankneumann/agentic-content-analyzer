@@ -80,7 +80,8 @@ declare -A PROVIDER_ENV=(
   [youtube_api_key]=YOUTUBE_API_KEY [tavily_api_key]=TAVILY_API_KEY [perplexity_api_key]=PERPLEXITY_API_KEY
   [xai_api_key]=XAI_API_KEY [semantic_scholar_api_key]=SEMANTIC_SCHOLAR_API_KEY
   [elevenlabs_api_key]=ELEVENLABS_API_KEY [voyage_api_key]=VOYAGE_API_KEY
-  [cohere_api_key]=COHERE_API_KEY [jina_api_key]=JINA_API_KEY
+  [cohere_api_key]=COHERE_API_KEY [jina_api_key]=JINA_API_KEY [typesafe_api_key]=TYPESAFE_API_KEY
+  [cloudflare_api_token]=CLOUDFLARE_API_TOKEN [cloudflare_account_id]=CLOUDFLARE_ACCOUNT_ID
 )
 PROVIDERS="$(curl --silent --show-error --fail --config "$CURL_CONFIG" "$(kv_endpoint "$PROVIDERS_PATH")" | jq -ec '.data.data | objects')" || {
   echo "gx10 provider credentials are unavailable at $PROVIDERS_PATH: write at least one LLM key there (docs/GX10_HANDOFF.md)" >&2; exit 1; }

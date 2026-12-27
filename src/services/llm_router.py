@@ -6,6 +6,7 @@ with support for:
 - Simple text generation
 - Function calling / tool use (agentic loops)
 - Provider failover
+- Yes/no questions with a probability (``decide``)
 
 Usage:
     from src.services.llm_router import LLMRouter, ToolDefinition
@@ -52,7 +53,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -61,6 +62,15 @@ from src.config.settings import get_gemini_api_key_from_env
 from src.contracts.operation_context import OperationOutcome, OperationStage
 from src.services.anthropic_messages import answer_text, create_message
 from src.services.batch.types import BatchPollResult, BatchRequest, BatchState
+from src.services.decisions import (
+    TEXT_SYSTEM_PROMPT,
+    Decisions,
+    RawDecisions,
+    ask_decision_api,
+    check_questions,
+    parse_text_answer,
+    text_model_prompt,
+)
 from src.services.model_errors import NoAnswerError, another_model_may_answer
 from src.services.openai_responses import (
     XAI_BASE_URL,
@@ -129,6 +139,8 @@ class LLMRouter:
         ModelFamily.GEMINI: Provider.GOOGLE_AI,
         ModelFamily.GPT: Provider.OPENAI,
         ModelFamily.GROK: Provider.XAI,
+        ModelFamily.JEV: Provider.TYPESAFE,
+        ModelFamily.CLEF: Provider.CLOUDFLARE,
     }
 
     # A fallback model is skipped when its provider has no key
@@ -372,55 +384,14 @@ class LLMRouter:
                 )
 
         start_time = time.monotonic()
-        response: LLMResponse | None = None
-        resolved_provider: Provider | None = None
-        errors: list[tuple[str, Exception]] = []
-        requested_model = model
-        with operation_stage("llm.generate", OperationStage.MODEL) as model_evidence:
-            attempts = self._get_attempts(model, provider, allow_fallback)
-            for attempt, (candidate_model, candidate) in enumerate(attempts):
-                if self._should_stop(candidate_model, errors):
-                    break
-                model = candidate_model
-                candidate_stage = OperationStage.MODEL if attempt == 0 else OperationStage.FALLBACK
-                with operation_stage(
-                    f"llm.provider.{candidate.value}",
-                    candidate_stage,
-                    attributes={"model.provider": candidate.value},
-                ) as provider_evidence:
-                    try:
-                        logger.info("Generating with model=%s, provider=%s", model, candidate.value)
-                        response = await self._generate_for_provider(
-                            model,
-                            candidate,
-                            system_prompt,
-                            user_prompt,
-                            max_tokens,
-                            temperature,
-                        )
-                        resolved_provider = candidate
-                        provider_evidence.finish(
-                            OperationOutcome.SUCCEEDED,
-                            attributes={"model.provider": candidate.value},
-                        )
-                        break
-                    except Exception as error:
-                        errors.append((model, error))
-                        provider_evidence.fail(
-                            error,
-                            error_code="model_provider_failed",
-                            retryable=True,
-                        )
-                        logger.warning(
-                            "Generation provider failed",
-                            extra={"provider": candidate.value},
-                        )
-            if response is None or resolved_provider is None:
-                raise self._failure(requested_model, errors)
-            model_evidence.finish(
-                OperationOutcome.SUCCEEDED,
-                attributes={"model.provider": resolved_provider.value},
-            )
+        response, model, resolved_provider = await self._first_answer(
+            "llm.generate",
+            model,
+            self._get_attempts(model, provider, allow_fallback),
+            lambda candidate_model, candidate: self._generate_for_provider(
+                candidate_model, candidate, system_prompt, user_prompt, max_tokens, temperature
+            ),
+        )
         response.selected_model = model
 
         duration_ms = (time.monotonic() - start_time) * 1000
@@ -439,6 +410,128 @@ class LLMRouter:
             self._log_routing_decision(routing_decision, response)
 
         return response
+
+    async def _first_answer[T](
+        self,
+        stage: str,
+        requested_model: str,
+        attempts: list[tuple[str, Provider]],
+        ask: Callable[[str, Provider], Awaitable[T]],
+    ) -> tuple[T, str, Provider]:
+        """Ask each candidate in turn and return the first answer and who gave it."""
+        errors: list[tuple[str, Exception]] = []
+        with operation_stage(stage, OperationStage.MODEL) as model_evidence:
+            for attempt, (model, candidate) in enumerate(attempts):
+                if self._should_stop(model, errors):
+                    break
+                with operation_stage(
+                    f"llm.provider.{candidate.value}",
+                    OperationStage.MODEL if attempt == 0 else OperationStage.FALLBACK,
+                    attributes={"model.provider": candidate.value},
+                ) as provider_evidence:
+                    try:
+                        logger.info("Asking model=%s, provider=%s", model, candidate.value)
+                        answer = await ask(model, candidate)
+                    except Exception as error:
+                        errors.append((model, error))
+                        provider_evidence.fail(
+                            error,
+                            error_code="model_provider_failed",
+                            retryable=True,
+                        )
+                        logger.warning(
+                            "Generation provider failed",
+                            extra={"provider": candidate.value},
+                        )
+                        continue
+                    provider_evidence.finish(
+                        OperationOutcome.SUCCEEDED,
+                        attributes={"model.provider": candidate.value},
+                    )
+                model_evidence.finish(
+                    OperationOutcome.SUCCEEDED,
+                    attributes={"model.provider": candidate.value},
+                )
+                return answer, model, candidate
+            raise self._failure(requested_model, errors)
+
+    async def decide(
+        self,
+        model: str,
+        text: str,
+        questions: Mapping[str, str],
+        allow_fallback: bool = True,
+    ) -> Decisions:
+        """Answer yes/no questions about a text, each with the probability of "yes".
+
+        Decision models answer through their provider's decision API; text models
+        answer the same questions as JSON.
+
+        Args:
+            model: Model ID, usually the one configured for the step
+            text: The text to judge
+            questions: Question ID to question, at most 64
+            allow_fallback: Let another model answer when this one can't. Its
+                probabilities may be scaled differently, so check ``model`` on the
+                result before applying a threshold.
+
+        Raises:
+            NoAnswerError: No model answered any of the questions.
+        """
+        import time
+
+        check_questions(questions)
+        start_time = time.monotonic()
+
+        async def ask(candidate_model: str, candidate: Provider) -> RawDecisions:
+            info = MODEL_REGISTRY.get(candidate_model)
+            if info is not None and info.decision_api:
+                return await ask_decision_api(
+                    candidate,
+                    self.get_provider_model_id(candidate_model, candidate),
+                    text,
+                    questions,
+                )
+            reply = await self._generate_for_provider(
+                candidate_model,
+                candidate,
+                TEXT_SYSTEM_PROMPT,
+                text_model_prompt(text, questions),
+                4096,
+                0.0,
+            )
+            return RawDecisions(
+                parse_text_answer(reply.text, questions), reply.input_tokens, reply.output_tokens
+            )
+
+        raw, answered_by, provider = await self._first_answer(
+            "llm.decide", model, self._get_attempts(model, None, allow_fallback), ask
+        )
+        price = self.model_config.get_provider_model_config(answered_by, provider)
+        cost = raw.input_tokens * price.cost_per_mtok_input / 1_000_000
+        if not MODEL_REGISTRY[answered_by].decision_api:  # Decision APIs don't charge for output
+            cost += raw.output_tokens * price.cost_per_mtok_output / 1_000_000
+        self._trace_llm_call(
+            model=answered_by,
+            provider=provider.value,
+            system_prompt="",
+            user_prompt=text_model_prompt(text, questions),
+            response=LLMResponse(
+                text=json.dumps(raw.probabilities),
+                input_tokens=raw.input_tokens,
+                output_tokens=raw.output_tokens,
+            ),
+            duration_ms=(time.monotonic() - start_time) * 1000,
+        )
+        return Decisions(
+            probabilities=raw.probabilities,
+            unanswered=frozenset(questions) - raw.probabilities.keys(),
+            model=answered_by,
+            provider=provider,
+            input_tokens=raw.input_tokens,
+            output_tokens=raw.output_tokens,
+            cost=cost,
+        )
 
     async def _generate_for_provider(
         self,

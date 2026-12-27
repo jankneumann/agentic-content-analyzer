@@ -14,7 +14,7 @@ Each numbered part is one pull request.
 
 ## 2. Model comparison
 
-- [ ] 2.1 `LLMRouter.decide` with step `theme_matching`, registry entries, and adapters for OpenAI, Google, TypeSafe, Cloudflare and text models; new key names in settings, seeding script and renderer
+- [x] 2.1 `LLMRouter.decide` with step `theme_matching`, registry entries, and adapters for OpenAI, Google, TypeSafe, Cloudflare and text models; new key names in settings, seeding script and renderer
 - [ ] 2.2 Reader stores the TypeSafe key and the Cloudflare token and account ID
 - [ ] 2.3 Candidate search, measured on its own
 - [ ] 2.4 Label view that hides model answers

@@ -14,7 +14,6 @@
  * - Loading skeletons and error state with retry
  */
 
-import { useMemo } from "react"
 import { RotateCcw, AlertCircle, RefreshCw, Lock } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -73,7 +72,11 @@ function groupByFamily(models: ModelOption[]): Record<string, ModelOption[]> {
 /** Capability requirements per pipeline step — filters model dropdown to eligible models */
 const STEP_CAPABILITY_FILTERS: Partial<Record<string, (model: ModelOption) => boolean>> = {
   cloud_stt: (m) => m.supports_audio,
+  theme_matching: () => true,
 }
+
+/** Every other step has to write text */
+const writesText = (model: ModelOption) => !model.decision_only
 
 /** Badge color classes by source type */
 const SOURCE_BADGE_CLASSES: Record<StepConfig["source"], string> = {
@@ -198,16 +201,6 @@ function StepRow({
 export function ModelConfigurator() {
   const { data, isLoading, isError, error, refetch } = useModelSettings()
 
-  // Group available models by family
-  const modelsByFamily = useMemo(
-    () => (data?.available_models ? groupByFamily(data.available_models) : {}),
-    [data]
-  )
-  const families = useMemo(
-    () => Object.keys(modelsByFamily).sort(),
-    [modelsByFamily]
-  )
-
   // Loading state
   if (isLoading) {
     return (
@@ -251,19 +244,15 @@ export function ModelConfigurator() {
   return (
     <div className="space-y-2">
       {data.steps.map((step) => {
-        const filter = STEP_CAPABILITY_FILTERS[step.step]
-        const stepModelsByFamily = filter
-          ? groupByFamily(data.available_models.filter(filter))
-          : modelsByFamily
-        const stepFamilies = filter
-          ? Object.keys(stepModelsByFamily).sort()
-          : families
+        const modelsByFamily = groupByFamily(
+          data.available_models.filter(STEP_CAPABILITY_FILTERS[step.step] ?? writesText)
+        )
         return (
           <StepRow
             key={step.step}
             step={step}
-            modelsByFamily={stepModelsByFamily}
-            families={stepFamilies}
+            modelsByFamily={modelsByFamily}
+            families={Object.keys(modelsByFamily).sort()}
           />
         )
       })}

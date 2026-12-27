@@ -111,6 +111,18 @@ class TestSetModelForStep:
         assert resp.status_code == 400
         assert "Unknown model" in resp.json()["detail"]
 
+    def test_decision_only_model_fits_theme_matching_only(self, client):
+        url, body = "/api/v1/settings/models", {"model_id": "jev-1.16"}
+        assert client.put(f"{url}/theme_matching", json=body).status_code == 200
+        refused = client.put(f"{url}/summarization", json=body)
+        assert refused.status_code == 400
+        assert "yes/no" in refused.json()["detail"]
+
+        options = {m["id"]: m["decision_only"] for m in client.get(url).json()["available_models"]}
+        assert options["jev-1.16"] and not options["gpt-6-luna"]
+        chat = client.get("/api/v1/chat/config").json()["available_models"]
+        assert "jev-1.16" not in {m["id"] for m in chat}
+
     def test_env_var_blocks_override(self, client):
         with patch.dict(os.environ, {"MODEL_SUMMARIZATION": "claude-haiku-4-5"}):
             resp = client.put(

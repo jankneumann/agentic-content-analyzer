@@ -105,6 +105,7 @@ aca telemetry prune-traces --apply     # delete them; OSS Langfuse has no schedu
 aca models discover                    # Catalog models not yet in the registry
 aca models refresh [--apply]           # Pricing diffs (dry-run default; --apply writes models.yaml)
 aca models propose-default --step <step> --candidate <model> [--approve]  # Gated default swap
+aca models check-decisions             # Ask each yes/no decision model a sample question (checks keys)
 
 # Testing
 pytest                                  # All tests

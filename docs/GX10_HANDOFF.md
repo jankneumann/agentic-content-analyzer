@@ -456,7 +456,8 @@ unrecognised field (including the legacy `google_api_key`), or has no
 `anthropic_api_key`, `openai_api_key`, or `gemini_api_key`. Accepted fields:
 those three plus `youtube_api_key`, `tavily_api_key`, `perplexity_api_key`,
 `xai_api_key`, `semantic_scholar_api_key`, `elevenlabs_api_key`,
-`voyage_api_key`, `cohere_api_key`, `jina_api_key`.
+`voyage_api_key`, `cohere_api_key`, `jina_api_key`, `typesafe_api_key`,
+`cloudflare_api_token`, `cloudflare_account_id`.
 
 First install seeds it from an optional `providers` object in the `bao-seed`
 credential. On this already-provisioned host, with `/opt/aca` on `main` (see
