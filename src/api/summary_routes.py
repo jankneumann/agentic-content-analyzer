@@ -7,14 +7,15 @@ All summaries are now linked to Content records (unified model).
 
 import asyncio
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
-from sqlalchemy import func
+from sqlalchemy import JSON, case, cast, func, or_, select
 
 from src.models.content import Content, ContentStatus
+from src.models.query import QueryText
 from src.models.summary import Summary
 from src.storage.database import get_db
 from src.utils.logging import get_logger
@@ -25,7 +26,27 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/summaries", tags=["summaries"])
 
 # Allowed fields for sorting
-SUMMARY_SORT_FIELDS = {"id", "content_id", "model_used", "created_at"}
+SUMMARY_SORT_FIELDS = {
+    "id": Summary.id,
+    "content_id": Summary.content_id,
+    "title": Content.title,
+    "model_used": Summary.model_used,
+    "processing_time_seconds": Summary.processing_time_seconds,
+    "created_at": Summary.created_at,
+}
+
+
+def _summary_order(sort_by: str, sort_order: str) -> tuple[Any, ...]:
+    """Sort order for summaries joined with content; unknown fields sort by date.
+
+    Only listed columns: any other attribute name from the query string could
+    raise in order_by. Empty values come last, and equal ones keep one order
+    so that pages don't overlap.
+    """
+    column = SUMMARY_SORT_FIELDS.get(sort_by, Summary.created_at)
+    if sort_order.lower() == "asc":
+        return column.asc().nulls_last(), Summary.id.asc()
+    return column.desc().nulls_last(), Summary.id.desc()
 
 
 def _validate_timezone_offset(value: datetime) -> datetime:
@@ -170,6 +191,9 @@ async def list_summaries(
     model_used: str | None = Query(None, description="Filter by model"),
     start_date: PostgresSafeDateTime | None = Query(None, description="Filter after this date"),
     end_date: PostgresSafeDateTime | None = Query(None, description="Filter before this date"),
+    search: QueryText | None = Query(
+        None, description="Search in title, publication, summary and themes"
+    ),
     sort_by: str = Query("created_at", description="Field to sort by"),
     sort_order: str = Query("desc", description="Sort order: asc or desc"),
     limit: int = Query(20, ge=1, le=100),
@@ -206,18 +230,29 @@ async def list_summaries(
         if end_date:
             query = query.filter(Summary.created_at <= end_date)
 
+        if search:
+            # Anything but a list would fail the whole search.
+            is_list = func.json_typeof(Summary.key_themes) == "array"
+            theme_list = case((is_list, Summary.key_themes), else_=cast([], JSON))
+            themes = func.json_array_elements_text(theme_list).column_valued("theme")
+            query = query.filter(
+                or_(
+                    *(
+                        column.icontains(search, autoescape=True)
+                        for column in (
+                            Content.title,
+                            Content.publication,
+                            Summary.executive_summary,
+                        )
+                    ),
+                    select(themes).where(themes.icontains(search, autoescape=True)).exists(),
+                )
+            )
+
         # Get total count
         total = query.count()
 
-        # Validate and apply dynamic sorting
-        if sort_by not in SUMMARY_SORT_FIELDS:
-            sort_by = "created_at"
-
-        sort_column = getattr(Summary, sort_by, Summary.created_at)
-        if sort_order.lower() == "asc":
-            query = query.order_by(sort_column.asc())
-        else:
-            query = query.order_by(sort_column.desc())
+        query = query.order_by(*_summary_order(sort_by, sort_order))
 
         # Apply pagination
         summaries = query.offset(offset).limit(limit).all()
@@ -393,18 +428,7 @@ async def get_summary_navigation(
         if end_date:
             query = query.filter(Summary.created_at <= end_date)
 
-        # Determine sort column and order. The allowlist is load-bearing, not
-        # cosmetic: getattr's default only covers names Summary lacks entirely,
-        # so an unlisted-but-real class attribute (`__dict__`, `metadata`, a
-        # relationship) reaches order_by and raises — a 500 from a query string.
-        if sort_by not in SUMMARY_SORT_FIELDS:
-            sort_by = "created_at"
-
-        sort_column = getattr(Summary, sort_by, Summary.created_at)
-        if sort_order.lower() == "asc":
-            ordered_query = query.order_by(sort_column.asc())
-        else:
-            ordered_query = query.order_by(sort_column.desc())
+        ordered_query = query.order_by(*_summary_order(sort_by, sort_order))
 
         # Get all summaries with their IDs and content IDs
         all_summaries = ordered_query.all()

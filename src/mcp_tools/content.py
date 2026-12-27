@@ -260,7 +260,7 @@ async def list_digests(
         if value is not None
     }
     if runtime.transport_mode() is runtime.TransportMode.HTTP:
-        return runtime.request_json("GET", "/api/v1/digests", params=params)
+        return runtime.request_json("GET", "/api/v1/digests/", params=params)
     from src.models.digest import Digest, DigestStatus, DigestType
     from src.storage.database import get_db
 

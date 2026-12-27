@@ -1,5 +1,7 @@
 """Tests for digest API endpoints."""
 
+import pytest
+
 
 class TestListDigests:
     """Tests for GET /api/v1/digests/ endpoint."""
@@ -35,6 +37,11 @@ class TestListDigests:
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 1
+
+    @pytest.mark.parametrize("query", ["status=pending_review", "digest_type=yearly"])
+    def test_unknown_filter_value_is_refused(self, client, sample_digests, query):
+        """Ignoring it would list every digest as if it matched."""
+        assert client.get(f"/api/v1/digests/?{query}").status_code == 422
 
     def test_list_digests_filter_by_status(self, client, sample_digests):
         """Test filtering digests by status."""

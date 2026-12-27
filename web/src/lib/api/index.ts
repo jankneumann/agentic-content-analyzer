@@ -10,9 +10,7 @@ export { apiClient, ApiClientError, isApiError } from "./client"
 // Query keys for TanStack Query
 export { queryKeys } from "./query-keys"
 
-// SSE utilities
-export { subscribeToProgress, waitForProgress } from "./sse"
-export type { ProgressEvent, SSEOptions } from "./sse"
+// Workflows
 export * from "./workflows"
 
 // Auth

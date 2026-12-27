@@ -11,7 +11,7 @@
  *
  * NOTE: The frontend uses a polling strategy (not direct SSE) for ingestion.
  * After receiving a task_id, it polls refetch() every 5s to detect new content.
- * SSE is used only for summarization via subscribeToProgress().
+ * Summaries are followed as operations in Task History.
  */
 
 import { test, expect } from "../fixtures"

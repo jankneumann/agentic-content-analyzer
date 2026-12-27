@@ -104,7 +104,7 @@ function SummariesPage() {
 
   const handleSearch = (value: string) => {
     setSearchValue(value)
-    // Note: Backend would need to support search filter
+    setFilters((prev) => ({ ...prev, search: value.trim() || undefined, offset: 0 }))
   }
 
   const handleModelFilter = (value: string) => {
@@ -205,7 +205,8 @@ function SummariesPage() {
             <CardTitle className="text-base">Summary List</CardTitle>
           </div>
           <CardDescription>
-            {data?.total ?? 0} summaries generated
+            {data?.total ?? 0} summaries{" "}
+            {filters.search || filters.model_used ? "found" : "generated"}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -214,7 +215,7 @@ function SummariesPage() {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search summaries..."
+                placeholder="Search titles, summaries and themes..."
                 value={searchValue}
                 onChange={(e) => handleSearch(e.target.value)}
                 className="pl-9"
@@ -259,6 +260,10 @@ function SummariesPage() {
                 </Button>
               </div>
             </div>
+          ) : data?.items.length === 0 && (filters.search || filters.model_used) ? (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No summaries match your search and filters.
+            </p>
           ) : data?.items.length === 0 ? (
             <div className="flex h-64 items-center justify-center rounded-lg border border-dashed">
               <div className="text-center">

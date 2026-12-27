@@ -167,6 +167,8 @@ export interface SummaryFilters {
   content_id?: number
   /** Filter by model used */
   model_used?: string
+  /** Search in title, publication, summary and themes */
+  search?: string
   /** Filter after this date */
   start_date?: string
   /** Filter before this date */

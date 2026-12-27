@@ -21,7 +21,7 @@ class ReviewResult(BaseModel):
 async def list_pending_reviews() -> Any:
     """List digests awaiting human review."""
     if runtime.transport_mode() is runtime.TransportMode.HTTP:
-        return runtime.request_json("GET", "/api/v1/digests", params={"status": "PENDING_REVIEW"})
+        return runtime.request_json("GET", "/api/v1/digests/", params={"status": "PENDING_REVIEW"})
     from src.services.review_service import ReviewService
 
     return runtime.native(await ReviewService().list_pending_reviews())

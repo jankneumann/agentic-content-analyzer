@@ -375,7 +375,7 @@ def list_reviews() -> None:
         from src.cli.api_client import get_api_client
 
         client = get_api_client()
-        digests: list[dict[str, Any]] = client.list_digests(status="pending_review")
+        digests: list[dict[str, Any]] = client.list_digests(status="PENDING_REVIEW")
     except httpx.ConnectError:
         if not is_json_mode():
             from rich.console import Console
