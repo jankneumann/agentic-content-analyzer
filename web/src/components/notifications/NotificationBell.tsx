@@ -43,6 +43,7 @@ import {
   useNotificationTapHandler,
 } from "@/hooks/use-push-notifications"
 import type { NotificationEvent, NotificationEventType } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 /** Icon mapping for event types */
 const EVENT_ICONS: Record<NotificationEventType, typeof Bell> = {
@@ -109,7 +110,7 @@ function NotificationItem({
           </p>
         )}
         <p className="text-muted-foreground mt-1 text-xs">
-          {formatDistanceToNow(new Date(event.created_at), { addSuffix: true })}
+          {formatDistanceToNow(parseUtc(event.created_at), { addSuffix: true })}
         </p>
       </div>
       {!event.read && (

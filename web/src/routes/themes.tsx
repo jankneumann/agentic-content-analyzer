@@ -11,7 +11,7 @@ import { useState } from "react"
 import { createRoute } from "@tanstack/react-router"
 import { BarChart3, LayoutGrid, Network, Table2, RefreshCw, Loader2, CheckCircle, History, Clock } from "lucide-react"
 import { toast } from "sonner"
-import { format, formatDistanceToNow } from "date-fns"
+import { formatDistanceToNow } from "date-fns"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
@@ -31,6 +31,7 @@ import {
   type ThemeAnalysisParams,
 } from "@/components/generation"
 import { ThemeTableView, ThemeGraphView } from "@/components/themes"
+import { formatUtcDay, parseUtc } from "@/lib/dates"
 
 type ThemeView = "cards" | "table" | "graph"
 type GraphTab = "network" | "timeline"
@@ -178,7 +179,7 @@ function ThemesPage() {
                 )}
                 <Badge variant="outline" className="gap-1">
                   <CheckCircle className="h-3 w-3" />
-                  {selectedHistoryId ? "Viewing past analysis" : `Last analyzed ${formatDistanceToNow(new Date(displayAnalysis.analysis_date), { addSuffix: true })}`}
+                  {selectedHistoryId ? "Viewing past analysis" : `Last analyzed ${formatDistanceToNow(parseUtc(displayAnalysis.analysis_date), { addSuffix: true })}`}
                 </Badge>
               </div>
             )}
@@ -307,12 +308,12 @@ function ThemesPage() {
                     <div>
                       <p className="text-sm font-medium">
                         {item.start_date && item.end_date
-                          ? `${format(new Date(item.start_date), "MMM d")} – ${format(new Date(item.end_date), "MMM d, yyyy")}`
+                          ? `${formatUtcDay(item.start_date, "MMM d")} – ${formatUtcDay(item.end_date, "MMM d, yyyy")}`
                           : `Analysis #${item.id}`}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {item.created_at
-                          ? formatDistanceToNow(new Date(item.created_at), { addSuffix: true })
+                          ? formatDistanceToNow(parseUtc(item.created_at), { addSuffix: true })
                           : "Unknown date"}
                       </p>
                     </div>

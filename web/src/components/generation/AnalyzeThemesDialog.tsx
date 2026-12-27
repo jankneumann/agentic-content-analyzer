@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { formatUtcDay } from "@/lib/dates"
 
 interface AnalyzeThemesDialogProps {
   open: boolean
@@ -77,7 +78,7 @@ export function AnalyzeThemesDialog({
 
     if (periodStart && periodEnd) {
       params.start_date = new Date(periodStart).toISOString()
-      params.end_date = new Date(periodEnd + "T23:59:59").toISOString()
+      params.end_date = new Date(periodEnd + "T23:59:59Z").toISOString()
     }
 
     onAnalyze(params)
@@ -131,7 +132,7 @@ export function AnalyzeThemesDialog({
                 <Calendar className="h-4 w-4 text-muted-foreground" />
                 <span className="text-sm">
                   {periodStart && periodEnd
-                    ? `${format(new Date(periodStart), "MMM d")} - ${format(new Date(periodEnd), "MMM d, yyyy")}`
+                    ? `${formatUtcDay(periodStart, "MMM d")} - ${formatUtcDay(periodEnd, "MMM d, yyyy")}`
                     : "Default range"}
                 </span>
               </div>

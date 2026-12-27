@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import type { AvailableDigest, AudioDigestVoice, AudioDigestProvider } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 interface GenerateAudioDigestDialogProps {
   open: boolean
@@ -162,7 +163,7 @@ export function GenerateAudioDigestDialog({
             {selectedDigest && (
               <p className="text-xs text-muted-foreground">
                 {selectedDigest.digest_type} •{" "}
-                {new Date(selectedDigest.created_at).toLocaleDateString()}
+                {parseUtc(selectedDigest.created_at).toLocaleDateString()}
               </p>
             )}
           </div>

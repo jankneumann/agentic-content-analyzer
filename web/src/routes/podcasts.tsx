@@ -78,6 +78,7 @@ import {
 } from "@/components/generation"
 import { getAudioUrl } from "@/lib/api/podcasts"
 import type { PodcastListItem, ScriptListItem, SortOrder } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 export const PodcastsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -709,7 +710,7 @@ function PodcastRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {podcast.created_at
-            ? formatDistanceToNow(new Date(podcast.created_at), { addSuffix: true })
+            ? formatDistanceToNow(parseUtc(podcast.created_at), { addSuffix: true })
             : "Unknown"}
         </span>
       </TableCell>
