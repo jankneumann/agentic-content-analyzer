@@ -83,6 +83,7 @@ import {
 } from "@/components/generation/GenerateAudioDigestDialog"
 import { getAudioDigestUrl } from "@/lib/api/audio-digests"
 import type { AudioDigestListItem, AudioDigestFilters as AudioDigestApiFilters, SortOrder } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 export const AudioDigestsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -787,7 +788,7 @@ function AudioDigestRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {audioDigest.created_at
-            ? formatDistanceToNow(new Date(audioDigest.created_at), { addSuffix: true })
+            ? formatDistanceToNow(parseUtc(audioDigest.created_at), { addSuffix: true })
             : "Unknown"}
         </span>
       </TableCell>

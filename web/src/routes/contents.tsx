@@ -63,6 +63,7 @@ import { useContents, useContent, useContentStats } from "@/hooks/use-contents"
 import { getContentSourceDisplay } from "@/lib/content-source-display"
 import { CONTENT_STATUS_DISPLAY } from "@/lib/content-status-display"
 import type { ContentStatus, ContentSource, ContentFilters } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 /**
  * Route definition
@@ -395,7 +396,7 @@ function ContentsPage() {
                       <TableCell>
                         <span className="text-sm text-muted-foreground">
                           {content.published_date
-                            ? formatDistanceToNow(new Date(content.published_date), {
+                            ? formatDistanceToNow(parseUtc(content.published_date), {
                                 addSuffix: true,
                               })
                             : "Unknown"}

@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/collapsible"
 import { ReviewPaneHeader } from "./ReviewLayout"
 import type { DigestDetail, DigestSection } from "@/types"
+import { formatUtcDay } from "@/lib/dates"
 
 interface DigestPaneProps {
   digest: DigestDetail | null | undefined
@@ -84,7 +85,7 @@ export function DigestPane({ digest, isPreview = false, isLoading = false, class
           <div>
             <h2 className="text-lg font-semibold leading-tight">{digest.title}</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {new Date(digest.period_start).toLocaleDateString()} - {new Date(digest.period_end).toLocaleDateString()}
+              {formatUtcDay(digest.period_start, "MMM d, yyyy")} - {formatUtcDay(digest.period_end, "MMM d, yyyy")}
             </p>
           </div>
 
@@ -391,7 +392,7 @@ function SourcesList({ sources }: SourcesListProps) {
               <span className="text-muted-foreground"> — {source.publication}</span>
             )}
             <span className="ml-1 text-xs text-muted-foreground">
-              ({new Date(source.date).toLocaleDateString()})
+              ({formatUtcDay(source.date, "MMM d, yyyy")})
             </span>
           </div>
         </li>

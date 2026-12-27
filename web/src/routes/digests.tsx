@@ -22,7 +22,7 @@ import {
   ThumbsDown,
   FileSearch,
 } from "lucide-react"
-import { formatDistanceToNow, format } from "date-fns"
+import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 
 import { Route as rootRoute } from "./__root"
@@ -74,6 +74,7 @@ import {
   type DigestGenerationParams,
 } from "@/components/generation"
 import type { DigestListItem, DigestStatus, DigestFilters } from "@/types"
+import { formatUtcDay, parseUtc } from "@/lib/dates"
 
 export const DigestsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -539,7 +540,7 @@ function DigestRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {digest.period_start && digest.period_end
-            ? `${format(new Date(digest.period_start), "MMM d")} - ${format(new Date(digest.period_end), "MMM d")}`
+            ? `${formatUtcDay(digest.period_start, "MMM d")} - ${formatUtcDay(digest.period_end, "MMM d")}`
             : "Unknown"}
         </span>
       </TableCell>
@@ -557,7 +558,7 @@ function DigestRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {digest.created_at
-            ? formatDistanceToNow(new Date(digest.created_at), { addSuffix: true })
+            ? formatDistanceToNow(parseUtc(digest.created_at), { addSuffix: true })
             : "Unknown"}
         </span>
       </TableCell>

@@ -33,6 +33,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { useJobHistory } from "@/hooks/use-jobs"
 import type { JobHistoryFilters } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 export const TaskHistoryRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -196,7 +197,7 @@ function TaskHistoryPage() {
                 {data.data.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {formatDistanceToNow(new Date(item.created_at), {
+                      {formatDistanceToNow(parseUtc(item.created_at), {
                         addSuffix: true,
                       })}
                     </TableCell>

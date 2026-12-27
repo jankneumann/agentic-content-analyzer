@@ -34,6 +34,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ContentQueryBuilder } from "@/components/query"
 import type { ContentQuery } from "@/types/query"
+import { formatUtcDay } from "@/lib/dates"
 
 interface GenerateDigestDialogProps {
   open: boolean
@@ -93,7 +94,7 @@ export function GenerateDigestDialog({
 
     if (useCustomDates && periodStart && periodEnd) {
       params.period_start = new Date(periodStart).toISOString()
-      params.period_end = new Date(periodEnd + "T23:59:59").toISOString()
+      params.period_end = new Date(periodEnd + "T23:59:59Z").toISOString()
     }
 
     // Include content query if filters are active
@@ -175,7 +176,7 @@ export function GenerateDigestDialog({
                 <Calendar className="h-4 w-4 text-muted-foreground" />
                 <span className="text-sm">
                   {periodStart && periodEnd
-                    ? `${format(new Date(periodStart), "MMM d")} - ${format(new Date(periodEnd), "MMM d, yyyy")}`
+                    ? `${formatUtcDay(periodStart, "MMM d")} - ${formatUtcDay(periodEnd, "MMM d, yyyy")}`
                     : "Default range"}
                 </span>
               </div>

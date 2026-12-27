@@ -17,6 +17,7 @@ import { useNewTabProps } from "@/hooks/use-pointer-hover"
 import { getContentSourceDisplay } from "@/lib/content-source-display"
 import { CONTENT_STATUS_DISPLAY } from "@/lib/content-status-display"
 import type { Content } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 export function ContentReader({ content }: { content: Content }) {
   const [showRawMarkdown, setShowRawMarkdown] = useState(false)
@@ -57,7 +58,7 @@ export function ContentReader({ content }: { content: Content }) {
           <div className="flex items-center gap-1.5">
             <span className="text-muted-foreground">Published:</span>
             <span>
-              {formatDistanceToNow(new Date(content.published_date), {
+              {formatDistanceToNow(parseUtc(content.published_date), {
                 addSuffix: true,
               })}
             </span>

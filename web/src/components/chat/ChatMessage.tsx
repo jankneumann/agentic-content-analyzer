@@ -13,6 +13,7 @@ import { User, Bot, Clock, Zap, Globe } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { CopyButton } from "@/components/ui/copy-button"
 import type { ChatMessage as ChatMessageType } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 interface ChatMessageProps {
   /** The message to display */
@@ -27,7 +28,7 @@ interface ChatMessageProps {
  * Format timestamp to relative or absolute time
  */
 function formatTimestamp(timestamp: string): string {
-  const date = new Date(timestamp)
+  const date = parseUtc(timestamp)
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)

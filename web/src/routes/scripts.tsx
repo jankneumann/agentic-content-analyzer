@@ -72,6 +72,7 @@ import {
 } from "@/components/generation"
 import type { ScriptListItem, DigestListItem, SortOrder } from "@/types"
 import type { ScriptFilters } from "@/lib/api/scripts"
+import { parseUtc } from "@/lib/dates"
 
 /**
  * Script detail type for display
@@ -681,7 +682,7 @@ function ScriptRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {script.created_at
-            ? formatDistanceToNow(new Date(script.created_at), { addSuffix: true })
+            ? formatDistanceToNow(parseUtc(script.created_at), { addSuffix: true })
             : "Unknown"}
         </span>
       </TableCell>

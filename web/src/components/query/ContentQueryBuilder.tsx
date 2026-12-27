@@ -68,7 +68,7 @@ export function ContentQueryBuilder({
     if (sourceTypes.length > 0) q.source_types = sourceTypes
     if (statuses.length > 0) q.statuses = statuses
     if (startDate) q.start_date = new Date(startDate).toISOString()
-    if (endDate) q.end_date = new Date(endDate + "T23:59:59").toISOString()
+    if (endDate) q.end_date = new Date(endDate + "T23:59:59Z").toISOString()
     if (search.trim()) q.search = search.trim()
     if (publication.trim()) q.publication_search = publication.trim()
     return q

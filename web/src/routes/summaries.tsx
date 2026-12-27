@@ -70,6 +70,7 @@ import {
   type SummaryGenerationParams,
 } from "@/components/generation"
 import type { SummaryFilters, SummaryListItem } from "@/types"
+import { parseUtc } from "@/lib/dates"
 
 export const SummariesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -492,7 +493,7 @@ function SummaryRow({
       <TableCell>
         <span className="text-sm text-muted-foreground">
           {summary.created_at
-            ? formatDistanceToNow(new Date(summary.created_at), { addSuffix: true })
+            ? formatDistanceToNow(parseUtc(summary.created_at), { addSuffix: true })
             : "Unknown"}
         </span>
       </TableCell>
