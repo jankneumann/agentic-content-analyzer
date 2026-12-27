@@ -600,6 +600,12 @@ Edit the proposed list on the page, then choose **Approve list**. Nothing else u
 - **Merge**: use it when two themes mean the same. The old address and all names lead to the remaining theme. This can't be undone.
 - **Remove**: takes the theme off the list and frees its names.
 
+### Theme Questions
+
+**Theme Questions** asks you which themes fit about 50 recent articles: about 100 yes/no questions, and 40 on which theme a name means. Several models then answer the same questions, and the one closest to your answers files articles from then on. Approve the theme list first, because the questions are about its themes.
+
+Every answer is saved at once, so you can stop and continue later, also on your phone. Once you have answered a question, the set stays as it is.
+
 ### Digests
 
 **Path**: `/digests`

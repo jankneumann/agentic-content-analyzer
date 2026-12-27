@@ -1,0 +1,178 @@
+"""Questions the reader answers so that matching models can be compared.
+
+Two kinds: does a theme fit an article, and which theme means the same as a
+free-text name. No model has answered any of them when the reader does.
+"""
+
+from __future__ import annotations
+
+import random
+from collections import defaultdict
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from src.models.content import Content
+from src.models.summary import Summary
+from src.models.theme_label import ThemeQuestion
+from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic, theme_name_key
+from src.services.theme_candidates import Candidate, ThemeIndex, free_text_themes
+from src.services.theme_list import (
+    ThemeConflictError,
+    ThemeListError,
+    ThemeListService,
+    ThemeNotFoundError,
+)
+
+ARTICLES = 50
+NAMES = 40
+# Ranks among the candidates: likely, unclear and unlikely themes. Each article
+# gets a question from two of the three. Themes further away would be a "no"
+# that every model gets right.
+BANDS = ((0, 3), (3, 10), (10, 20))
+
+PAIR_ANSWERS = ("yes", "no", "unsure")
+NAME_ANSWERS = ("theme", "none", "unsure")
+
+
+class ThemeLabelService:
+    """Prepare, read and answer the questions. Methods flush but don't commit."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    async def prepare(self, after: datetime, before: datetime) -> int:
+        """Draw questions from articles of a period. Returns how many there are.
+
+        Unanswered questions from before are replaced.
+        """
+        if self.db.query(ThemeQuestion.id).filter(ThemeQuestion.answer.isnot(None)).first():
+            raise ThemeConflictError(
+                "Some questions are answered already, so they can't be redrawn"
+            )
+        if not ThemeListService(self.db).has_approved_themes():
+            raise ThemeConflictError(
+                "Approve the theme list first; the questions are about its themes"
+            )
+        summaries = self._summaries(after, before)
+        if not summaries:
+            raise ThemeListError("There are no summaries in this period")
+
+        draw = random.Random(0)  # noqa: S311 - drawing a sample, not a secret
+        chosen = draw.sample(summaries, min(ARTICLES, len(summaries)))
+        index = await ThemeIndex.build(self.db, include_proposed=False)
+        questions: list[ThemeQuestion] = []
+        unknown: dict[str, tuple[int, str]] = {}
+        for number, summary in enumerate(chosen):
+            questions += _pairs(summary.content_id, await index.candidates(summary), number, draw)
+            for name in free_text_themes(summary):
+                # A name on the list is found by looking it up, which proves nothing.
+                if (key := theme_name_key(name)) not in index.known:
+                    unknown.setdefault(key, (summary.content_id, name))
+        names = list(unknown.values())
+        questions += [
+            ThemeQuestion(content_id=content_id, name=name)
+            for content_id, name in draw.sample(names, min(NAMES, len(names)))
+        ]
+
+        self.db.query(ThemeQuestion).delete()
+        self.db.add_all(questions)
+        self.db.flush()
+        return len(questions)
+
+    def read(self) -> dict[str, Any]:
+        """All questions, grouped by article."""
+        rows = (
+            self.db.query(ThemeQuestion, Topic)
+            .outerjoin(Topic, ThemeQuestion.topic_id == Topic.id)
+            # A theme that was merged or retired since can't be judged any more
+            .filter(ThemeQuestion.topic_id.is_(None) | Topic.status.not_in(HIDDEN_TOPIC_STATUSES))
+            .order_by(ThemeQuestion.id)
+            .all()
+        )
+        by_article: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        chosen = {q.answer_topic_id for q, _ in rows if q.answer_topic_id}
+        slugs = {
+            t.id: t.slug for t in self.db.query(Topic.id, Topic.slug).filter(Topic.id.in_(chosen))
+        }
+        for question, theme in rows:
+            by_article[question.content_id].append(
+                {
+                    "id": question.id,
+                    "theme": theme and {"name": theme.name, "definition": theme.definition},
+                    "name": question.name,
+                    "answer": question.answer,
+                    "answer_theme": slugs.get(question.answer_topic_id),
+                }
+            )
+        articles = [
+            {
+                "content_id": content.id,
+                "title": content.title,
+                "publication": content.publication,
+                "executive_summary": summary.executive_summary,
+                "insights": [i for i in summary.strategic_insights or [] if isinstance(i, str)],
+                "questions": by_article[content.id],
+            }
+            for summary, content in self._latest_summaries()
+            .filter(Content.id.in_(by_article))
+            .order_by(Content.id)
+        ]
+        shown = [question for article in articles for question in article["questions"]]
+        return {
+            "articles": articles,
+            "total": len(shown),
+            "answered": sum(question["answer"] is not None for question in shown),
+        }
+
+    def answer(self, question_id: int, answer: str, theme_slug: str | None = None) -> None:
+        question = self.db.get(ThemeQuestion, question_id)
+        if question is None:
+            raise ThemeNotFoundError("This question doesn't exist any more; reload the page")
+        allowed = PAIR_ANSWERS if question.name is None else NAME_ANSWERS
+        if answer not in allowed:
+            raise ThemeListError(f"Answer this question with {', '.join(allowed)}")
+        if (answer == "theme") != (theme_slug is not None):
+            raise ThemeListError("Name a theme with the answer 'theme', and only then")
+        theme = ThemeListService(self.db).get_theme(theme_slug) if theme_slug else None
+        question.answer = answer
+        question.answer_topic_id = theme.id if theme else None
+        question.answered_at = datetime.now(UTC)
+        self.db.flush()
+
+    def _latest_summaries(self) -> Any:
+        latest = self.db.query(func.max(Summary.id)).group_by(Summary.content_id)
+        return (
+            self.db.query(Summary, Content)
+            .join(Content, Summary.content_id == Content.id)
+            .filter(Summary.id.in_(latest))
+        )
+
+    def _summaries(self, after: datetime, before: datetime) -> list[Summary]:
+        published = func.coalesce(Content.published_date, Content.ingested_at)
+        rows = self._latest_summaries().filter(published >= after, published < before)
+        return [summary for summary, _ in rows.order_by(Summary.id)]
+
+
+def _pairs(
+    content_id: int, candidates: list[Candidate], number: int, draw: random.Random
+) -> list[ThemeQuestion]:
+    """One question from each band but one; the band left out rotates."""
+    pairs = []
+    for band, (first, last) in enumerate(BANDS):
+        members = candidates[first:last]
+        if band == number % len(BANDS) or not members:
+            continue
+        candidate = draw.choice(members)
+        pairs.append(
+            ThemeQuestion(
+                content_id=content_id,
+                topic_id=candidate.topic_id,
+                similarity=candidate.similarity,
+                stands_for=len(members),
+            )
+        )
+    draw.shuffle(pairs)  # The order must not give away which one is likely
+    return pairs

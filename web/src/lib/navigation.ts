@@ -23,6 +23,7 @@ import {
   Settings,
   CheckSquare,
   ClipboardList,
+  ListChecks,
   ListTree,
   Activity,
   type LucideIcon,
@@ -141,6 +142,12 @@ export const navigation: NavGroup[] = [
         href: "/theme-list",
         icon: ListTree,
         description: "Areas, groups and themes articles are filed under",
+      },
+      {
+        title: "Theme Questions",
+        href: "/theme-questions",
+        icon: ListChecks,
+        description: "Your answers for choosing the theme matching model",
       },
       {
         title: "Task History",
