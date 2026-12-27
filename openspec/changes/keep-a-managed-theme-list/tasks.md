@@ -4,12 +4,12 @@ Each numbered part is one pull request.
 
 ## 1. List and starting themes
 
-- [ ] 1.1 Migration and models: `topics.definition`, `topics.group_id`, status `proposed`, `theme_groups`, `topic_aliases` (filled from existing topics)
-- [ ] 1.2 One shared constant for hidden statuses; lint and health leave grouped themes alone (depends on 1.1)
-- [ ] 1.3 Service: create, rename, move, merge, retire themes; add, rename, move, delete groups; approve the list; tests on real PostgreSQL (depends on 1.1)
-- [ ] 1.4 API routes for 1.3 (depends on 1.3)
-- [ ] 1.5 `aca kb propose-themes`: cluster existing free-text themes into a proposed list with areas, groups and themes (depends on 1.3)
-- [ ] 1.6 Theme list page: edit the tree and approve; check it in the running app on desktop and phone size (depends on 1.4)
+- [x] 1.1 Migration and models: `topics.definition`, `topics.group_id`, status `proposed`, `theme_groups`, `topic_aliases` (filled from existing topics)
+- [x] 1.2 One shared constant for hidden statuses; lint and health leave themes on the list alone; compiling finds topics by all their names (depends on 1.1)
+- [x] 1.3 Service: create, rename, move, merge (evidence, notes, references), retire, restore themes; add, rename, move, delete groups; approve the list; tests on real PostgreSQL (depends on 1.1)
+- [x] 1.4 API routes for 1.3 (depends on 1.3)
+- [x] 1.5 `aca kb propose-themes`: cluster existing free-text themes into a proposed list with areas, groups and themes (depends on 1.3)
+- [x] 1.6 Theme list page: edit the tree and approve; check it in the running app on desktop and phone size (depends on 1.4)
 - [ ] 1.7 Reader edits and approves the list
 
 ## 2. Model comparison

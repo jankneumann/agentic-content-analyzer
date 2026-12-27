@@ -17,6 +17,7 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 |---|---|---|
 | `topics.definition` | 1 | One or two sentences: what belongs, what doesn't. The model judges against this, not the name alone. |
 | `topics.group_id` | 1 | The group a theme belongs to. |
+| `topics.on_theme_list` | 1 | The reader manages this topic as a theme. Stays set when it has no group. |
 | `TopicStatus.PROPOSED` | 1 | A theme not yet confirmed. Shown only on the theme list page. |
 | table `theme_groups` (`name`, `area_id`, `position`) | 1 | Areas (`area_id` empty) and groups. |
 | table `topic_aliases` (`name_key` unique, `name`, `topic_id`) | 1 | All names of a theme, its own included. `name_key` is lower case with punctuation and extra spaces removed; `+` and `#` stay, so "C++" and "C" differ. |
@@ -28,8 +29,11 @@ A table for matches instead of the JSON lists because filtering, counting and me
 **Existing code that reads `topics`:**
 
 - Seven places hide `archived` and `merged` by naming them. They get one shared constant that also contains `proposed`.
-- `kb lint --fix` archives topics without evidence, and `kb health --fix` marks old ones stale. Themes with a group were put there by the reader, so both leave them alone.
-- Names are changed in one service function, also for the existing `/kb/topics` routes, so names and aliases can't drift apart. A name that belongs to another theme is refused with a hint to merge; names of archived themes are free.
+- `kb lint --fix` archives topics without evidence, and `kb health --fix` marks old ones stale. Both leave themes on the list alone, with or without a group. Themes nothing was written about yet are not compiled, exported or checked.
+- Names are changed in one service function, also for the existing `/kb/topics` routes, so names and aliases can't drift apart. A name that belongs to another theme is refused with a hint to merge; names of archived themes are free, and restoring one needs its name to be free again.
+- Compiling articles finds a topic by any of its names and follows merges, so an old name doesn't create the theme again. Proposed themes are not used.
+- Merging moves evidence, notes and references in part 1; matches follow in part 3.
+- If two existing topics have the same name, the older one gets it and both stay. The reader can merge them.
 
 ### 2. Three levels, matched only at the lowest
 
@@ -39,10 +43,10 @@ A table for matches instead of the JSON lists because filtering, counting and me
 | Group | 20 to 30 | Agents |
 | Theme | 60 to 100 | Agent evaluation |
 
-- Areas and groups have their own table, not rows in `topics`: compiling articles, health checks, search and the Obsidian export treat every topic as an article. An area has groups, a group has themes; the foreign keys allow nothing else.
+- Areas and groups have their own table, not rows in `topics`: compiling articles, health checks, search and the Obsidian export treat every topic as an article. An area has groups, a group has themes. The service refuses anything else, because the foreign keys alone would allow a theme directly in an area.
 - **Articles are matched to themes only.** Groups and areas follow from the parents, so the levels can't contradict each other, and moving a theme needs no new model calls.
 - An article counts once per group and area, even when several of its themes belong there.
-- Each theme has one parent. A theme that fits two groups goes where the reader would look first; the other link is stored in `related_topic_ids`.
+- Each theme has one parent. A theme that fits two groups goes where the reader would look first.
 - Areas and groups change only by the reader's decision. A proposed theme comes with a suggested group, which the reader can change. If no group fits, it is shown under "Not grouped yet" rather than forced into one.
 - The numbers are targets for the starting list, not limits. "As appropriate" wins: an area with a single group is fine.
 - The existing `category` column holds eight fixed values (`ml_ai`, `security`, ...). It stays for theme analysis until that uses the areas, then it is removed.
@@ -96,7 +100,7 @@ The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, me
 1. Collect the free-text themes of the 10 to 25 December summaries.
 2. Names that differ only in spelling become one, close ones (embedding) a cluster. This only shortens the input.
 3. Sonnet 5.6 gets up to 300 clusters with their names, number of articles and publications, and returns areas, groups and themes with definitions, and which clusters belong to each theme. The names in those clusters become the theme's other names. Clusters it leaves out are counted in the output, not lost: part 3 matches those articles.
-4. The reader edits the result on the theme list page. Nothing is active before that.
+4. The reader edits the result on the theme list page. Nothing is active before that. A topic that already exists under the same name stays and takes over the place, definition and names of the proposed theme.
 5. Match the December articles against the approved list (part 3).
 
 This is a one-off maintenance command, `aca kb propose-themes`, run on the host like `aca manage backfill-chunks`. It is not a workflow and gets no operation type. It refuses to run when a list exists; `--replace` discards a list only while nothing in it is approved.

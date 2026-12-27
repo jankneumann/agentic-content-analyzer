@@ -70,7 +70,7 @@ The system SHALL NOT change a match or theme decision made by the reader through
 - **AND** nothing is changed
 
 #### Scenario: Automatic clean-up
-- **WHEN** the knowledge base clean-up runs and a theme in a group has no articles yet
+- **WHEN** the knowledge base clean-up runs and a theme on the list has no articles yet, with or without a group
 - **THEN** the theme stays on the list
 
 ### Requirement: The reader approves the starting list
