@@ -37,7 +37,7 @@ def article_text(title: str, summary: Summary) -> str:
 
 def fit_question(theme: Theme) -> str:
     return (
-        f"Is the theme {theme.described} a main subject of this article? "
+        f"Is a substantial part of this article about the theme {theme.described}? "
         "A passing mention is not enough."
     )
 

@@ -215,6 +215,7 @@ def client(db_session) -> Generator[AuthenticatedTestClient, None, None]:
         *API_GET_DB_TARGETS,
         "src.services.script_review_service.get_db",
         "src.services.content_query.get_db",
+        "src.services.article_types.get_db",
     ]
 
     # Use ExitStack to avoid exceeding Python's static nesting limit (20)

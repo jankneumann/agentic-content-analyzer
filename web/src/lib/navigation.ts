@@ -25,6 +25,7 @@ import {
   ClipboardList,
   ListChecks,
   ListTree,
+  Newspaper,
   Activity,
   type LucideIcon,
 } from "lucide-react"
@@ -142,6 +143,12 @@ export const navigation: NavGroup[] = [
         href: "/theme-list",
         icon: ListTree,
         description: "Areas, groups and themes articles are filed under",
+      },
+      {
+        title: "Article Types",
+        href: "/article-types",
+        icon: Newspaper,
+        description: "Which newsletters are single articles or news collections",
       },
       {
         title: "Theme Questions",

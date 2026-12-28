@@ -240,7 +240,8 @@ claude-haiku-5-5:           # summaries
 
 `LLMRouter.decide(model, text, questions)` answers up to 64 yes/no questions
 about one text, each with the probability of "yes". Changing the model is a
-configuration change (`MODEL_THEME_MATCHING`, or **Settings → Models**).
+configuration change (`MODEL_THEME_MATCHING`, `MODEL_ARTICLE_TYPE`, or
+**Settings → Models**).
 
 | Model | Provider | Key |
 |---|---|---|
@@ -257,8 +258,8 @@ made-up text and shows which keys work.
 - Refused or missing answers are listed in `unanswered`. **They never mean "no".**
 - Clef shortens long input without an error, so a request that might not fit is
   not sent.
-- Models marked `decision_only` can't write text. Only the `theme_matching` step
-  accepts them.
+- Models marked `decision_only` can't write text. Only the `theme_matching`
+  and `article_type` steps accept them.
 - Probabilities of two models aren't on the same scale. Check `model` on the
   result before applying a threshold, because a fallback may have answered.
 

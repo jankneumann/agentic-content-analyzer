@@ -5,6 +5,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from src.models.article_type import ContentType
+from src.models.content import ContentSource
 from src.models.summary import Summary
 from src.models.theme_label import ThemeQuestion
 from src.models.topic import TopicStatus
@@ -47,8 +49,11 @@ def themes(db_session):
     return made
 
 
-def article(names, text="About n0", day=12, **content):
-    content = ContentFactory(published_date=datetime(2026, 12, day), **content)
+def article(names, text="About n0", day=12, source_type=ContentSource.PODCAST, **content):
+    """An article that is single because of its source, unless told otherwise."""
+    content = ContentFactory(
+        published_date=datetime(2026, 12, day), source_type=source_type, **content
+    )
     return SummaryFactory(content=content, key_themes=names, executive_summary=text)
 
 
@@ -185,4 +190,28 @@ async def test_an_approved_list_and_summaries_are_needed(db_session):
     ThemeListService(db_session).create_theme("Theme n1", status=TopicStatus.ACTIVE)
     db_session.flush()
     with pytest.raises(ThemeListError, match="no summaries"):
+        await service.prepare(AFTER, BEFORE)
+
+
+@pytest.mark.asyncio
+async def test_only_single_articles_get_questions(db_session, themes):
+    letters = [article([f"Subject n{i}"], source_type=ContentSource.GMAIL) for i in range(3)]
+    service = ThemeLabelService(db_session)
+    with pytest.raises(ThemeConflictError, match="3 of 3 are open"):
+        await service.prepare(AFTER, BEFORE)
+
+    said = [(0.1, 0.9), (0.9, 0.1), (0.9, 0.9)]  # Single, aggregator, mixed
+    db_session.add_all(
+        ContentType(content_id=s.content_id, collects=c, own_article=o, model="m")
+        for s, (c, o) in zip(letters, said, strict=True)
+    )
+    db_session.flush()
+    await service.prepare(AFTER, BEFORE)
+    assert {q.content_id for q in db_session.query(ThemeQuestion)} == {letters[0].content_id}
+
+    db_session.query(ContentType).filter_by(content_id=letters[0].content_id).update(
+        {"reader_type": "aggregator"}
+    )
+    db_session.expire_all()
+    with pytest.raises(ThemeListError, match="no single articles"):
         await service.prepare(AFTER, BEFORE)
