@@ -10,11 +10,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import zip_longest
 from typing import Any
 
 from sqlalchemy import func
@@ -54,12 +56,14 @@ QUESTIONS = {
     "own_article": ("Does this contain a developed article or analysis of its own on one subject?"),
 }
 
-TO_CHECK = 40  # Articles the reader checks
+# Articles the reader checks: drawn by how unsure the model is, and any others
+UNCLEAR = 30
+OTHERS = 10
+SURE = 0.8  # From this probability of either answer, the model counts as sure
 BATCH = 24  # Articles in one request, so that it ends before a browser gives up
 _PARALLEL = 6
-_MAX_HEADINGS = 40
-_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$", re.MULTILINE)
-_LINK = re.compile(r"https?://[^\s)>\"\]]+")
+_MAX_CHARACTERS = 40_000  # Enough to see how an issue is built
+_LINK = re.compile(r"(https?://[^\s/)>\"\]]+)[^\s)>\"\]]*")
 
 
 @dataclass(frozen=True)
@@ -78,6 +82,11 @@ class _Rated:
     content: Content
     model_type: ArticleType
     reader_type: str | None
+    doubt: float  # 0 when the model is certain, 1 when it can't tell
+
+    @property
+    def sure(self) -> bool:
+        return self.doubt <= 2 * (1 - SURE) + 1e-9
 
     @property
     def wrong(self) -> bool:
@@ -90,18 +99,23 @@ def model_type(collects: float, own_article: float) -> ArticleType:
     return ArticleType.MIXED if own_article >= 0.5 else ArticleType.AGGREGATOR
 
 
-def type_input(content: Content, summary: Summary) -> str:
-    """What the model reads of an article."""
+def doubt(collects: float, own_article: float) -> float:
+    """How close the answers that decide the type are to 50%."""
+    deciding = [collects] if collects < 0.5 else [collects, own_article]
+    return max(1 - 2 * abs(probability - 0.5) for probability in deciding)
+
+
+def type_input(content: Content) -> str:
+    """What the model reads of an article: the text, because a summary hides how it is built."""
     text = content.markdown_content or ""
-    links = content.links_json or _LINK.findall(text)
     return json.dumps(
         {
             "title": content.title,
             "publication": content.publication,
-            "summary": summary.executive_summary,
-            "headings": [h[:200] for h in _HEADING.findall(text)[:_MAX_HEADINGS]],
-            "number_of_links": len(set(links)),
+            "number_of_links": len({link[0] for link in _LINK.finditer(text)}),
             "number_of_words": len(text.split()),
+            # Tracking addresses can be longer than the text around them
+            "text": _LINK.sub(r"\1", text)[:_MAX_CHARACTERS],
         },
         ensure_ascii=False,
     )
@@ -153,13 +167,19 @@ class ArticleTypeService:
         for summary, content in rows:
             answer = known.get(content.id)
             kind = _type(content, answer, always)
-            still_open += kind is None
+            still_open += _needs_model(content, answer, always)
             if content.source_type in SINGLE_SOURCES:
                 continue
             said = _said(answer)
             article = None
             if answer is not None and said is not None:
-                article = _Rated(summary, content, said, answer.reader_type)
+                article = _Rated(
+                    summary,
+                    content,
+                    said,
+                    answer.reader_type,
+                    doubt(answer.collects, answer.own_article),
+                )
                 rated.append(article)
             if not content.publication:
                 continue
@@ -184,8 +204,9 @@ class ArticleTypeService:
         return {
             "articles": len(rows),
             "open": still_open,
-            "checked": sum(r.reader_type is not None for r in rated),
-            "wrong": sum(r.wrong for r in rated),
+            "model_types": Counter(r.model_type.value for r in rated),
+            "sure": _errors(r for r in rated if r.sure),
+            "unsure": _errors(r for r in rated if not r.sure),
             "to_check": [
                 {
                     "content_id": r.content.id,
@@ -224,6 +245,21 @@ class ArticleTypeService:
         self.db.merge(PublicationType(publication=publication, type=kind.value))
         self.db.flush()
 
+    def forget_answers(self, after: datetime, before: datetime) -> None:
+        """Drop what a model said about a period, so that it is asked again."""
+        ids = [content.id for _, content in summarized_articles(self.db, after, before)]
+        self.db.query(ContentType).filter(ContentType.content_id.in_(ids)).update(
+            {"collects": None, "own_article": None, "model": None}, synchronize_session=False
+        )
+        self.db.expire_all()
+
+    def waiting(self, after: datetime, before: datetime) -> list[Content]:
+        """The articles of a period a model still has to answer."""
+        contents = [content for _, content in summarized_articles(self.db, after, before)]
+        known = self._known(contents)
+        always = self._always()
+        return [c for c in contents if _needs_model(c, known.get(c.id), always)]
+
     def _known(self, contents: Iterable[Content]) -> dict[int, ContentType]:
         ids = [content.id for content in contents]
         rows = self.db.query(ContentType).filter(ContentType.content_id.in_(ids))
@@ -234,17 +270,23 @@ class ArticleTypeService:
 
 
 async def recognize_types(
-    after: datetime, before: datetime, router: LLMRouter | None = None
+    after: datetime,
+    before: datetime,
+    router: LLMRouter | None = None,
+    again: bool = False,
 ) -> Recognized:
-    """Ask the model about articles of a period without a type, ``BATCH`` at most.
+    """Ask the model about articles of a period it hasn't answered yet, ``BATCH`` at most.
 
     An article the model couldn't answer stays open, and the next call tries it again.
+    ``again`` first drops all answers of the period. The reader's types always stay.
     """
     with get_db() as db:
-        rows = summarized_articles(db, after, before)
-        types = ArticleTypeService(db).types(content for _, content in rows)
-        waiting = [(s, c) for s, c in rows if types[c.id] is None]
-        inputs = {c.id: type_input(c, s) for s, c in waiting[:BATCH]}
+        service = ArticleTypeService(db)
+        if again:
+            service.forget_answers(after, before)
+            db.commit()
+        waiting = service.waiting(after, before)
+        inputs = {content.id: type_input(content) for content in waiting[:BATCH]}
     if not inputs:
         return Recognized(0, 0, 0, None)
 
@@ -304,6 +346,22 @@ def _said(answer: ContentType | None) -> ArticleType | None:
     return model_type(answer.collects, answer.own_article)
 
 
+def _needs_model(
+    content: Content, answer: ContentType | None, always: dict[str, ArticleType]
+) -> bool:
+    """Also true for an article the reader decided: the model's errors are counted by it."""
+    return (
+        content.source_type not in SINGLE_SOURCES
+        and content.publication not in always
+        and _said(answer) is None
+    )
+
+
+def _errors(rated: Iterable[_Rated]) -> dict[str, int]:
+    checked = [r for r in rated if r.reader_type is not None]
+    return {"checked": len(checked), "wrong": sum(r.wrong for r in checked)}
+
+
 def _type(
     content: Content, answer: ContentType | None, always: dict[str, ArticleType]
 ) -> ArticleType | None:
@@ -317,8 +375,27 @@ def _type(
 
 
 def _sample(rated: Sequence[_Rated]) -> list[_Rated]:
-    """The checked articles, filled up to ``TO_CHECK`` in an order that is random but fixed."""
-    shuffled = sorted(rated, key=lambda r: hashlib.sha256(str(r.content.id).encode()).digest())
-    room = max(TO_CHECK - sum(r.reader_type is not None for r in rated), 0)
-    unchecked = [r.content.id for r in shuffled if r.reader_type is None][:room]
-    return [r for r in shuffled if r.reader_type is not None or r.content.id in unchecked]
+    """What the reader should check: mostly unclear articles, with some others between them.
+
+    The choice depends on the articles and the model's answers only, so checking an
+    article doesn't change it. Articles checked earlier are added at the end.
+    """
+
+    def chance(r: _Rated) -> float:  # Random, but the same every time
+        digest = hashlib.sha256(str(r.content.id).encode()).digest()
+        return (int.from_bytes(digest[:8]) + 1) / (2**64 + 1)
+
+    # Weighted drawing without replacement: the more unsure, the more likely
+    by_doubt = sorted(rated, key=lambda r: math.log(chance(r)) / max(r.doubt, 1e-6), reverse=True)
+    unclear, rest = by_doubt[:UNCLEAR], sorted(by_doubt[UNCLEAR:], key=chance)
+    of_each_type = [[r for r in rest if r.model_type is kind] for kind in ArticleType]
+    others = [r for row in zip_longest(*of_each_type) for r in row if r][:OTHERS]
+
+    shown = []
+    every = UNCLEAR // OTHERS
+    for number, article in enumerate(unclear, start=1):
+        shown.append(article)
+        if number % every == 0 and others:
+            shown.append(others.pop(0))
+    ids = {r.content.id for r in shown}
+    return shown + [r for r in rated if r.reader_type and r.content.id not in ids]

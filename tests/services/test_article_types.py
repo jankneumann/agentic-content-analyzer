@@ -1,6 +1,7 @@
 """Recognizing article types, on real PostgreSQL with a stubbed model."""
 
 import json
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -117,11 +118,14 @@ async def test_a_request_is_limited(db, monkeypatch):
 
 
 def test_what_the_model_reads(db):
-    text = "# One\n\ntext https://a.example/x\n\n## Two ##\n\n[b](https://b.example) https://a.example/x"
-    content = article("t", markdown_content=text, links_json=None)
-    said = json.loads(at.type_input(content, content.summaries[0]))
-    assert said["headings"] == ["One", "Two"]
+    text = "# One\n\n[a](https://a.example/x?y=1) [b](https://b.example) https://a.example/x?y=1"
+    said = json.loads(at.type_input(article("t", markdown_content=text)))
+    assert (
+        said["text"] == "# One\n\n[a](https://a.example) [b](https://b.example) https://a.example"
+    )
     assert said["number_of_links"] == 2
+    long = json.loads(at.type_input(article("t", markdown_content="word " * 50_000)))
+    assert (len(long["text"]), long["number_of_words"]) == (at._MAX_CHARACTERS, 50_000)
 
 
 @pytest.mark.asyncio
@@ -130,7 +134,7 @@ async def test_the_reader_wins(db):
     first, second = article("news"), article("news")
     service.set_type(first.id, SINGLE)  # Before any model said something
     assert types(db, first, second) == [SINGLE, None]
-    assert service.read(*PERIOD)["checked"] == 0  # There is no answer to check yet
+    assert service.read(*PERIOD)["sure"]["checked"] == 0  # There is no answer to check yet
 
     service.set_publication("Daily", MIXED)
     router = Router()
@@ -159,7 +163,7 @@ def test_a_new_answer_keeps_the_readers_type(db):
     answer = {"content_id": content.id, "collects": 0.9, "own_article": 0.1, "model": "m"}
     at._store(db, [answer, {**answer, "content_id": 999_999}])  # The second was deleted
     assert types(db, content) == [SINGLE]
-    assert service.read(*PERIOD)["wrong"] == 1
+    assert service.read(*PERIOD)["sure"] == {"checked": 1, "wrong": 1}
 
 
 @pytest.mark.asyncio
@@ -174,7 +178,9 @@ async def test_errors_are_counted_by_publication(db):
     service.set_type(daily[1].id, MIXED)
 
     read = service.read(*PERIOD)
-    assert (read["articles"], read["open"], read["checked"], read["wrong"]) == (6, 0, 2, 1)
+    assert (read["articles"], read["open"]) == (6, 0)
+    assert read["sure"] == {"checked": 2, "wrong": 1}
+    assert read["model_types"] == {"aggregator": 3, "single": 2}
     assert len(read["to_check"]) == 5
     first, second = read["publications"]  # Videos need no decision
     assert (first["publication"], first["checked"], first["wrong"]) == ("Daily", 2, 1)
@@ -182,14 +188,64 @@ async def test_errors_are_counted_by_publication(db):
     assert second["publication"] == "Weekly"
 
 
-@pytest.mark.asyncio
-async def test_checking_does_not_change_which_articles_are_shown(db, monkeypatch):
-    monkeypatch.setattr(at, "TO_CHECK", 4)
-    for _ in range(10):
-        article("news")
-    await at.recognize_types(*PERIOD, Router())
+def rate(db, collects, own_article=0.1):
+    content = article("t")
+    db.add(
+        ContentType(content_id=content.id, collects=collects, own_article=own_article, model="m")
+    )
+    db.flush()
+    return content.id
+
+
+@pytest.mark.parametrize(
+    ("collects", "own", "doubt"),
+    [(0.5, 0.0, 1), (0.1, 0.5, 0.2), (0.9, 0.5, 1), (0.9, 0.0, 0.2), (1.0, 1.0, 0)],
+)
+def test_doubt_counts_only_the_deciding_answers(collects, own, doubt):
+    assert at.doubt(collects, own) == pytest.approx(doubt)
+
+
+def test_the_reader_mostly_checks_unclear_articles(db):
+    unclear = {rate(db, 0.55) for _ in range(20)}
+    collections = {rate(db, 0.99) for _ in range(8)}
+    clear = {rate(db, 0.01) for _ in range(80)}
+    shown = [a["content_id"] for a in at.ArticleTypeService(db).read(*PERIOD)["to_check"]]
+    assert len(set(shown)) == len(shown) == at.UNCLEAR + at.OTHERS
+    assert unclear <= set(shown)
+    # The rest covers every type the model saw, however rare
+    assert collections & set(shown) and clear & set(shown)
+    assert len(unclear & set(shown[:12])) >= 8  # Early ones matter most
+
+
+def test_checking_does_not_change_which_articles_are_shown(db, monkeypatch):
+    monkeypatch.setattr(at, "UNCLEAR", 4)
+    monkeypatch.setattr(at, "OTHERS", 2)
+    everything = {rate(db, i / 20) for i in range(20)}
     service = at.ArticleTypeService(db)
     before = [a["content_id"] for a in service.read(*PERIOD)["to_check"]]
-    assert len(before) == 4
-    service.set_type(before[1], SINGLE)
+    assert len(before) == 6
+    service.set_type(before[1], MIXED)
     assert [a["content_id"] for a in service.read(*PERIOD)["to_check"]] == before
+
+    other = min(everything - set(before))
+    service.set_type(other, MIXED)  # Checked in an earlier selection
+    read = service.read(*PERIOD)
+    assert [a["content_id"] for a in read["to_check"]] == [*before, other]
+    assert read["sure"]["checked"] + read["unsure"]["checked"] == 2
+
+
+@pytest.mark.asyncio
+async def test_recognizing_again_keeps_the_readers_types(db):
+    first, second = article("news"), article("news")
+    router = Router()
+    await at.recognize_types(*PERIOD, router)
+    service = at.ArticleTypeService(db)
+    service.set_type(first.id, SINGLE)
+    first.title = second.title = "essay"
+    db.flush()
+
+    result = await at.recognize_types(*PERIOD, router, again=True)
+    assert (result.recognized, result.open, len(router.asked)) == (2, 0, 4)
+    assert types(db, first, second) == [SINGLE, SINGLE]
+    assert service.read(*PERIOD)["sure"] == {"checked": 1, "wrong": 0}
+    assert Counter(service.read(*PERIOD)["model_types"]) == {"single": 2}

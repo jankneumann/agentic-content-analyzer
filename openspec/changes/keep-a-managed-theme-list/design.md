@@ -117,7 +117,7 @@ The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, me
 
 A newsletter that collects news has no single theme. Matching the whole issue gives a vague mix and hides who wrote the original.
 
-**Recognize the type (decision model).** Two yes/no questions per issue, sent with title, publication, summary, headings, and the number of links and words:
+**Recognize the type (decision model).** Two yes/no questions per issue, sent with title, publication, the number of links and words, and the text itself (the first 40,000 characters, link addresses cut to the website). A summary reads like one article even when the issue is a collection, so neither the model nor the reader can judge by it:
 
 - `collects`: "Does this consist mainly of separate items on different subjects, each pointing to a source elsewhere?"
 - `own_article`: "Does this contain a developed article or analysis of its own on one subject?"
@@ -130,7 +130,7 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 
 - The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
 - An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model. The issue wins over the publication.
-- Until `themes.match` exists, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types, drawn at random, and sees the errors per publication.
+- Until `themes.match` exists, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types with the full article at hand, and sees the errors per publication. 30 are drawn weighted by how close the model's answers are to 50%, 10 from the rest across all types. Errors are shown apart for sure (80% or more) and unsure answers, because the sample holds more unclear articles than there are.
 - Theme questions can't be drawn while more than 10% of the articles have no type.
 - Papers, videos, podcasts and single posts are `single` without a question.
 - An email that only teases one article behind a link is `single` for now. The run counts them, so they can be handled later if there are many.
@@ -263,6 +263,8 @@ The model is set in configuration as step `theme_matching`, with the existing fa
 ### Privacy
 
 Summaries, including those of paid newsletters, go to every provider in the comparison. OpenAI and Google already receive content from this app; TypeSafe and Cloudflare are new. The reader agreed to TypeSafe on 27 December 2026 and named Cloudflare's Clef as a candidate the same day. TypeSafe states it doesn't train on customer data; a standard retention period was not found. Daily use sends summaries only to the chosen model and its fallbacks.
+
+Recognizing the type sends the article text to the model of the step `article_type` (OpenAI by default). OpenAI already gets article texts when it stands in for the summary model.
 
 Keys are stored in OpenBao as `typesafe_api_key`, `cloudflare_api_token` and `cloudflare_account_id`. The seeding script and the renderer accept only names they know, so both are extended first (task 2.1). A candidate without a key is skipped and named in the report.
 
