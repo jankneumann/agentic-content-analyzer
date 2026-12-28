@@ -21,8 +21,12 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 | `TopicStatus.PROPOSED` | 1 | A theme not yet confirmed. Shown only on the theme list page. |
 | table `theme_groups` (`name`, `area_id`, `position`) | 1 | Areas (`area_id` empty) and groups. |
 | table `topic_aliases` (`name_key` unique, `name`, `topic_id`) | 1 | All names of a theme, its own included. `name_key` is lower case with punctuation and extra spaces removed; `+` and `#` stay, so "C++" and "C" differ. |
-| table `content_topics` (`content_id`, `topic_id`, unique pair) | 3 | The match: `probability`, `state` (`attached`, `review`, `rejected`), `decided_by` (`model`, `reader`), `model`, `created_at`. |
-| table `theme_match_runs` (`content_id` unique) | 3 | Whether an article was matched, when, and the last error. |
+| table `content_types` (`content_id` unique) | 3 | `single`, `aggregator` or `mixed`, with the two probabilities, `decided_by` and `model`. |
+| table `content_sections` | 3 | A section of an aggregator: `content_id`, `position`, `text_hash` (unique per issue), heading, text, gist, free-text themes and `reference_id`. The link, its target and the fetch state stay in `content_references`, which has them already. |
+| table `theme_judgments` (`content_id` or `section_id`, `topic_id`) | 3 | Every judged theme with `probability` and `model`, plus `reader_decision` (`accepted`, `rejected` or empty). |
+| table `theme_match_runs` (`content_id` or `section_id`) | 3 | Whether an article or section was matched, when, and the last error. |
+
+In the last two tables exactly one of `content_id` and `section_id` is set (check constraint), each with its own partial unique index. States are text with check constraints, not PostgreSQL enums.
 
 A table for matches instead of the JSON lists because filtering, counting and merging need it. It is added when something writes it.
 
@@ -44,7 +48,7 @@ A table for matches instead of the JSON lists because filtering, counting and me
 | Theme | 60 to 100 | Agent evaluation |
 
 - Areas and groups have their own table, not rows in `topics`: compiling articles, health checks, search and the Obsidian export treat every topic as an article. An area has groups, a group has themes. The service refuses anything else, because the foreign keys alone would allow a theme directly in an area.
-- **Articles are matched to themes only.** Groups and areas follow from the parents, so the levels can't contradict each other, and moving a theme needs no new model calls.
+- **Articles and sections are matched to themes only.** Groups and areas follow from the parents, so the levels can't contradict each other, and moving a theme needs no new model calls.
 - An article counts once per group and area, even when several of its themes belong there.
 - Each theme has one parent. A theme that fits two groups goes where the reader would look first.
 - Areas and groups change only by the reader's decision. A proposed theme comes with a suggested group, which the reader can change. If no group fits, it is shown under "Not grouped yet" rather than forced into one.
@@ -54,6 +58,8 @@ A table for matches instead of the JSON lists because filtering, counting and me
 In the web app, filters and the Themes view show the levels as a tree. Choosing a group or an area includes everything below it.
 
 ### 3. Match in three steps
+
+This describes one text: a single-topic article, or a section whose original can't be read. Section 9 explains how aggregators are divided first.
 
 1. **Known names (code).** A summary's free-text theme that equals a theme name or alias gives a candidate.
 2. **Find candidates (local embeddings).** For each free-text theme, the 5 nearest themes by name, alias and definition; for the executive summary, the 5 nearest. Merged, at most 20. This step only has to include the right theme, not rank it. Proposed themes are candidates too.
@@ -69,20 +75,31 @@ Known names still go through the judgment: "Agents" in an article on estate agen
 |---|---|
 | 0.7 or more | Attached |
 | 0.3 to 0.7 | On the review list, not shown as a theme |
-| below 0.3 | Not stored |
+| below 0.3 | Not shown |
 
 These are starting values. The comparison sets the final ones.
 
+**Every judged probability is stored; the result is worked out when reading.** Changed thresholds, limits or a new model's thresholds then apply at once and without new model calls. Each row is read with the thresholds of the model that produced it.
+
+**Several themes with weights.** Each candidate is a separate yes/no question, so an article can fit several themes well. One question with all themes as options would not work here: its probabilities add up to 1, so two themes that both fit would get about 0.5 each and look unclear.
+
+- The question becomes "Is a substantial part of this article about the theme ...? A passing mention is not enough." The present wording, "a main subject", allows only one to three themes, and the limits below would mean nothing. It has to change before the reader labels, because labels and models must answer the same question.
+- The probability is the weight of the match. It says how sure the model is that the theme fits, not how much of the text is about it.
+- At most 10 themes are attached to an article and at most 5 to a section text, the most probable first. Both are settings and upper limits, not targets.
+- Themes the reader accepted are always attached and take up places first.
+- **Number of articles** for a theme, group or area: each article counts once.
+- **Share of attention** (trends, `ri-06`): an article is divided among its themes by `probability / sum of its attached probabilities`, so eight themes don't make it count eight times.
+
 ### 5. New themes
 
-A free-text theme with "none" at 0.7 or more becomes a proposal, with a definition written by the summary model. A proposal becomes active when an article from a *different publication* matches it, or when the reader approves it. One newsletter repeating itself is not enough. A proposal without a second match for 30 days is archived.
+A free-text theme with "none" at 0.7 or more becomes a proposal, with a definition written by the summary model. A proposal becomes active when an article from a *different publication* matches it, or when the reader approves it. One newsletter repeating itself is not enough, and neither are two newsletters linking to the same original, nor a match on a section text. A proposal without a second match for 30 days is archived.
 
 Articles are matched one at a time, so a proposal from one article is already a candidate for the next. Ten articles about one launch then give one proposal.
 
 ### 6. Reader decisions win
 
 - A pair the reader accepted or rejected is never changed by the model.
-- Merge: matches and aliases move to the remaining theme, the old one keeps `merged_into_id`, and its address leads to the new one.
+- Merge: if both themes were judged for the same article, a reader decision wins over the model, "accepted" over "rejected", and otherwise the higher probability stays. Matches and aliases move to the remaining theme, the old one keeps `merged_into_id`, and its address leads to the new one.
 - Split (part 3, needs matching): the reader names the new themes, and the articles of the old one are matched again against those only.
 - Rename: the old name becomes an alias.
 - Move: the theme gets another group; its matches stay as they are.
@@ -94,6 +111,61 @@ Matching is a separate step after summarization, one transaction per article. If
 ### 8. Same functions everywhere
 
 The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, merge and split). `aca kb` commands and the MCP tools call the API, apart from the one-off command below. Every route needs the admin key or a login, as the existing `/kb` routes do.
+
+### 9. Aggregators: match the originals, not the issue
+
+A newsletter that collects news has no single theme. Matching the whole issue gives a vague mix and hides who wrote the original.
+
+**Recognize the type (decision model).** Two yes/no questions per issue, sent with title, publication, summary, headings and the number of links:
+
+- `collects`: "Does this consist mainly of separate items on different subjects, each pointing to a source elsewhere?"
+- `own_article`: "Does this contain a developed article or analysis of its own on one subject?"
+
+| `collects` | `own_article` | Type | What is matched |
+|---|---|---|---|
+| no | any | `single` | The article |
+| yes | no | `aggregator` | Its sections or their originals |
+| yes | yes | `mixed` | Its own article, and its sections or their originals |
+
+- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use.
+- An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model.
+- Papers, videos, podcasts and single posts are `single` without a question.
+- An email that only teases one article behind a link is `single` for now. The run counts them, so they can be handled later if there are many.
+
+**Split into sections.** Code divides the stored text into numbered blocks and numbered links. The summary model returns for each section the block numbers, the number of the main link, a gist of one or two sentences and one to three free-text themes. Text and link are taken by number from the stored issue, so the model can't invent them, and repeated or reworded text can't lose a section.
+
+- Advertising, job offers, event notices and links to the newsletter itself are left out.
+- At most 40 sections per issue. The run records how many links were assigned to a section and how many blocks were left over.
+- A section is identified by its text, not its position, so splitting again keeps the reader's decisions.
+- Gist and free-text themes give a section the same input as a summary, so candidate search works the same way.
+
+**Stage 1: match the section text.** This works without fetching anything and gives aggregators useful themes early. Thresholds measured on summaries are unproven for such short texts, so section matches are shown only after the reader has labelled 40 section pairs and at most 10% of the attachments are wrong.
+
+**Stage 2: match the original.** The section's link is followed, the original is fetched, summarized and matched like any article. Once it is matched, the matches on the section text are kept but no longer shown or counted.
+
+- An original is fetched once, however many newsletters link to it. The key is the final address after redirects, without tracking parameters, or the address the page itself names as canonical. Articles already stored, such as from RSS, are used as they are.
+- If the original can't be read (paywall, dead link, over the limit) or there is no link, the section text stays and is marked "original not read".
+- If the original is an aggregator itself, it is not split; the section text stays.
+- An original dropped by the ingestion filter drops its sections too.
+- Different articles about the same event stay separate here. Bringing them together is the job of stories (`ri-03`).
+
+**Daily limit.** `theme_matching.max_originals_per_day` and a limit per website bound the fetches. Originals mentioned by the most publications come first. The value is set after measuring the December issues; until then nothing is fetched.
+
+**Which links are opened.**
+
+- Only the main link of a section. Never opened: addresses in the `List-Unsubscribe` header, and addresses or link texts for unsubscribing, preferences, referral, sharing and login. This is a list in code and doesn't depend on the model.
+- Feeds, playlists and media files are skipped, with the rule the X bookmarks already use (`expansion_skip_reason`).
+- `validate_url` refuses private addresses but lets 100.64.0.0/10 through, the range Tailscale uses. The gx-10's proxy blocks it, the code doesn't. It is changed to allow public addresses only.
+- The gx-10's proxy allows HTTPS only. A plain `http` link is tried as `https`.
+- Requests carry no cookies. Following a tracking link still tells the newsletter that the subscriber clicked; that can't be avoided.
+
+**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest doesn't wait for it, so a slow website can't delay the digest. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
+
+**Digests stay as they are** until stories (`ri-03`) are built. Originals fetched here don't enter the digest: it uses only what the pipeline's own sources brought in. So nothing is reported twice, and nothing in the digest depends on fetching.
+
+**Date.** An original keeps its own publication date if the page states one. Lists by theme sort by the day it was first mentioned.
+
+**What the reader sees.** A theme lists the original, with "mentioned by" and the issues. An issue shows its sections, each with a link to the original and its themes. The issue itself has no themes.
 
 ## Starting list
 
@@ -157,6 +229,8 @@ The reader answers about 100 article-theme pairs with yes, no or not sure, on th
 - No model has answered anything at that point, and the page shows no similarity or rank.
 - Likely themes are drawn more often than they occur. Each pair stores how many candidates it stands for, so the report can weight it.
 - "Not sure" answers are left out of the measures.
+- Questions are drawn from single articles only. A set drawn before articles had a type is drawn again, which is possible as long as none is answered. "Not sure" for every aggregator would leave too few fitting pairs for the 5% rule.
+- 40 pairs on section texts are a second set, labelled later (section 9, stage 1). They check the thresholds and don't choose the model.
 - Questions can be drawn again only while none is answered. If a theme is merged or removed, its pairs are dropped, because the definition they were judged by is gone.
 
 ### Measures
@@ -195,6 +269,9 @@ Trends and daily counts (`ri-06`), grouping into stories (`ri-05`), clickable th
 
 ## Risks
 
+- **An aggregator is taken for a single article, or the reverse.** The reader checks 40 types; errors are reported per publication, and "always" for a publication fixes the stubborn ones.
+- **Many more articles.** The limits bound fetches and summaries. The run records originals found, fetched, left out and unreadable, per website.
+- **Weights look more exact than they are.** They are only as good as the calibration measured in the comparison. The page shows the order, not the number.
 - **The list grows without limit.** Other-publication rule, 30-day expiry, and a monthly list of themes that share most of their articles.
 - **Broad themes swallow everything.** Definitions state what doesn't belong; a theme on more than 20% of a week's articles is suggested for splitting.
 - **Changing a definition changes past matches.** Only the model's decisions for that theme are repeated, never the reader's.
