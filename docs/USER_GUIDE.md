@@ -606,6 +606,13 @@ Edit the proposed list on the page, then choose **Approve list**. Nothing else u
 
 Every answer is saved at once, so you can stop and continue later, also on your phone. Once you have answered a question, the set stays as it is.
 
+When all questions are answered, run the comparison on the server. It sends the summaries of those articles to every model it compares:
+
+```bash
+aca kb compare-models           # Report only
+aca kb compare-models --apply   # Also use the model it picks
+```
+
 ### Digests
 
 **Path**: `/digests`

@@ -19,7 +19,7 @@ Each numbered part is one pull request.
 - [x] 2.3 Candidate search
 - [x] 2.4 Label view that hides model answers
 - [ ] 2.5 Reader labels about 100 pairs and 40 names
-- [ ] 2.6 Report with the measures, candidate search measured on its own, and the decision by the fixed rule
+- [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5) with the measures, candidate search measured on its own, and the decision by the fixed rule
 
 ## 3. Matching in the daily run
 

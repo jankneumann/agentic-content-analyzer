@@ -327,3 +327,32 @@ class TestKBProposeThemes:
         result, _ = self._run(runner, *self.ARGS, side_effect=ThemeProposalError("exists"))
         assert result.exit_code == 1
         assert "Error: exists" in result.output
+
+
+# ---------------------------------------------------------------------------
+# compare-models
+# ---------------------------------------------------------------------------
+
+
+class TestKBCompareModels:
+    def _run(self, runner, *args, **mock):
+        with patch("src.services.theme_comparison.compare_models", AsyncMock(**mock)) as compare:
+            return runner.invoke(app, list(args)), compare
+
+    def test_json_output_and_options(self, runner):
+        result, compare = self._run(
+            runner,
+            *("--json", "kb", "compare-models", "--model", "a", "--model", "b", "--apply"),
+            return_value={"pick": "a"},
+        )
+        assert json.loads(result.stdout) == {"pick": "a"}
+        compare.assert_awaited_once_with(["a", "b"], apply=True)
+
+    def test_refusal_exits_with_an_error(self, runner):
+        from src.services.theme_comparison import ThemeComparisonError
+
+        result, _ = self._run(
+            runner, "kb", "compare-models", side_effect=ThemeComparisonError("3 are open")
+        )
+        assert result.exit_code == 1
+        assert "3 are open" in result.output
