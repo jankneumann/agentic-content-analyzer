@@ -152,7 +152,12 @@ A refused question goes to the review list; it never counts as "no". For Clef, i
 
 ### Labels
 
-The reader labels about 100 article-theme pairs with yes or no, on the review page: a third similar, a third borderline, a third dissimilar by embedding, from at least 30 articles. In addition 40 free-text themes: which theme on the list, or none. The models' answers stay hidden until all labels are set.
+The reader answers about 100 article-theme pairs with yes, no or not sure, on the page **Theme Questions**: two per article from 50 articles. They are drawn from the article's candidates, a third each from ranks 1 to 3, 4 to 10 and 11 to 20. Themes outside the candidates are left out, because the model never sees them. In addition 40 free-text names that aren't on the list: which theme, or none.
+
+- No model has answered anything at that point, and the page shows no similarity or rank.
+- Likely themes are drawn more often than they occur. Each pair stores how many candidates it stands for, so the report can weight it.
+- "Not sure" answers are left out of the measures.
+- Questions can be drawn again only while none is answered. If a theme is merged or removed, its pairs are dropped, because the definition they were judged by is gone.
 
 ### Measures
 

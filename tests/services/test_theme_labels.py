@@ -1,0 +1,188 @@
+"""Candidate search and the reader's questions, on real PostgreSQL with stubbed embeddings."""
+
+from datetime import datetime
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.models.summary import Summary
+from src.models.theme_label import ThemeQuestion
+from src.models.topic import TopicStatus
+from src.services.theme_candidates import MAX_CANDIDATES, NEAREST, ThemeIndex
+from src.services.theme_labels import ThemeLabelService
+from src.services.theme_list import ThemeConflictError, ThemeListError, ThemeListService
+from tests.factories.content import ContentFactory
+from tests.factories.summary import SummaryFactory
+
+AFTER, BEFORE = datetime(2026, 12, 10), datetime(2026, 12, 26)
+SIZE = 40
+
+
+@pytest.fixture(autouse=True)
+def embeddings(db_session, monkeypatch):
+    """A text containing "n12" points at 12; near numbers are similar."""
+    db_session.autoflush = False  # as in production
+    provider = MagicMock()
+
+    async def embed(texts):
+        rows = []
+        for text in texts:
+            digits = "".join(c for c in text.split(":")[0] if c.isdigit())
+            centre = int(digits or 0) % SIZE
+            rows.append([1 / (1 + abs(i - centre)) ** 2 for i in range(SIZE)])
+        return rows
+
+    provider.embed_batch = embed
+    monkeypatch.setattr("src.services.embedding.get_embedding_provider", lambda: provider)
+
+
+@pytest.fixture
+def themes(db_session):
+    service = ThemeListService(db_session)
+    made = [
+        service.create_theme(f"Theme n{i}", definition="d", status=TopicStatus.ACTIVE)
+        for i in range(30)
+    ]
+    db_session.flush()
+    return made
+
+
+def article(names, text="About n0", day=12, **content):
+    content = ContentFactory(published_date=datetime(2026, 12, day), **content)
+    return SummaryFactory(content=content, key_themes=names, executive_summary=text)
+
+
+@pytest.mark.asyncio
+async def test_candidates_are_the_nearest_themes(db_session, themes):
+    index = await ThemeIndex.build(db_session)
+    found = await index.candidates(article(["Subject n20"], "About n3"))
+    ids = [c.topic_id for c in found]
+    assert len(ids) == 2 * NEAREST == len(set(ids))
+    assert {themes[3].id, themes[20].id} == set(ids[:2])
+
+    many = await index.candidates(article([f"Subject n{i}" for i in range(0, 30, 3)]))
+    assert len(many) == MAX_CANDIDATES
+
+
+@pytest.mark.asyncio
+async def test_a_known_name_is_always_a_candidate(db_session, themes):
+    ThemeListService(db_session).update_theme(themes[25], other_names=["Odd one n1"])
+    index = await ThemeIndex.build(db_session)
+    found = await index.candidates(article(["ODD-ONE n1", 7]))
+    assert (found[0].topic_id, found[0].similarity) == (themes[25].id, 1.0)
+
+
+@pytest.mark.asyncio
+async def test_removed_and_proposed_themes(db_session, themes):
+    ThemeListService(db_session).retire(themes[20])
+    themes[21].status = TopicStatus.PROPOSED
+    db_session.flush()
+    summary = article(["Subject n20"])
+    found = await (await ThemeIndex.build(db_session)).candidates(summary)
+    approved = await (await ThemeIndex.build(db_session, include_proposed=False)).candidates(
+        summary
+    )
+    assert themes[20].id not in {c.topic_id for c in found}
+    assert themes[21].id in {c.topic_id for c in found}
+    assert themes[21].id not in {c.topic_id for c in approved}
+
+
+@pytest.mark.asyncio
+async def test_no_themes_no_candidates(db_session):
+    index = await ThemeIndex.build(db_session)
+    assert await index.candidates(article(["Anything"])) == []
+
+
+@pytest.mark.asyncio
+async def test_questions_are_drawn_from_the_period(db_session, themes):
+    for i in range(6):
+        article([f"Subject n{i * 4 + k * 7}" for k in range(4)] + [f"Theme n{i}"], day=11 + i)
+    outside = article(["Subject n1"], day=28)
+    service = ThemeLabelService(db_session)
+    count = await service.prepare(AFTER, BEFORE)
+
+    rows = db_session.query(ThemeQuestion).all()
+    pairs = [r for r in rows if r.topic_id]
+    names = [r.name for r in rows if r.name]
+    assert (len(rows), len(pairs)) == (count, 12)
+    assert all(r.stands_for and r.similarity is not None for r in pairs)
+    assert outside.content_id not in {r.content_id for r in rows}
+    # Names that are on the list already need no question
+    assert names and not any(name.startswith("Theme") for name in names)
+
+    # Nothing shown may hint at what the search or a model thinks
+    read = service.read()
+    assert read["total"] == count and read["answered"] == 0
+    assert set(read["articles"][0]["questions"][0]) == {
+        "id", "theme", "name", "answer", "answer_theme",
+    }  # fmt: skip
+
+    assert await service.prepare(AFTER, BEFORE) == count  # Replaces the open ones
+    assert db_session.query(ThemeQuestion).count() == count
+
+
+@pytest.mark.asyncio
+async def test_only_the_latest_summary_of_an_article_counts(db_session, themes):
+    old = article(["Old n5"])
+    SummaryFactory(content=old.content, key_themes=["New n9"], executive_summary="Newer")
+    service = ThemeLabelService(db_session)
+    await service.prepare(AFTER, BEFORE)
+    read = service.read()
+    assert [a["executive_summary"] for a in read["articles"]] == ["Newer"]
+    assert db_session.query(Summary).count() == 2
+
+
+@pytest.mark.asyncio
+async def test_answers(db_session, themes):
+    article(["Subject n5"])
+    service = ThemeLabelService(db_session)
+    await service.prepare(AFTER, BEFORE)
+    pair = db_session.query(ThemeQuestion).filter(ThemeQuestion.topic_id.isnot(None)).first()
+    name = db_session.query(ThemeQuestion).filter(ThemeQuestion.name.isnot(None)).one()
+
+    service.answer(pair.id, "no")
+    service.answer(pair.id, "yes")
+    service.answer(name.id, "theme", themes[5].slug)
+    assert service.read()["answered"] == 2
+    for refused in [
+        (pair.id, "none"),
+        (name.id, "yes"),
+        (name.id, "theme"),
+        (pair.id, "yes", "theme-n5"),
+    ]:
+        with pytest.raises(ThemeListError):
+            service.answer(*refused)
+    with pytest.raises(ThemeConflictError):
+        await service.prepare(AFTER, BEFORE)
+
+
+@pytest.mark.asyncio
+async def test_merging_a_theme(db_session, themes):
+    article(["Subject n5"])
+    service = ThemeLabelService(db_session)
+    await service.prepare(AFTER, BEFORE)
+    name = db_session.query(ThemeQuestion).filter(ThemeQuestion.name.isnot(None)).one()
+    pair = db_session.query(ThemeQuestion).filter(ThemeQuestion.topic_id.isnot(None)).first()
+    asked = next(t for t in themes if t.id == pair.topic_id)
+    remaining = next(t for t in themes if t.id != pair.topic_id)
+    service.answer(name.id, "theme", asked.slug)
+    total = service.read()["total"]
+
+    ThemeListService(db_session).merge(asked, remaining)
+    db_session.expire_all()
+    read = service.read()
+    # The question was about the old definition; the answered name follows the merge.
+    assert read["total"] == total - 1
+    answers = [q["answer_theme"] for a in read["articles"] for q in a["questions"] if q["name"]]
+    assert answers == [remaining.slug]
+
+
+@pytest.mark.asyncio
+async def test_an_approved_list_and_summaries_are_needed(db_session):
+    service = ThemeLabelService(db_session)
+    with pytest.raises(ThemeConflictError, match="Approve"):
+        await service.prepare(AFTER, BEFORE)
+    ThemeListService(db_session).create_theme("Theme n1", status=TopicStatus.ACTIVE)
+    db_session.flush()
+    with pytest.raises(ThemeListError, match="no summaries"):
+        await service.prepare(AFTER, BEFORE)

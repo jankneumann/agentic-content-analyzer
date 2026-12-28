@@ -57,8 +57,8 @@ _ACTIVE_PROCESS_SCOPE: ContextVar[OperationalScope | None] = ContextVar(
 _OWNED_HELPERS = "exact helper set owned by the instrumented frozen boundary"
 _INVENTORY_OWNERSHIP_SNAPSHOTS: dict[str, tuple[str, int, str]] = {
     "src/api/**": (
-        "a255cecd7650ecdffd471e0509c9a29dc3ad4a291a3116ec69ae51d04b873df7",
-        70,
+        "ce611ae500dbb8876b41ba4f85adca2def33c914ba9b02f1e0b3c2c9c4b82433",
+        71,
         _OWNED_HELPERS,
     ),
     "src/services/operation_service.py": (

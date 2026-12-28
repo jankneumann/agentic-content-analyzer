@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.models.theme import ThemeCategory
+from src.models.theme_label import ThemeQuestion
 from src.models.topic import (
     HIDDEN_TOPIC_STATUSES,
     ThemeGroup,
@@ -280,6 +281,11 @@ class ThemeListService:
         )
         self.db.execute(
             update(TopicNote).where(TopicNote.topic_id == source.id).values(topic_id=target.id)
+        )
+        self.db.execute(
+            update(ThemeQuestion)
+            .where(ThemeQuestion.answer_topic_id == source.id)
+            .values(answer_topic_id=target.id)
         )
         self.db.execute(
             update(Topic).where(Topic.merged_into_id == source.id).values(merged_into_id=target.id)
