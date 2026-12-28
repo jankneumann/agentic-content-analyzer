@@ -16,6 +16,10 @@ Three properties this module exists to guarantee:
   more. A reader that could decrypt would be a reader worth stealing.
 * **It rejects a foreign environment.** A manifest whose recorded environment is
   not ours is not evidence about us, however fresh it is (design A6.3).
+
+The gx-10 is the exception to reading a manifest. Its backup runs on the host and
+writes its manifest where the containers cannot see it, but every run records its
+outcome in this application's database, so that record is the evidence there.
 """
 
 from __future__ import annotations
@@ -35,6 +39,10 @@ logger = get_logger(__name__)
 #: Repeated readiness probes must not each issue a network read. Short enough that
 #: a freshly written manifest is visible within one check window.
 CACHE_TTL_SECONDS = 60.0
+
+#: The name the gx-10 host backup records itself under
+#: (`scripts/gx10/backup/runtime.py`).
+GX10_BACKUP_ENTRYPOINT = "gx10.backup.scheduled"
 
 
 class BackupFreshnessStatus(StrEnum):
@@ -119,6 +127,9 @@ def read_freshness(
 
 
 def _evaluate(settings: Any, *, now: datetime) -> BackupFreshness:
+    if getattr(settings, "gx10_runtime_enabled", False) is True:
+        return _evaluate_recorded_runs(settings, now=now)
+
     document = _fetch_manifest(settings)
     if document is _ABSENT:
         return BackupFreshness(status=BackupFreshnessStatus.NO_HISTORY)
@@ -141,10 +152,9 @@ def _evaluate(settings: Any, *, now: datetime) -> BackupFreshness:
         for outcome in ("succeeded", "failed", "skipped")
     }
 
-    age_seconds = max(0, int((now - completed_at).total_seconds()))
-    threshold_hours = int(getattr(settings, "backup_staleness_hours", 48) or 48)
+    age_seconds, is_stale = _age(settings, completed_at, now=now)
 
-    if age_seconds > threshold_hours * 3600:
+    if is_stale:
         status = BackupFreshnessStatus.STALE
     elif tallies["failed"] or document.get("overall_outcome") == "partial":
         # A6.2 — freshness from timestamp ALONE reported a partial run as ok. A
@@ -161,6 +171,60 @@ def _evaluate(settings: Any, *, now: datetime) -> BackupFreshness:
         stores_failed=tallies["failed"],
         stores_skipped=tallies["skipped"],
     )
+
+
+def _age(settings: Any, completed_at: datetime, *, now: datetime) -> tuple[int, bool]:
+    """Age in seconds, and whether it exceeds the configured threshold."""
+    age_seconds = max(0, int((now - completed_at).total_seconds()))
+    threshold_hours = int(getattr(settings, "backup_staleness_hours", 48) or 48)
+    return age_seconds, age_seconds > threshold_hours * 3600
+
+
+def _evaluate_recorded_runs(settings: Any, *, now: datetime) -> BackupFreshness:
+    """Judge the gx-10 host backup by the runs it recorded in the database."""
+    try:
+        newest_outcome, last_success = _fetch_recorded_runs()
+    except Exception as exc:
+        logger.warning("recorded backup runs could not be read: %s", type(exc).__name__)
+        return BackupFreshness(status=BackupFreshnessStatus.UNKNOWN)
+
+    if last_success is None:
+        return BackupFreshness(status=BackupFreshnessStatus.NO_HISTORY)
+
+    age_seconds, is_stale = _age(settings, last_success, now=now)
+    if is_stale:
+        status = BackupFreshnessStatus.STALE
+    elif newest_outcome != "succeeded":
+        # The last good backup is recent, but the run after it failed.
+        status = BackupFreshnessStatus.PARTIAL
+    else:
+        status = BackupFreshnessStatus.OK
+    return BackupFreshness(
+        status=status, manifest_age_seconds=age_seconds, completed_at=last_success
+    )
+
+
+def _fetch_recorded_runs() -> tuple[str | None, datetime | None]:
+    """The newest finished run's outcome, and when a run last succeeded."""
+    from sqlalchemy import text
+
+    from src.storage.database import get_db
+
+    with get_db() as db:
+        row = db.execute(
+            text(
+                """
+                SELECT (array_agg(attempt.outcome ORDER BY attempt.completed_at DESC))[1],
+                       MAX(attempt.completed_at) FILTER (WHERE attempt.outcome = 'succeeded')
+                FROM operation_observation_attempts AS attempt
+                JOIN pgqueuer_jobs AS job ON job.id = attempt.operation_id
+                WHERE job.entrypoint = :entrypoint
+                  AND attempt.completed_at IS NOT NULL
+                """
+            ),
+            {"entrypoint": GX10_BACKUP_ENTRYPOINT},
+        ).one()
+    return row[0], row[1]
 
 
 class _Absent:
