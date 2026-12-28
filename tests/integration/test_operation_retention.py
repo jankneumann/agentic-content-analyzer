@@ -143,6 +143,47 @@ async def test_retention_deletes_only_whole_eligible_graphs_at_strict_cutoffs(
 
 
 @pytest.mark.asyncio
+async def test_retention_deletes_an_audited_job_and_keeps_its_audit_row(test_engine) -> None:
+    conn = await _connect(test_engine)
+    transaction = conn.transaction()
+    await transaction.start()
+    root, child = _BASE_ID + 70, _BASE_ID + 71
+    try:
+        await _insert_job(conn, root, status="completed", age="31 days")
+        await _insert_job(conn, child, status="completed", age="31 days", parent_job_id=root)
+        await conn.execute(
+            "UPDATE pgqueuer_jobs SET root_job_id = $1 WHERE id = ANY($2::bigint[])",
+            root,
+            [root, child],
+        )
+        for job_id in (root, child):
+            await conn.execute(
+                """
+                INSERT INTO audit_log (request_id, method, path, status_code, submitted_operation_id)
+                VALUES ($1, 'POST', '/api/v1/ingestions', 202, $2)
+                """,
+                f"retention-{job_id}",
+                job_id,
+            )
+
+        deleted = await queue_setup.cleanup_old_jobs(
+            older_than_days=30,
+            failed_older_than_days=90,
+            batch_size=100,
+            conn=conn,
+        )
+
+        assert deleted == 2
+        rows = await conn.fetch(
+            "SELECT path, submitted_operation_id FROM audit_log WHERE request_id LIKE 'retention-%'"
+        )
+        assert [tuple(row) for row in rows] == [("/api/v1/ingestions", None)] * 2
+    finally:
+        await transaction.rollback()
+        await conn.close()
+
+
+@pytest.mark.asyncio
 async def test_retention_batch_is_root_bounded_and_restart_idempotent(test_engine) -> None:
     conn = await _connect(test_engine)
     transaction = conn.transaction()

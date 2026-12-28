@@ -198,6 +198,13 @@ Freshness comes from the run manifest at
 `<prefix>/manifests/<environment>/latest.json` — the one object on the target that
 is not encrypted, so a reader holding no identity can evaluate it.
 
+On the gx-10 (`GX10_RUNTIME_ENABLED=true`) the backup runs on the host and its
+manifest is not visible to the containers. There the application reads the runs
+that `aca-gx10-backup.service` records in the application database: age counts from
+the last successful run, `partial` means the run after it failed, and `no_history`
+means no success is on record. The host's own `aca-gx10-backup-freshness.timer`
+stays the check that works while the application is down.
+
 | Status | Meaning |
 |---|---|
 | `ok` | Recent **and** every store succeeded. |

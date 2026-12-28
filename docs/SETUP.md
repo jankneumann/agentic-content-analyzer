@@ -844,7 +844,7 @@ aca manage restore-from-cloud --backup-date 2026-08-21 --target-db postgresql://
 # Does a restorable backup exist, and can we still decrypt it?
 aca backup verify
 
-# Freshness, from the bucket-side manifest rather than scheduler history
+# Freshness, from the bucket-side manifest (on the gx-10: from the recorded host runs)
 curl https://your-app/ready | jq '.checks.backup'
 # "ok" | "stale" | "partial" | "no_history" | "unknown" | "environment_mismatch"
 ```
