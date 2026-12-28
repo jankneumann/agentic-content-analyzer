@@ -86,6 +86,9 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+# For up to 64 answers of a text model; its thinking counts towards the limit too
+_DECISION_MAX_TOKENS = 16_000
+
 
 @dataclass
 class ToolDefinition:
@@ -497,7 +500,7 @@ class LLMRouter:
                 candidate,
                 TEXT_SYSTEM_PROMPT,
                 text_model_prompt(text, questions),
-                4096,
+                _DECISION_MAX_TOKENS,
                 0.0,
             )
             return RawDecisions(

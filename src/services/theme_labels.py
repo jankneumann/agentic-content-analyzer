@@ -82,8 +82,8 @@ class ThemeLabelService:
         self.db.flush()
         return len(questions)
 
-    def read(self) -> dict[str, Any]:
-        """All questions, grouped by article."""
+    def questions(self) -> list[tuple[ThemeQuestion, Topic | None]]:
+        """The questions that still make sense, each with the theme it asks about."""
         rows = (
             self.db.query(ThemeQuestion, Topic)
             .outerjoin(Topic, ThemeQuestion.topic_id == Topic.id)
@@ -92,6 +92,11 @@ class ThemeLabelService:
             .order_by(ThemeQuestion.id)
             .all()
         )
+        return [(question, theme) for question, theme in rows]
+
+    def read(self) -> dict[str, Any]:
+        """All questions, grouped by article."""
+        rows = self.questions()
         by_article: dict[int, list[dict[str, Any]]] = defaultdict(list)
         chosen = {q.answer_topic_id for q, _ in rows if q.answer_topic_id}
         slugs = {
@@ -116,7 +121,7 @@ class ThemeLabelService:
                 "insights": [i for i in summary.strategic_insights or [] if isinstance(i, str)],
                 "questions": by_article[content.id],
             }
-            for summary, content in self._latest_summaries()
+            for summary, content in self.latest_summaries()
             .filter(Content.id.in_(by_article))
             .order_by(Content.id)
         ]
@@ -142,7 +147,8 @@ class ThemeLabelService:
         question.answered_at = datetime.now(UTC)
         self.db.flush()
 
-    def _latest_summaries(self) -> Any:
+    def latest_summaries(self) -> Any:
+        """Query for the newest summary of each article, with the article."""
         latest = self.db.query(func.max(Summary.id)).group_by(Summary.content_id)
         return (
             self.db.query(Summary, Content)
@@ -152,7 +158,7 @@ class ThemeLabelService:
 
     def _summaries(self, after: datetime, before: datetime) -> list[Summary]:
         published = func.coalesce(Content.published_date, Content.ingested_at)
-        rows = self._latest_summaries().filter(published >= after, published < before)
+        rows = self.latest_summaries().filter(published >= after, published < before)
         return [summary for summary, _ in rows.order_by(Summary.id)]
 
 

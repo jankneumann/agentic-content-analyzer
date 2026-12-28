@@ -535,3 +535,37 @@ def propose_themes(
         f"{result['rare_clusters_not_shown']} rare ones over the limit."
     )
     typer.echo("Edit and approve the list in the web app under Theme List.")
+
+
+# ---------------------------------------------------------------------------
+# compare-models
+# ---------------------------------------------------------------------------
+
+
+@app.command("compare-models")
+def compare_theme_models(
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", help="Only this model; can be repeated. Default: all candidates."),
+    ] = None,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Store the thresholds and use the model it picks.")
+    ] = False,
+) -> None:
+    """Compare the theme matching models with your answers under Theme Questions.
+
+    Sends the summaries of the articles in question to every model it compares.
+    """
+    guard_remote_backend("kb compare-models")
+    from src.services.theme_comparison import ThemeComparisonError, compare_models, report_lines
+
+    try:
+        result = asyncio.run(compare_models(model, apply=apply))
+    except ThemeComparisonError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    if is_json_mode():
+        output_result(result)
+        return
+    typer.echo("\n".join(report_lines(result)))

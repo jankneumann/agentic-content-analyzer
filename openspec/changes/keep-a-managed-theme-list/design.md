@@ -167,6 +167,8 @@ The reader answers about 100 article-theme pairs with yes, no or not sure, on th
 - Calibration: of the pairs given about 80%, are about 80% right?
 - Failed or refused requests, time per article, cost per article
 
+The attach threshold is the lowest one with at most 5% wrong attachments. That is half the limit in rule 1, because a threshold set right at the limit exceeds it on about every second new sample; in a simulation, nearly perfect models failed that way. The review threshold is the highest one that drops at most 10% of the fitting themes. It needs a limit of its own: rule 2 below counts a missed theme and a review case the same, so by that sum alone the review list would always shrink to nothing.
+
 Thresholds are chosen on part of the labels and measured on the rest, in five rounds, split by article, so they aren't judged on the labels that set them. Every model sees the same candidates, and candidate search is measured separately: how often is the right theme among the 20?
 
 ### Decision rule, fixed in advance
@@ -174,6 +176,10 @@ Thresholds are chosen on part of the labels and measured on the rest, in five ro
 1. A candidate must keep wrong attachments at or below 10% of all attachments.
 2. Among those, prefer the one with the fewest missed themes plus review cases.
 3. 100 pairs can only show large differences, roughly 10 percentage points. If the difference is smaller, prefer a model whose provider is already in use, and Haiku 5.5 among those.
+
+Missed themes and review cases are added up as a share of all pairs. Embedding similarity takes part as a candidate and wins when no model is clearly better. This, the two limits for the thresholds and the order of preference were settled on 27 December 2026, before the reader had answered any question.
+
+`aca kb compare-models` prints the report. With `--apply` it stores the thresholds of all compared models and sets the chosen one. Every model gets all the questions the daily run would ask about an article, so time and cost are realistic.
 
 The model is set in configuration as step `theme_matching`, with the existing fallback order. Labels are kept as a dataset for later models. The production rate of reader corrections is recorded per model.
 

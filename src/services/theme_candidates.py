@@ -26,6 +26,12 @@ class Candidate:
     similarity: float
 
 
+@dataclass(frozen=True)
+class Found:
+    candidates: list[Candidate]  # For the article
+    by_name: dict[str, list[Candidate]]  # For each free-text theme
+
+
 def free_text_themes(summary: Summary) -> list[str]:
     """The summary's own theme names, without repeats."""
     names: dict[str, str] = {}
@@ -67,26 +73,43 @@ class ThemeIndex:
             {a.name_key: a.topic_id for a in aliases},
         )
 
+    async def search(self, summary: Summary, names: list[str] | None = None) -> Found:
+        """Find themes for an article and for each of its free-text themes (or ``names``)."""
+        names = free_text_themes(summary) if names is None else names
+        if not self._topic_ids:
+            return Found([], {name: [] for name in names})
+        texts = [*names, summary.executive_summary or ""]
+        nearest = [self._nearest(row) for row in await _embed(texts) @ self._vectors.T]
+        for name, found in zip(names, nearest, strict=False):
+            if topic_id := self.known.get(theme_name_key(name)):
+                found[topic_id] = 1.0
+        best: dict[int, float] = {}
+        for found in nearest:
+            for topic_id, value in found.items():
+                best[topic_id] = max(value, best.get(topic_id, value))
+        return Found(
+            candidates=_ranked(best)[:MAX_CANDIDATES],
+            by_name={
+                name: _ranked(found)[:NEAREST] for name, found in zip(names, nearest, strict=False)
+            },
+        )
+
     async def candidates(self, summary: Summary) -> list[Candidate]:
         """Up to 20 themes, the most similar first. Themes named outright come before all others."""
-        names = free_text_themes(summary)
-        if not self._topic_ids:
-            return []
-        similarity = await _embed([*names, summary.executive_summary or ""]) @ self._vectors.T
-        best: dict[int, float] = {}
-        for row in similarity:
-            nearest: dict[int, float] = {}
-            for i in np.argsort(-row, kind="stable"):
-                nearest.setdefault(self._topic_ids[i], float(row[i]))
-                if len(nearest) == NEAREST:
-                    break
-            for topic_id, value in nearest.items():
-                best[topic_id] = max(value, best.get(topic_id, value))
-        for name in names:
-            if topic_id := self.known.get(theme_name_key(name)):
-                best[topic_id] = 1.0
-        ranked = sorted(best.items(), key=lambda item: (-item[1], item[0]))
-        return [Candidate(topic_id, value) for topic_id, value in ranked[:MAX_CANDIDATES]]
+        return (await self.search(summary)).candidates
+
+    def _nearest(self, similarity: Any) -> dict[int, float]:
+        nearest: dict[int, float] = {}
+        for i in np.argsort(-similarity, kind="stable"):
+            nearest.setdefault(self._topic_ids[i], float(similarity[i]))
+            if len(nearest) == NEAREST:
+                break
+        return nearest
+
+
+def _ranked(similarity: dict[int, float]) -> list[Candidate]:
+    ranked = sorted(similarity.items(), key=lambda item: (-item[1], item[0]))
+    return [Candidate(topic_id, value) for topic_id, value in ranked]
 
 
 async def _embed(texts: list[str]) -> Any:
