@@ -13,6 +13,7 @@ import { IngestRoute } from "./routes/ingest"
 import { SummariesRoute } from "./routes/summaries"
 import { SummaryRoute } from "./routes/summary.$id"
 import { ThemeListRoute } from "./routes/theme-list"
+import { ArticleTypesRoute } from "./routes/article-types"
 import { ThemeQuestionsRoute } from "./routes/theme-questions"
 import { ThemesRoute } from "./routes/themes"
 import { DigestsRoute } from "./routes/digests"
@@ -74,6 +75,7 @@ export const routeTree = rootRoute.addChildren([
   SummaryRoute,
   ThemesRoute,
   ThemeListRoute,
+  ArticleTypesRoute,
   ThemeQuestionsRoute,
   DigestsRoute,
   DigestRoute,

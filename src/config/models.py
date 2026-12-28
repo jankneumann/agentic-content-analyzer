@@ -107,6 +107,11 @@ class ModelStep(StrEnum):
     KB_COMPILATION = "kb_compilation"  # Knowledge base topic article compilation
     KB_INDEX = "kb_index"  # Knowledge base index summarization
     THEME_MATCHING = "theme_matching"  # Yes/no: does a theme fit an article
+    ARTICLE_TYPE = "article_type"  # Yes/no: one subject, or a collection of items
+
+
+# Steps that only ask yes/no questions, so decision-only models fit too
+DECISION_STEPS = frozenset({ModelStep.THEME_MATCHING, ModelStep.ARTICLE_TYPE})
 
 
 class RoutingMode(StrEnum):
@@ -233,7 +238,7 @@ class ProviderModelConfig:
 
 def model_fits_step(model: ModelInfo, step: ModelStep) -> bool:
     """Whether a step can use a model. Decision-only models can't write text."""
-    return not model.decision_only or step is ModelStep.THEME_MATCHING
+    return not model.decision_only or step in DECISION_STEPS
 
 
 def load_model_registry() -> tuple[
@@ -417,6 +422,9 @@ class ModelConfig:
             ),
             ModelStep.THEME_MATCHING: DEFAULT_MODELS.get(
                 "theme_matching", DEFAULT_MODELS["summarization"]
+            ),
+            ModelStep.ARTICLE_TYPE: DEFAULT_MODELS.get(
+                "article_type", DEFAULT_MODELS["summarization"]
             ),
         }
 

@@ -11,13 +11,18 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from src.models.article_type import ArticleType
 from src.models.content import Content
 from src.models.summary import Summary
 from src.models.theme_label import ThemeQuestion
 from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic, theme_name_key
+from src.services.article_types import (
+    ArticleTypeService,
+    latest_summaries,
+    summarized_articles,
+)
 from src.services.theme_candidates import Candidate, ThemeIndex, free_text_themes
 from src.services.theme_list import (
     ThemeConflictError,
@@ -28,6 +33,7 @@ from src.services.theme_list import (
 
 ARTICLES = 50
 NAMES = 40
+MAX_OPEN = 0.1  # Share of the articles that may still lack a type
 # Ranks among the candidates: likely, unclear and unlikely themes. Each article
 # gets a question from two of the three. Themes further away would be a "no"
 # that every model gets right.
@@ -44,8 +50,9 @@ class ThemeLabelService:
         self.db = db
 
     async def prepare(self, after: datetime, before: datetime) -> int:
-        """Draw questions from articles of a period. Returns how many there are.
+        """Draw questions from single articles of a period. Returns how many there are.
 
+        Collections are matched by section later, so they would teach nothing here.
         Unanswered questions from before are replaced.
         """
         if self.db.query(ThemeQuestion.id).filter(ThemeQuestion.answer.isnot(None)).first():
@@ -56,9 +63,7 @@ class ThemeLabelService:
             raise ThemeConflictError(
                 "Approve the theme list first; the questions are about its themes"
             )
-        summaries = self._summaries(after, before)
-        if not summaries:
-            raise ThemeListError("There are no summaries in this period")
+        summaries = self._single_articles(after, before)
 
         draw = random.Random(0)  # noqa: S311 - drawing a sample, not a secret
         chosen = draw.sample(summaries, min(ARTICLES, len(summaries)))
@@ -121,7 +126,7 @@ class ThemeLabelService:
                 "insights": [i for i in summary.strategic_insights or [] if isinstance(i, str)],
                 "questions": by_article[content.id],
             }
-            for summary, content in self.latest_summaries()
+            for summary, content in latest_summaries(self.db)
             .filter(Content.id.in_(by_article))
             .order_by(Content.id)
         ]
@@ -147,19 +152,20 @@ class ThemeLabelService:
         question.answered_at = datetime.now(UTC)
         self.db.flush()
 
-    def latest_summaries(self) -> Any:
-        """Query for the newest summary of each article, with the article."""
-        latest = self.db.query(func.max(Summary.id)).group_by(Summary.content_id)
-        return (
-            self.db.query(Summary, Content)
-            .join(Content, Summary.content_id == Content.id)
-            .filter(Summary.id.in_(latest))
-        )
-
-    def _summaries(self, after: datetime, before: datetime) -> list[Summary]:
-        published = func.coalesce(Content.published_date, Content.ingested_at)
-        rows = self.latest_summaries().filter(published >= after, published < before)
-        return [summary for summary, _ in rows.order_by(Summary.id)]
+    def _single_articles(self, after: datetime, before: datetime) -> list[Summary]:
+        rows = summarized_articles(self.db, after, before)
+        if not rows:
+            raise ThemeListError("There are no summaries in this period")
+        types = ArticleTypeService(self.db).types(content for _, content in rows)
+        still_open = sum(kind is None for kind in types.values())
+        if still_open > MAX_OPEN * len(rows):
+            raise ThemeConflictError(
+                f"Recognize the article types first; {still_open} of {len(rows)} are open"
+            )
+        single = [s for s, content in rows if types[content.id] is ArticleType.SINGLE]
+        if not single:
+            raise ThemeListError("There are no single articles in this period")
+        return single
 
 
 def _pairs(

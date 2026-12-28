@@ -511,6 +511,7 @@ default_models:
   kb_compilation: claude-sonnet-5-6  # Capable model for topic article synthesis from multiple sources
   kb_index: claude-haiku-4-5  # Fast, cheap for index summary generation
   theme_matching: claude-haiku-5-5  # Until the model comparison has decided
+  article_type: gpt-6-luna  # Decision model from a provider already in use
 
 # Routing Configuration
 # Per-step routing mode: 'fixed' uses default_models above; 'dynamic' routes by complexity

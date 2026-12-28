@@ -21,7 +21,8 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 | `TopicStatus.PROPOSED` | 1 | A theme not yet confirmed. Shown only on the theme list page. |
 | table `theme_groups` (`name`, `area_id`, `position`) | 1 | Areas (`area_id` empty) and groups. |
 | table `topic_aliases` (`name_key` unique, `name`, `topic_id`) | 1 | All names of a theme, its own included. `name_key` is lower case with punctuation and extra spaces removed; `+` and `#` stay, so "C++" and "C" differ. |
-| table `content_types` (`content_id` unique) | 3 | `single`, `aggregator` or `mixed`, with the two probabilities, `decided_by` and `model`. |
+| table `content_types` (`content_id` unique) | 2 | The model's two probabilities and its name, and next to them the reader's type. The type that counts is worked out on reading, so the model's errors stay countable. |
+| table `publication_types` (`publication` unique) | 2 | The type the reader set for all issues of a publication. |
 | table `content_sections` | 3 | A section of an aggregator: `content_id`, `position`, `text_hash` (unique per issue), heading, text, gist, free-text themes and `reference_id`. The link, its target and the fetch state stay in `content_references`, which has them already. |
 | table `theme_judgments` (`content_id` or `section_id`, `topic_id`) | 3 | Every judged theme with `probability` and `model`, plus `reader_decision` (`accepted`, `rejected` or empty). |
 | table `theme_match_runs` (`content_id` or `section_id`) | 3 | Whether an article or section was matched, when, and the last error. |
@@ -116,7 +117,7 @@ The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, me
 
 A newsletter that collects news has no single theme. Matching the whole issue gives a vague mix and hides who wrote the original.
 
-**Recognize the type (decision model).** Two yes/no questions per issue, sent with title, publication, summary, headings and the number of links:
+**Recognize the type (decision model).** Two yes/no questions per issue, sent with title, publication, summary, headings, and the number of links and words:
 
 - `collects`: "Does this consist mainly of separate items on different subjects, each pointing to a source elsewhere?"
 - `own_article`: "Does this contain a developed article or analysis of its own on one subject?"
@@ -127,8 +128,10 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 | yes | no | `aggregator` | Its sections or their originals |
 | yes | yes | `mixed` | Its own article, and its sections or their originals |
 
-- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use.
-- An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model.
+- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
+- An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model. The issue wins over the publication.
+- Until `themes.match` exists, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types, drawn at random, and sees the errors per publication.
+- Theme questions can't be drawn while more than 10% of the articles have no type.
 - Papers, videos, podcasts and single posts are `single` without a question.
 - An email that only teases one article behind a link is `single` for now. The run counts them, so they can be handled later if there are many.
 

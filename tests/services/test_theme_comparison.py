@@ -8,10 +8,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.config.models import Provider
+from src.models.article_type import ArticleType
+from src.models.content import Content
 from src.models.settings_override import SettingsOverride
 from src.models.theme_label import ThemeQuestion
 from src.models.topic import TopicStatus
 from src.services import theme_comparison as tc
+from src.services.article_types import ArticleTypeService
 from src.services.decisions import MAX_QUESTIONS, Decisions
 from src.services.theme_labels import ThemeLabelService
 from src.services.theme_list import ThemeListService
@@ -241,6 +244,9 @@ async def test_nothing_prepared(db):
 async def test_prepared_questions_can_be_compared(db, answered):
     """The page's own questions, not hand-made ones."""
     db.query(ThemeQuestion).delete()
+    types = ArticleTypeService(db)
+    for (content_id,) in db.query(Content.id).all():
+        types.set_type(content_id, ArticleType.SINGLE)
     service = ThemeLabelService(db)
     await service.prepare(datetime(2026, 12, 10), datetime(2026, 12, 26))
     slugs = {t.name: t.slug for t in answered}

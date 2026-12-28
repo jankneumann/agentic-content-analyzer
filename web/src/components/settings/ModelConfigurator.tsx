@@ -73,6 +73,7 @@ function groupByFamily(models: ModelOption[]): Record<string, ModelOption[]> {
 const STEP_CAPABILITY_FILTERS: Partial<Record<string, (model: ModelOption) => boolean>> = {
   cloud_stt: (m) => m.supports_audio,
   theme_matching: () => true,
+  article_type: () => true,
 }
 
 /** Every other step has to write text */

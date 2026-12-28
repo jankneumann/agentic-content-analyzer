@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from src.models.content import ContentSource
 from tests.factories.content import ContentFactory
 from tests.factories.summary import SummaryFactory
 
@@ -19,7 +20,8 @@ def prepared(client, monkeypatch):
     assert client.post("/api/v1/kb/theme-list/themes", json={"name": "Agents"}).status_code == 201
     yesterday = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
     for _ in range(3):  # The first article skips the band with the only theme
-        SummaryFactory(content=ContentFactory(published_date=yesterday), key_themes=["Swarms"])
+        content = ContentFactory(published_date=yesterday, source_type=ContentSource.PODCAST)
+        SummaryFactory(content=content, key_themes=["Swarms"])
     reply = client.post(f"{BASE}/prepare", json={})
     assert reply.status_code == 200, reply.text
     return client.get(BASE).json()

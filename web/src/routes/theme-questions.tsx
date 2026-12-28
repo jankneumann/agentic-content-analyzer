@@ -56,6 +56,7 @@ function ThemeQuestionsPage() {
 
   const prepare = useMutation({
     mutationFn: () => themeQuestionsApi.prepare(DAYS),
+    onSuccess: () => go(0),
     onError: (failure) => toast.error(failure.message),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   })
@@ -116,6 +117,10 @@ function ThemeQuestionsPage() {
               a name means. Several models then answer the same questions, and the one closest to
               you is used. You can stop at any time and continue later.
             </p>
+            <p>
+              The questions are about single articles only, so check the{" "}
+              <Link to="/article-types" className="underline">article types</Link> first.
+            </p>
             {list && !hasApproved(themes) ? (
               <p>
                 First approve the <Link to="/theme-list" className="underline">theme list</Link>. The
@@ -141,6 +146,20 @@ function ThemeQuestionsPage() {
                 value={(100 * data.answered) / data.total}
                 aria-label="Questions answered"
               />
+              {data.answered === 0 && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm">
+                  <span>
+                    Changed the <Link to="/article-types" className="underline">article types</Link>?
+                    Until your first answer you can draw new questions.
+                  </span>
+                  <Button
+                    variant="outline" size="sm"
+                    disabled={prepare.isPending} onClick={() => prepare.mutate()}
+                  >
+                    {prepare.isPending ? "Preparing questions…" : "Draw again"}
+                  </Button>
+                </div>
+              )}
             </div>
 
             <article className="space-y-3">
@@ -167,11 +186,16 @@ function ThemeQuestionsPage() {
               </Link>
             </article>
 
-            <div className="divide-y border-y">
+            <p className="text-sm">
+              Say yes when a substantial part of the article is about the theme. Several themes can
+              fit; a passing mention is not enough.
+            </p>
+            {/* While new questions are drawn, these can't be answered any more */}
+            <fieldset disabled={prepare.isPending} className="min-w-0 divide-y border-y">
               {article.questions.map((question) => (
                 <Question key={question.id} question={question} themes={themes} onAnswer={answer} />
               ))}
-            </div>
+            </fieldset>
 
             <div className="flex items-center justify-between gap-2">
               <Button
@@ -212,7 +236,7 @@ function Question({ question, themes, onAnswer }: QuestionProps) {
     ? [["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]]
     : [["none", "No theme fits"], ["unsure", "Not sure"]]
   const title = question.theme
-    ? `Is “${question.theme.name}” a main subject?`
+    ? `Is a substantial part about “${question.theme.name}”?`
     : `Which theme does “${question.name}” mean?`
 
   return (

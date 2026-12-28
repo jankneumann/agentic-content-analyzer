@@ -42,6 +42,7 @@ from src.api.otel_proxy_routes import router as otel_proxy_router
 from src.api.podcast_routes import router as podcast_router
 from src.api.pricing_routes import router as pricing_router
 from src.api.reference_routes import router as reference_router
+from src.api.routes.article_type_routes import router as article_type_router
 from src.api.routes.audit_routes import router as audit_router
 from src.api.routes.graph_routes import router as graph_router
 from src.api.routes.kb_routes import router as kb_lint_router
@@ -323,6 +324,7 @@ app.include_router(agent_router)  # Agentic analysis (tasks, insights, approvals
 app.include_router(evaluation_router)  # LLM router evaluation and calibration
 app.include_router(kb_router)  # Knowledge base compilation, topics, notes, Q&A
 app.include_router(theme_list_router)  # Managed theme list: areas, groups, themes
+app.include_router(article_type_router)  # Single article or collection of items
 app.include_router(theme_label_router)  # Questions for comparing theme matching models
 app.include_router(audit_router)  # Audit log query endpoint (/api/v1/audit)
 app.include_router(kb_search_router)  # GET /api/v1/kb/search (cloud-db-source-of-truth)

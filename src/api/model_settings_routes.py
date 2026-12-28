@@ -41,7 +41,7 @@ class ModelOption(BaseModel):
     supports_vision: bool
     supports_video: bool
     supports_audio: bool
-    decision_only: bool = False  # Fits the theme_matching step only
+    decision_only: bool = False  # Fits the steps with yes/no questions only
     cost_per_mtok_input: float | None = None
     cost_per_mtok_output: float | None = None
     providers: list[str] = []
