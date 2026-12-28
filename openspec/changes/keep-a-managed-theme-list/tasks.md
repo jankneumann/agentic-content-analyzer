@@ -1,6 +1,6 @@
 # Tasks: Keep a managed theme list
 
-Each numbered part is one pull request.
+Each numbered part is one pull request, except part 3.
 
 ## 1. List and starting themes
 
@@ -18,21 +18,41 @@ Each numbered part is one pull request.
 - [ ] 2.2 Reader stores the TypeSafe key and the Cloudflare token and account ID
 - [x] 2.3 Candidate search
 - [x] 2.4 Label view that hides model answers
-- [ ] 2.5 Reader labels about 100 pairs and 40 names
-- [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5) with the measures, candidate search measured on its own, and the decision by the fixed rule
+- [ ] 2.5a Migration `content_types`; step `article_type` with the two questions; reader corrects an issue or sets "always" for a publication; reader checks 40 types and sees the errors per publication
+- [ ] 2.5b New question wording ("a substantial part") for models and page; draw questions from single articles only; draw them again on the gx-10 (depends on 2.5a)
+- [ ] 2.5c Reader labels about 100 pairs and 40 names (depends on 2.5b)
+- [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5c) with the measures, candidate search measured on its own, and the decision by the fixed rule
 
 ## 3. Matching in the daily run
 
-- [ ] 3.0 Migration: `content_topics`, `theme_match_runs`; merge moves matches; split
-- [ ] 3.1 Matching step after summarization, one transaction per article, with retry in the next run
-- [ ] 3.2 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run
-- [ ] 3.3 Review list for unclear matches and proposals
-- [ ] 3.4 Match the articles from 10 December onward
-- [ ] 3.5 CLI and MCP tools on top of the API
-- [ ] 3.6 Theme analysis and digests use the names on the list, and areas replace the fixed `category` values
-- [ ] 3.7 Replace the `kb_match_similarity_threshold` matching and remove the unused `kb_pipeline_enabled`
+Three pull requests, each useful on its own.
+
+### 3a. Single articles
+
+- [ ] 3.1 Migration `theme_judgments`, `theme_match_runs`; merge rule; split (depends on 2.6)
+- [ ] 3.2 Operation type `themes.match`, submitted by the pipeline after summarization without holding up the digest; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
+- [ ] 3.3 Read matches with thresholds and limits; accept and reject on the article; review list (depends on 3.2)
+- [ ] 3.4 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run (depends on 3.2)
+- [ ] 3.5 Theme analysis and digests use the names on the list, and areas replace the fixed `category` values (depends on 3.2)
+- [ ] 3.6 Match the single articles from 10 December onward (depends on 3.2)
+- [ ] 3.7 Replace the `kb_match_similarity_threshold` matching and remove the unused `kb_pipeline_enabled` (depends on 3.2)
+
+### 3b. Sections of aggregators
+
+- [ ] 3.8 Migration `content_sections`; split by numbered blocks and links; tests with real layouts: repeated text, no links, teaser, more than 40 items (depends on 3.2)
+- [ ] 3.9 Match section texts; second label set of 40 section pairs; show section matches when the check passes (depends on 3.8)
+- [ ] 3.10 Issue page with sections and their themes; checked in the running app on desktop and phone size (depends on 3.9)
+
+### 3c. Originals
+
+- [ ] 3.11 `validate_url` allows public addresses only (own small pull request, can come first)
+- [ ] 3.12 Resolve section links: redirects, tracking parameters, canonical address, links never opened, `http` as `https` (depends on 3.8, 3.11)
+- [ ] 3.13 Read-only count for the issues since 10 December: sections, distinct originals per day, already stored; reader sets the daily limit (depends on 3.12)
+- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website (depends on 3.13)
+- [ ] 3.15 "Mentioned by" on originals and "original not read" on sections; checked in the running app (depends on 3.14)
+- [ ] 3.16 CLI and MCP tools on top of the API (depends on 3.15)
 
 ## 4. Follow-up changes
 
-- [ ] 4.1 Update roadmap item `ri-06` to build on this
+- [ ] 4.1 Update roadmap items to build on this: `ri-06` (matches), `ri-01` (resolved links), `ri-02` (a section can belong to a story), `ri-03` (sections instead of its own splitting) and `ri-05` ("mentioned by" as evidence for the role "repeats")
 - [ ] 4.2 Clickable themes, theme filter as a tree, theme page listing its summaries

@@ -39,6 +39,70 @@ The system SHALL store the probability and the deciding model or reader for each
 - **THEN** the match appears on the review list
 - **AND** the article is not shown under that theme until the reader accepts it
 
+### Requirement: Articles can have several weighted themes
+
+The system SHALL judge each candidate theme on its own, store its probability as weight, and attach at most the configured number of themes, those with the highest probability first.
+
+#### Scenario: Two themes fit equally well
+- **WHEN** two themes both have a probability above the upper threshold
+- **THEN** both are attached with their own weights
+
+#### Scenario: More themes than the limit
+- **WHEN** more themes than the limit are above the upper threshold
+- **THEN** only the most probable ones up to the limit are attached
+- **AND** the others stay stored and are attached without a new model call when the limit is raised
+
+#### Scenario: Attention shared by several themes
+- **WHEN** the share of attention per theme is calculated
+- **THEN** the shares of one article add up to one
+
+### Requirement: Aggregators are matched by their originals
+
+The system SHALL recognize whether an article is a single article, an aggregator or both, SHALL split aggregators into sections, and SHALL match the original article behind a section instead of the issue.
+
+#### Scenario: Aggregator issue
+- **WHEN** an issue consists of separate items that link to sources elsewhere
+- **THEN** the original of each section is matched to themes
+- **AND** the issue itself has no themes
+
+#### Scenario: Original matched after its section
+- **WHEN** an original is matched and the text of its section was matched before
+- **THEN** only the matches of the original are shown and counted
+
+#### Scenario: Slow website
+- **WHEN** an original can't be fetched before the digest is written
+- **THEN** the digest is created without waiting for it
+
+#### Scenario: Same original in several newsletters
+- **WHEN** three newsletters link to the same article through different tracking links
+- **THEN** it is fetched, summarized and matched once
+- **AND** it shows all three as mentioning it
+
+#### Scenario: Original can't be read
+- **WHEN** the original is behind a paywall, gone, or beyond the daily limit
+- **THEN** the themes matched on the section text stay
+- **AND** the section is marked as "original not read"
+
+#### Scenario: Issue with its own article
+- **WHEN** an issue contains an article of its own and a list of links
+- **THEN** its own article and the originals of the list are matched separately
+
+#### Scenario: Invented section
+- **WHEN** the model returns a section or link that is not in the stored issue
+- **THEN** it is discarded
+
+#### Scenario: Links that change something
+- **WHEN** an issue contains unsubscribe, preference, referral or login links
+- **THEN** the system never opens them
+
+#### Scenario: Corrected type
+- **WHEN** the reader corrects the type of an article
+- **THEN** automatic recognition doesn't change it again
+
+#### Scenario: Type set for a publication
+- **WHEN** the reader sets a publication to always be an aggregator
+- **THEN** its issues get that type without asking the model
+
 ### Requirement: New themes need confirmation
 
 The system SHALL propose a new theme when no listed theme fits, and SHALL activate it only after a match from a different publication or the reader's approval.
@@ -50,6 +114,10 @@ The system SHALL propose a new theme when no listed theme fits, and SHALL activa
 #### Scenario: Second article from another publication
 - **WHEN** a proposed theme is matched by an article from another publication
 - **THEN** it becomes active with both articles attached
+
+#### Scenario: Two newsletters with the same original
+- **WHEN** a proposed theme is matched only by one original that two newsletters link to
+- **THEN** it stays proposed
 
 ### Requirement: Reader decisions are kept
 
