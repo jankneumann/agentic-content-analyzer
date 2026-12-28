@@ -38,6 +38,10 @@ def test_recognize_correct_and_set_a_publication(client, monkeypatch):
     assert (article["model_type"], article["reader_type"]) == ("aggregator", "mixed")
     assert publication["always"] == "aggregator"
     assert (publication["types"], publication["wrong"]) == ({"mixed": 1}, 1)
+    assert (read["sure"], read["unsure"]["checked"]) == ({"checked": 1, "wrong": 1}, 0)
+    # The publication's setting makes the model unnecessary
+    again = client.post(f"{BASE}/recognize", json={"days": 7, "again": True}).json()
+    assert (again["recognized"], again["open"]) == (0, 0)
 
 
 def test_refused(client):

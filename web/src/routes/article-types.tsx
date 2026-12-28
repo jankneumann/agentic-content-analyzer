@@ -7,13 +7,16 @@
  * Route: /article-types
  */
 
-import { useState } from "react"
-import { createRoute, Link } from "@tanstack/react-router"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
+import { createRoute } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ChevronDown, ChevronUp } from "lucide-react"
 import { toast } from "sonner"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
+import { ContentReader } from "@/components/reading/ContentReader"
 import { NativeSelect } from "@/components/theme-list/NativeSelect"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +26,14 @@ import {
   type ArticleTypes,
   type TypedArticle,
 } from "@/lib/api/article-types"
-import { describePublication, recognizeAll, TYPE_LABELS } from "@/lib/article-types"
+import { useContent } from "@/hooks/use-contents"
+import {
+  describeErrors,
+  describePublication,
+  describeTypes,
+  recognizeAll,
+  TYPE_LABELS,
+} from "@/lib/article-types"
 
 export const ArticleTypesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -48,7 +58,8 @@ function ArticleTypesPage() {
   const reload = () => queryClient.invalidateQueries({ queryKey: KEY })
 
   const recognize = useMutation({
-    mutationFn: () => recognizeAll(() => articleTypesApi.recognize(DAYS), setLeft),
+    mutationFn: (again: boolean) =>
+      recognizeAll((restart) => articleTypesApi.recognize(DAYS, restart), setLeft, again),
     onSuccess: (result) => {
       if (result.open) toast.error(`${result.open} articles could not be recognized: ${result.error}`)
     },
@@ -85,12 +96,15 @@ function ArticleTypesPage() {
     onSettled: reload,
   })
 
+  const found = data && describeTypes(data.model_types)
   const checkedHere = data?.to_check.filter((article) => article.reader_type).length ?? 0
 
   return (
     <PageContainer
       title="Article Types"
       description="One article, or a collection of news from elsewhere"
+      // Otherwise the answers of an open article could not stay in view
+      className="overflow-visible"
     >
       <div className="mx-auto max-w-3xl space-y-8">
         {isLoading && <Skeleton className="h-64 w-full" />}
@@ -109,17 +123,31 @@ function ArticleTypesPage() {
               single articles.
             </p>
             {data.articles === 0 && <p>There are no summaries from the last {DAYS} days.</p>}
-            {data.open > 0 && (
+            {found && (
+              <p>
+                In the last {DAYS} days the model found {found}.
+              </p>
+            )}
+            {recognize.isPending ? (
+              <Button disabled>
+                {left === undefined ? "Recognizing…" : `Recognizing… ${left} left`}
+              </Button>
+            ) : data.open > 0 ? (
               <>
                 <p>
                   {data.open} of {data.articles} articles from the last {DAYS} days have no type yet.
                 </p>
-                <Button disabled={recognize.isPending} onClick={() => recognize.mutate()}>
-                  {recognize.isPending
-                    ? `Recognizing… ${left ?? data.open} left`
-                    : "Recognize article types"}
-                </Button>
+                <Button onClick={() => recognize.mutate(false)}>Recognize article types</Button>
               </>
+            ) : (
+              found && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Button variant="outline" onClick={() => recognize.mutate(true)}>
+                    Recognize again
+                  </Button>
+                  <span className="text-sm">Useful after changing the model. Your answers stay.</span>
+                </div>
+              )
             )}
           </section>
         )}
@@ -128,9 +156,12 @@ function ArticleTypesPage() {
           <section className="space-y-3">
             <h2 className="text-xl font-semibold">Check the types</h2>
             <p aria-live="polite">
-              {checkedHere} of {data.to_check.length} checked
-              {data.checked > 0 && `, the model was wrong on ${data.wrong}`}. Choose what each one is;
-              the suggestion is the model's.
+              {checkedHere} of {data.to_check.length} checked. {describeErrors(data)}
+            </p>
+            <p>
+              Choose what each one is; the suggestion is the model's. Most were picked because the
+              model was unsure, so expect mistakes. The others show whether it is right when it is
+              sure.
             </p>
             <ul className="divide-y border-y">
               {data.to_check.map((article) => (
@@ -190,34 +221,60 @@ interface CheckedArticleProps {
 }
 
 function CheckedArticle({ article, onChoose }: CheckedArticleProps) {
+  const [open, setOpen] = useState(false)
+  const item = useRef<HTMLLIElement>(null)
+  const close = () => {
+    // Closing a long article would otherwise leave the reader far down the list.
+    // It has to be gone first, or its place is still where the reader is.
+    flushSync(() => setOpen(false))
+    item.current?.scrollIntoView({ block: "nearest" })
+  }
+
   return (
-    <li className="space-y-2 py-4">
-      {article.publication && (
-        <p className="text-muted-foreground text-sm">{article.publication}</p>
-      )}
-      <Link
-        to="/contents/$id"
-        params={{ id: String(article.content_id) }}
-        target="_blank"
-        className="font-medium break-words underline"
-      >
-        {article.title}
-      </Link>
-      <p className="line-clamp-3 text-sm">{article.executive_summary}</p>
-      <div role="group" aria-label={`Type of ${article.title}`} className="flex flex-wrap gap-2">
-        {TYPES.map(([type, label]) => (
-          <Button
-            key={type}
-            size="sm"
-            variant={article.reader_type === type ? "default" : "outline"}
-            aria-pressed={article.reader_type === type}
-            onClick={() => onChoose(type)}
-          >
-            {label}
-            {article.model_type === type && " (suggested)"}
-          </Button>
-        ))}
+    <li ref={item} className="py-4">
+      {/* Stays in view while the article below is read */}
+      <div className={open ? "bg-background sticky top-0 z-10 space-y-2 border-b py-3" : "space-y-2"}>
+        {article.publication && (
+          <p className="text-muted-foreground text-sm">{article.publication}</p>
+        )}
+        <h3 className="font-medium break-words">{article.title}</h3>
+        {!open && <p className="line-clamp-3 text-sm">{article.executive_summary}</p>}
+        <div role="group" aria-label={`Type of ${article.title}`} className="flex flex-wrap gap-2">
+          {TYPES.map(([type, label]) => (
+            <Button
+              key={type}
+              size="sm"
+              variant={article.reader_type === type ? "default" : "outline"}
+              aria-pressed={article.reader_type === type}
+              onClick={() => onChoose(type)}
+            >
+              {label}
+              {article.model_type === type && " (suggested)"}
+            </Button>
+          ))}
+        </div>
+        <Button
+          variant="ghost" size="sm" className="-ml-2"
+          aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}
+        >
+          {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          {open ? "Hide article" : "Show full article"}
+        </Button>
       </div>
+      {open && <FullArticle id={article.content_id} />}
     </li>
   )
+}
+
+function FullArticle({ id }: { id: number }) {
+  const { data, error, refetch } = useContent(id)
+  if (error) {
+    return (
+      <div className="space-y-3 py-4">
+        <p>The article could not be loaded: {error.message}</p>
+        <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+      </div>
+    )
+  }
+  return data ? <ContentReader content={data} /> : <Skeleton className="my-4 h-64 w-full" />
 }

@@ -39,17 +39,25 @@ class PublicationOut(BaseModel):
     wrong: int  # Of the checked ones, where the model was wrong
 
 
-class ArticleTypesOut(BaseModel):
-    articles: int
-    open: int  # Without a type
+class Errors(BaseModel):
     checked: int
     wrong: int
+
+
+class ArticleTypesOut(BaseModel):
+    articles: int
+    open: int  # The model hasn't answered yet
+    model_types: dict[ArticleType, int]
+    # Unclear articles are checked more often than they occur, so they count apart
+    sure: Errors
+    unsure: Errors
     to_check: list[TypedArticle]
     publications: list[PublicationOut]
 
 
 class RecognizeIn(BaseModel):
     days: int = Field(default=21, ge=1, le=90)  # Up to today
+    again: bool = False  # Also articles that were recognized before
 
 
 class RecognizeOut(BaseModel):
@@ -80,9 +88,9 @@ def read_types(days: Annotated[int, Query(ge=1, le=90)] = 21) -> ArticleTypesOut
 
 @router.post("/recognize", response_model=RecognizeOut)
 async def recognize(body: RecognizeIn) -> RecognizeOut:
-    """Recognize the next articles without a type. Repeat while some are open."""
+    """Recognize the next articles. Repeat, without ``again``, while some are open."""
     return RecognizeOut.model_validate(
-        await recognize_types(*_period(body.days)), from_attributes=True
+        await recognize_types(*_period(body.days), again=body.again), from_attributes=True
     )
 
 
