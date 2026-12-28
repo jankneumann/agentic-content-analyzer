@@ -22,7 +22,7 @@ RUN uv sync --frozen --no-dev --no-editable --extra braintrust
 # ============================================
 # Stage 2: Web app
 # ============================================
-FROM docker.io/library/node:22-slim as web
+FROM docker.io/library/node:26-slim as web
 
 WORKDIR /web
 
