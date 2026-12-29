@@ -20,7 +20,10 @@ def test_shared_skill_catalog() -> None:
     assert catalog == {p.parent.name for p in SKILLS.glob("*/SKILL.md")}
     for name in catalog:
         skill = SKILLS / name / "SKILL.md"
-        header = yaml.safe_load(skill.read_text().split("---", 2)[1])
+        text = skill.read_text()
+        header = yaml.safe_load(text.split("---", 2)[1])
+        for old_root in (".codex/skills", ".gemini/skills"):
+            assert old_root not in text, name
         assert header["name"] == name
         assert header["description"].strip(), name
         assert (ROOT / ".claude/skills" / name / "SKILL.md").samefile(skill)
@@ -36,7 +39,14 @@ def test_openspec_commands_and_assets() -> None:
     gemini = ROOT / ".gemini/commands/opsx"
     commands = {p.stem for p in claude.glob("*.md")}
     assert commands == {p.stem for p in gemini.glob("*.toml")}
-    assert len(commands) == len(list(SKILLS.glob("openspec-*/SKILL.md")))
+    workflows = {p.parent.name for p in SKILLS.glob("openspec-*/SKILL.md")}
+    aliases = {
+        "sync": "sync-specs",
+        "explore": "explore",
+        "onboard": "onboard",
+        "propose": "propose",
+    }
+    assert workflows == {f"openspec-{aliases.get(cmd, cmd + '-change')}" for cmd in commands}
     for name in commands:
         assert tomllib.loads((gemini / f"{name}.toml").read_text())["prompt"]
     for assets in SKILLS.glob("*/install_assets/openspec"):

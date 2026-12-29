@@ -113,8 +113,7 @@ target resolved in Step 0:
   ```
 
   In cloud-harness environments both calls short-circuit to success — the container
-  already provides isolation. Full rules: `docs/guides/worktree-management.md` in the
-  consumer project.
+  already provides isolation. Follow the checkout rules in `AGENTS.md`.
 
 - **Target is an external `owner/repo`**: the write surface is a clone of the *target*,
   never this repo's checkout or worktree. Clone the target, work there, and skip the
@@ -166,10 +165,10 @@ evidence is worse than no vision.
 | `openspec/changes/archive/*/proposal.md` | What was accepted, and the stated why. The strongest revealed-value signal in the repo. |
 | `openspec/changes/archive/*/design.md` | Trade-offs weighed and **alternatives rejected**. A rejected alternative is a refusal with reasoning attached — mine these hardest. |
 | `docs/decisions/<capability>.md` | Capability timelines with `active` / `superseded` status and `Supersedes` links. A superseded decision is a value the project *changed its mind about*; the reversal is evidence. |
-| `docs/guides/*.md` | Conventions codified enough that someone wrote them down. |
-| `docs/lessons-learned.md`, `docs/mental-models.md` | Values the author articulated explicitly. Quote, do not paraphrase into generics. |
+| `docs/DEVELOPMENT.md` | Conventions codified enough that someone wrote them down. |
+| `docs/CASE_STUDIES.md` | Values the author articulated explicitly. Quote, do not paraphrase into generics. |
 | `docs/merge-logs/` | Merge-session decision records: what got integrated, what got held back. |
-| `CLAUDE.md` and `docs/guides/*` | Standing instructions to agents. These are non-negotiables stated in the imperative — near-vision text already. |
+| `CLAUDE.md` and `AGENTS.md` | Standing instructions to agents. These are non-negotiables stated in the imperative — near-vision text already. |
 
 Read broadly, then read deep: scan 30-60 archived proposal titles, then read 8-15 full
 `proposal.md` + `design.md` pairs spread across the date range.
@@ -303,7 +302,7 @@ do not treat silence as approval.
   with recorded verdicts and reasoning, and the changelog.
 - The answers file is durable calibration material; keep `VISION-answers.md` next to the
   vision and commit both.
-- Commit and push per the consumer project's `docs/guides/git-conventions.md`; the work
+- Commit and push per the consumer project's `AGENTS.md`; the work
   is not complete until `git push` succeeds. On a read-only external target (Step 0b),
   delivery of the files to the author replaces the push — say which happened.
 

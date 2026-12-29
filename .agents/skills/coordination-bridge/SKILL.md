@@ -128,7 +128,7 @@ See the full contract — idempotent submission keyed by
 `(change_id, phase, iteration)`, outbox ordering (persist loop-state, then
 enqueue), resume re-derivation, and tier applicability (claim atomicity is
 exercised only in the coordinated tier) — in the repo guide
-`docs/guides/work-queue-truth-projection.md`. The invariant is guarded by
+[work queue truth projection](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/work-queue-truth-projection.md). The invariant is guarded by
 `skills/tests/coordination-bridge/test_work_queue_projection_invariant.py`,
 an AST check that follows the name a claim result is bound to and fails on any
 read of phase / iteration / package status off it — whatever the variable is

@@ -49,12 +49,12 @@ so** — never fall back silently.
 
 Use OpenSpec-generated runtime assets first, then CLI fallback:
 - Claude: `.claude/commands/opsx/*.md` or `.claude/skills/openspec-*/SKILL.md`
-- Codex: `.codex/skills/openspec-*/SKILL.md`
+- Codex: `.agents/skills/openspec-*/SKILL.md`
 - Fallback: direct `openspec` CLI commands
 
 ## Coordinator Integration (Optional)
 
-Use `docs/coordination-detection-template.md` as the shared detection preamble.
+Use the shared `coordination-bridge` skill for optional capability detection.
 
 - Detect transport and capability flags at skill start
 - Execute hooks only when the matching `CAN_*` flag is `true`

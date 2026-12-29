@@ -14,7 +14,7 @@ triggers:
 
 ## Durable state artifact authority
 
-Shared holder, writer, authority, fallback, and rehydration semantics live in `docs/guides/state-artifacts.md`. The procedures below retain this skill's phase-specific commands and gates.
+Shared holder, writer, authority, fallback, and rehydration semantics live in [state artifacts](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/state-artifacts.md). The procedures below retain this skill's phase-specific commands and gates.
 
 Orchestrate the full plan-review-implement-validate-PR lifecycle with multi-vendor review convergence. For simple features, runs fully automatically from proposal to PR. Stops at merge for human approval.
 
@@ -1041,7 +1041,7 @@ default-fallback runs.
 persisted in `loop-state.json` and (when wired) emitted in
 `POST /status/report` payloads alongside the `phase` field.
 
-See `docs/autopilot-phase-archetype-resolution.md` for the full operator guide.
+See [autopilot phase archetype resolution](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/autopilot-phase-archetype-resolution.md) for the full operator guide.
 
 ## Output
 

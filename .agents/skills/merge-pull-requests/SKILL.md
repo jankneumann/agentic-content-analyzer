@@ -33,12 +33,10 @@ Discover, triage, and merge open pull requests from multiple sources. Handles Op
 
 Scripts live in `<agent-skills-dir>/merge-pull-requests/scripts/`. Each agent runtime substitutes `<agent-skills-dir>` with its config directory:
 - **Claude**: `.claude/skills`
-- **Codex**: `.codex/skills`
-- **Gemini**: `.gemini/skills`
+- **Codex**: `.agents/skills`
+- **Gemini**: `.agents/skills`
 
-If scripts are missing, re-run the installer from a separate
-`agentic-coding-tools` source checkout; the installer is not shipped inside a
-consumer skill payload.
+If scripts are missing, check the tracked files and the refresh procedure in `docs/AGENT_SETUP.md`.
 
 ## Prerequisites
 

@@ -44,7 +44,7 @@ The variants compete under arena rules (change `apply-arena-discipline-to-protot
 
 ## Coordinator Integration (Optional)
 
-Use `docs/coordination-detection-template.md` as the shared detection preamble. When `CAN_QUEUE_WORK=true`, the skill emits per-variant work items so other operators can observe progress. Without coordinator the dispatch is direct via Task() agents.
+Use the shared `coordination-bridge` skill for optional capability detection. When `CAN_QUEUE_WORK=true`, the skill emits per-variant work items so other operators can observe progress. Without coordinator the dispatch is direct via Task() agents.
 
 ## Steps
 

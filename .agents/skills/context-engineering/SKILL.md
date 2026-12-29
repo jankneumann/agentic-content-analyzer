@@ -538,7 +538,7 @@ Use this when navigating a large repo and the worker only needs one area at a ti
 
 ## MCP Integrations
 
-For richer context, use Model Context Protocol servers:
+These are optional examples. Check `docs/AGENT_SETUP.md` and actual client registrations before use.
 
 | MCP Server | What It Provides |
 |-----------|------------------|
@@ -547,7 +547,7 @@ For richer context, use Model Context Protocol servers:
 | PostgreSQL | Direct database schema and query results |
 | Filesystem | Project file access and search |
 | GitHub | Issue, PR, and repository context |
-| Coordinator | Handoff, recall, locks, work-packages, trust ledger (this repo) |
+| Coordinator | Handoff, recall, locks, work-packages, trust ledger (external service) |
 
 ## Confusion Management
 

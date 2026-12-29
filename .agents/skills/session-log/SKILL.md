@@ -12,7 +12,7 @@ triggers:
 
 ## Durable state artifact authority
 
-Shared holder, writer, authority, fallback, and rehydration semantics live in `docs/guides/state-artifacts.md`. The procedures below retain this skill's phase-specific commands and gates.
+Shared holder, writer, authority, fallback, and rehydration semantics live in [state artifacts](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/state-artifacts.md). The procedures below retain this skill's phase-specific commands and gates.
 
 Provides utilities for appending structured decision records to `session-log.md` (per-change) and `docs/merge-logs/YYYY-MM-DD.md` (per-merge-session). Each workflow skill calls these at phase boundaries to build a living decision record.
 
@@ -152,7 +152,7 @@ Each workflow phase appends a section following this structure:
 
 The five added sections (Capability Gaps Observed, Completed Work, In Progress, Next Steps, Relevant Files) are **optional** — omit them when empty. They mirror the structured `PhaseRecord` fields written to the coordinator handoff (see `<skill-base-dir>/scripts/phase_record.py`), so a skill using `PhaseRecord(...).write_both()` produces matching content in both `session-log.md` and `handoff_documents`.
 
-**Capability Gaps Observed** captures gaps the agent noticed during the phase. Each entry uses the D4 shared tag schema (`failure_type`, `capability_gap`, `affected_skill`, `severity`). On `write_both()`, each gap is also emitted to episodic memory with `source:session-log`. See `docs/guides/memory-conventions.md` for the full tag schema.
+**Capability Gaps Observed** captures gaps the agent noticed during the phase. Each entry uses the D4 shared tag schema (`failure_type`, `capability_gap`, `affected_skill`, `severity`). On `write_both()`, each gap is also emitted to episodic memory with `source:session-log`. See [memory conventions](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/memory-conventions.md) for the full tag schema.
 
 **When no decisions were made** (e.g., validation passed cleanly): include Context, write "No significant decisions required" in Decisions, omit other sections.
 

@@ -53,7 +53,7 @@ python3 "<skill-base-dir>/scripts/build_atlas.py" $ARGUMENTS
 python3 "<skill-base-dir>/scripts/build_atlas.py" --tree acquire_lock --hops 2
 ```
 
-Requires only the Python standard library. In *this* repository the Makefile wraps
+Requires only the Python standard library. In the upstream toolkit the Makefile wraps
 the same script as a source-checkout convenience:
 
 ```bash
@@ -126,12 +126,12 @@ not move because it was clicked, or the reader loses their mental map.
   counterpart and shares its generate/check exit-code contract
   (`0` fresh · `1` error · `2` drift).
 - The generated HTML is **gitignored**: it is derived, ~650 KB, and not
-  meaningfully diffable. Regenerate it with `make atlas` instead of committing it.
+  meaningfully diffable. Use the script above to regenerate it locally.
 
 ## Scope
 
 This skill renders what the graph contains: files, symbols, call edges, and
 import edges. It does not add extraction, a graph database, a server, or an
 LLM-backed query surface. Those are later phases of
-`docs/proposals/codebase-visualization-tool.md`, deliberately not prerequisites
+[codebase visualization tool](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/proposals/codebase-visualization-tool.md), deliberately not prerequisites
 for the page existing.

@@ -105,8 +105,8 @@ For the deeper, language-specific checks behind each item, consult `references/s
 
 Scripts live in `<agent-skills-dir>/security-review/scripts/`. Each agent runtime substitutes `<agent-skills-dir>` with its config directory:
 - **Claude**: `.claude/skills`
-- **Codex**: `.codex/skills`
-- **Gemini**: `.gemini/skills`
+- **Codex**: `.agents/skills`
+- **Gemini**: `.agents/skills`
 
 Installed skill copies are expected to include these scripts. If they are missing,
 reinstall the skill from its canonical distribution rather than invoking a repo-local path.
@@ -124,7 +124,7 @@ reinstall the skill from its canonical distribution rather than invoking a repo-
 
 ## Coordinator Integration (Optional)
 
-Use `docs/coordination-detection-template.md` as the shared detection preamble.
+Use the shared `coordination-bridge` skill for optional capability detection.
 
 - Detect transport and capability flags at skill start
 - Execute hooks only when the matching `CAN_*` flag is `true`

@@ -39,7 +39,7 @@ internal or example, with inline execution as the fallback.
 
 Use OpenSpec-generated runtime assets first, then CLI fallback:
 - Claude: `.claude/commands/opsx/*.md` or `.claude/skills/openspec-*/SKILL.md`
-- Codex: `.codex/skills/openspec-*/SKILL.md`
+- Codex: `.agents/skills/openspec-*/SKILL.md`
 - Fallback: direct `openspec` CLI commands
 
 ## Interactive Planning
@@ -565,7 +565,7 @@ locks:
   reason: "Backend API implementation"
 ```
 
-Follow canonicalization rules from `docs/lock-key-namespaces.md`.
+Follow canonicalization rules from [lock key namespaces](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/lock-key-namespaces.md).
 
 #### 8d. Dependency DAG
 

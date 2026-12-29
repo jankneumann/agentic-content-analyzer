@@ -2,7 +2,7 @@
 
 ## Technology Stack
 
-- **Language**: Python 3.11+
+- **Language**: Python 3.12+
 - **Package Management**: uv
 - **Databases**:
   - PostgreSQL + SQLAlchemy (structured data: contents, summaries, digests)
@@ -68,10 +68,12 @@ src/
     content_set_resolver.py # Immutable summary-backed workflow selection
     operation_service.py  # Durable submission, observation, retry, cancellation
   workflows/        # Durable orchestration for every resource-producing workflow
+  mcp_server.py     # ACA MCP server entry point
+  mcp_tools/        # Tool manifest, runtime and bounded toolsets
   clients/          # Transport-neutral canonical HTTP client
   storage/          # Data persistence
     database.py     # PostgreSQL
-    graphiti_client.py  # Graphiti MCP integration (Neo4j/FalkorDB via GraphDBProvider)
+    graphiti_client.py  # graphiti-core integration (Neo4j/FalkorDB via GraphDBProvider)
   processors/       # Core processing
     summarizer.py
     theme_analyzer.py
@@ -107,10 +109,11 @@ src/
 
 ### Canonical Workflow Boundary
 
-CLI, HTTP, MCP, and the frontend share the OpenAPI models under
-`src/contracts/` and submit through the canonical HTTP routes. Every mutation
-returns an `OperationHandle`; actual work runs only through the PostgreSQL job
-queue. `OperationService` is the application boundary for submission, status,
+CLI, HTTP, MCP and the frontend share the models under `src/contracts/`.
+The [ACA MCP server](AGENT_SETUP.md#verify-the-target-before-using-tools)
+selects the canonical HTTP API or in-process services. Its inbound transport
+is independent of this choice. Durable workflow submissions return an
+`OperationHandle` and the PostgreSQL queue runs the work. `OperationService` is the application boundary for submission, status,
 bounded waiting, progress events, retry, and cancellation.
 
 The eight stable operation types are `ingestion.execute`, `summarization.run`,
@@ -391,7 +394,7 @@ decisions without affecting stored content.
 ### Stage 3: Knowledge Graph Population
 **Input**: Content summaries
 **Output**: Entities and relationships in Graphiti
-**Technology**: Graphiti MCP, Neo4j or FalkorDB (via `GraphDBProvider`)
+**Technology**: graphiti-core, Neo4j or FalkorDB (via `GraphDBProvider`)
 **Purpose**: Enable temporal analysis and historical context
 
 ### Stage 4: Theme Analysis
