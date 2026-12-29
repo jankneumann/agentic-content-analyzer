@@ -81,8 +81,8 @@ def ingest_gmail(
 ) -> IngestionResponse:
     """Ingest newsletters from Gmail.
 
-    When query or max_results are None, reads defaults from
-    sources.d/gmail.yaml via get_gmail_sources(). Missing OAuth tokens
+    Without a query, all enabled sources of sources.d/gmail.yaml are fetched,
+    each with its own limit unless max_results is given. Missing OAuth tokens
     return ``status=error`` with ``oauth_unavailable`` instead of opening
     a browser flow. The service returns the canonical envelope; a bare
     int from older callers is still wrapped.
@@ -99,28 +99,21 @@ def ingest_gmail(
         Canonical IngestionResponse envelope (command='ingest.gmail',
         source='gmail').
     """
+    from src.config.sources import GmailSource, load_sources_config
     from src.ingestion.gmail import GmailContentIngestionService
-    from src.ingestion.result import IngestionError, IngestionResponse
+    from src.ingestion.result import IngestionError, IngestionResponse, derive_status
 
-    # Apply sources.d/gmail.yaml defaults when params not explicitly set
-    if query is None or max_results is None:
-        try:
-            from src.config.sources import load_sources_config
-
-            config = load_sources_config()
-            gmail_sources = config.get_gmail_sources()
-            if gmail_sources:
-                source = gmail_sources[0]
-                if query is None:
-                    query = source.query
-                if max_results is None:
-                    max_results = source.max_results
-        except Exception:
-            logger.debug("Could not load gmail sources config, using defaults")
-
-    # Fallback defaults if config loading failed or no sources defined
-    query = query or "label:newsletters-ai"
-    max_results = max_results or 50
+    # Without a query, every enabled source of sources.d/gmail.yaml is fetched
+    configured: list[GmailSource] = []
+    try:
+        configured = load_sources_config().get_gmail_sources()
+    except Exception:
+        logger.debug("Could not load gmail sources config, using defaults")
+    if query is not None:
+        limit = next((s.max_results for s in configured if s.query == query), None)
+        limit = limit or (configured[0].max_results if configured else 50)
+        configured = [GmailSource(query=query, max_results=limit)]
+    sources = configured or [GmailSource()]
 
     from src.ingestion.credential_failures import CredentialFailureError
 
@@ -147,20 +140,56 @@ def ingest_gmail(
                 )
             ],
         )
-    count = service.ingest_content(
-        query=query,
-        max_results=max_results,
-        after_date=after_date,
-        before_date=before_date,
-        force_reprocess=force_reprocess,
-    )
-    if isinstance(count, IngestionResponse):
-        return count
+
+    def ingest(source: GmailSource) -> IngestionResponse:
+        result = service.ingest_content(
+            query=source.query,
+            max_results=max_results or source.max_results,
+            after_date=after_date,
+            before_date=before_date,
+            force_reprocess=force_reprocess,
+            label=source.label,
+        )
+        if isinstance(result, IngestionResponse):
+            return result
+        return IngestionResponse(
+            command="ingest.gmail", source="gmail", status="ok", items_ingested=result
+        )
+
+    if len(sources) == 1:
+        return ingest(sources[0])
+
+    # One label that fails must not stop the others
+    responses: list[IngestionResponse] = []
+    failure: Exception | None = None
+    errors: list[IngestionError] = []
+    for source in sources:
+        try:
+            responses.append(ingest(source))
+        except Exception as exc:
+            logger.exception("Gmail import failed for %s", source.query)
+            failure = exc
+            errors.append(
+                IngestionError(
+                    code="fetch_error",
+                    message="A Gmail label could not be imported",
+                    url=source.query,
+                )
+            )
+    if failure is not None and not responses:
+        raise failure
+    ingested = sum(r.items_ingested for r in responses)
+    failed = sum(r.items_failed for r in responses)
+    errors += [error for r in responses for error in r.errors]
     return IngestionResponse(
         command="ingest.gmail",
         source="gmail",
-        status="ok",
-        items_ingested=count,
+        status=derive_status(items_ingested=ingested, items_failed=failed, errors=errors),
+        items_ingested=ingested,
+        items_skipped=sum(r.items_skipped for r in responses),
+        items_failed=failed,
+        errors=errors,
+        warnings=[warning for r in responses for warning in r.warnings],
     )
 
 

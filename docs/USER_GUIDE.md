@@ -280,6 +280,20 @@ sources:
     enabled: true
 ```
 
+**Adding a Gmail label** — edit `sources.d/gmail.yaml`. Every enabled label is imported:
+
+```yaml
+sources:
+  - name: Finance
+    query: "label:newsletters-finance"   # Gmail label "Newsletters/finance"
+    max_results: 20                      # Per import
+    areas: []                            # Theme areas that are always considered
+    only_fitting: true                   # Keep only articles that fit your themes
+    # article_type: aggregator           # Every email is a collection of articles
+```
+
+You can change import, areas and `only_fitting` in the web app under **Publications → Mail labels**.
+
 **Adding a YouTube playlist** — edit `sources.d/youtube_playlist.yaml`:
 
 ```yaml
@@ -595,6 +609,8 @@ aca kb propose-themes --after 2026-12-10 --before 2026-12-26
 ```
 
 Edit the proposed list on the page, then choose **Approve list**. Nothing else uses the themes before that. `--replace` proposes a new list and discards the old one with your edits; an approved list is never replaced.
+
+To add the areas Data & Knowledge, Tech Industry, and Media & Telecom to your list, run `aca kb propose-areas`. Their themes arrive as proposals to edit and approve; names already in use are skipped.
 
 - **Rename**: the old name keeps leading to the theme.
 - **Merge**: use it when two themes mean the same. The old address and all names lead to the remaining theme. This can't be undone.

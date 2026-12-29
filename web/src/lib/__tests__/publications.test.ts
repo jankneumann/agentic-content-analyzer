@@ -4,7 +4,7 @@ import type { Publication } from "@/lib/api/publications"
 import { describeExample, describeFit, groupPublications } from "@/lib/publications"
 
 const row = (publication: string, values: Partial<Publication> = {}): Publication => ({
-  publication, rule: null, reason: null, suggestion: null,
+  publication, labels: [], rule: null, reason: null, suggestion: null,
   articles: 4, judged: 4, relevant: 4, not_english: 0, examples: [], ...values,
 })
 

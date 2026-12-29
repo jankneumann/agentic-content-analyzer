@@ -182,6 +182,24 @@ Newsletters and feeds bring articles that have nothing to do with the reader's t
 - The check runs right before summarizing, the one step every source goes through. If it fails, the articles stay in.
 - An article left out gets the status `filtered_out` with the reason and no summary, and is missing from new digests, article types and theme questions. Taking the decision back restores it. Finished digests don't change.
 
+### 11. Gmail labels are a hint
+
+The reader sorts newsletters with Gmail labels. Each label is one Gmail source, and its settings say what the label means.
+
+| Setting | Effect |
+|---|---|
+| `enabled` | Whether its emails are imported. |
+| `areas` | The 5 closest themes of these areas are always among the 20 candidates. The text still decides which themes fit. |
+| `only_fitting` | An article stays only if it fits the theme list with 0.5 or more. A decision for the publication wins. |
+| `article_type` | Every email gets this type without asking the model. A correction by the reader wins. |
+
+- **A label never assigns a theme.** Labels are broad, and one email can be about something else.
+- An email can have several labels. Their areas add up, and `only_fitting` counts only if all of them ask for it.
+- Labels are stored in the article's metadata. Each import also notes them on emails of the last 30 days that were stored before. If that fails, the import still counts.
+- One label that can't be imported doesn't stop the others.
+- The reader changes the settings under **Publications**, section "Mail labels". They are stored as source overrides.
+- `aca kb propose-areas` proposes the areas Data & Knowledge, Tech Industry, and Media & Telecom. Names already in use, also by retired themes, are skipped. Nothing counts until the reader approves it.
+
 The older ingestion filter stays off. It compares articles with a description of interests, separately from the theme list, and rejects whole issues for words such as "sponsored content".
 
 ## Starting list

@@ -20,6 +20,8 @@ export interface ExampleArticle {
 
 export interface Publication {
   publication: string
+  /** Gmail labels its articles came with */
+  labels: string[]
   /** The reader's decision */
   rule: PublicationRule | null
   reason: RejectReason | null
@@ -40,6 +42,18 @@ export interface Publications {
   publications: Publication[]
 }
 
+/** What a Gmail label says about its emails. */
+export interface MailLabel {
+  label: string
+  name: string
+  /** Whether its emails are imported */
+  enabled: boolean
+  /** Areas of the theme list that are always considered */
+  areas: string[]
+  only_fitting: boolean
+  article_type: "single" | "aggregator" | "mixed" | null
+}
+
 export const publicationsApi = {
   read: (days: number) => apiClient.get<Publications>(BASE, { params: { days } }),
   /** Judges the next articles only; repeat while some are open. */
@@ -47,4 +61,9 @@ export const publicationsApi = {
     apiClient.post<RecognizeResult>(`${BASE}/check`, { days, again }, { timeout: 180_000 }),
   setRule: (publication: string, rule: PublicationRule | null, reason: RejectReason | null = null) =>
     apiClient.put(`${BASE}/rule`, { publication, rule, reason }),
+  readLabels: () => apiClient.get<MailLabel[]>(`${BASE}/mail-labels`),
+  setLabel: ({ label, enabled, areas, only_fitting }: MailLabel) =>
+    apiClient.put(`${BASE}/mail-labels/${encodeURIComponent(label)}`, {
+      enabled, areas, only_fitting,
+    }),
 }

@@ -101,7 +101,7 @@ class TestIngestGmail:
         from src.ingestion.orchestrator import ingest_gmail
 
         mock_cls.return_value.ingest_content.return_value = 5
-        result = ingest_gmail()
+        result = ingest_gmail(query="label:test")
         assert isinstance(result, IngestionResponse)
         assert result.command == "ingest.gmail"
         assert result.source == "gmail"
@@ -127,9 +127,32 @@ class TestIngestGmail:
             before_date=None,
             after_date=after,
             force_reprocess=True,
+            label="test",
         )
         assert result.items_ingested == 3
         assert result.source == "gmail"
+
+    @patch("src.ingestion.gmail.GmailContentIngestionService")
+    def test_every_label_is_fetched_and_one_failure_stops_no_other(self, mock_cls):
+        from src.config.sources import GmailSource, SourcesConfig, use_sources_config
+        from src.ingestion.orchestrator import ingest_gmail
+
+        def ingest(*, query, max_results, **_kwargs):
+            if query == "label:down":
+                raise RuntimeError("no connection")
+            return max_results
+
+        mock_cls.return_value.ingest_content.side_effect = ingest
+        queries = {"label:a": 5, "label:down": 6, "label:b": 7}
+        sources = [GmailSource(query=q, max_results=n) for q, n in queries.items()]
+        with use_sources_config(SourcesConfig(sources=sources)):
+            result = ingest_gmail()
+            assert ingest_gmail(query="label:b").items_ingested == 7
+        assert (result.status, result.items_ingested) == ("partial", 12)
+        assert [error.url for error in result.errors] == ["label:down"]
+        with use_sources_config(SourcesConfig(sources=[sources[1]] * 2)):
+            with pytest.raises(RuntimeError):
+                ingest_gmail()
 
     @patch("src.ingestion.gmail.GmailContentIngestionService")
     def test_zero_count_still_ok_status(self, mock_cls):

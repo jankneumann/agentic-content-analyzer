@@ -1,8 +1,10 @@
 """Publications API."""
 
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
 from src.models.content import ContentSource, ContentStatus
+from src.models.relevance import ContentRelevance
 from tests.factories.content import ContentFactory
 from tests.factories.summary import SummaryFactory
 
@@ -45,3 +47,36 @@ def test_refused(client):
     assert client.put(f"{BASE}/rule", json=unknown).status_code == 404
     assert client.put(f"{BASE}/rule", json=unknown | {"rule": "maybe"}).status_code == 422
     assert client.get(BASE, params={"days": 0}).status_code == 422
+
+
+def test_mail_labels(client, db_session, monkeypatch):
+    # The source settings open their own session
+    monkeypatch.setattr("src.storage.database.get_db", lambda: nullcontext(db_session))
+    url = f"{BASE}/mail-labels"
+    before = {row["label"]: row for row in client.get(url).json()}
+    assert before["newsletters-finance"]["only_fitting"]
+    assert before["newsletters-ai-grok"]["article_type"] == "aggregator"
+    content = ContentFactory(
+        published_date=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1),
+        source_type=ContentSource.GMAIL,
+        status=ContentStatus.PARSED,
+        metadata_json={"mail_labels": ["newsletters-sw"]},
+    )
+    db_session.add(ContentRelevance(content_id=content.id, english=True, relevance=0.3, model="m"))
+    db_session.commit()
+
+    def status():
+        return client.get(f"/api/v1/contents/{content.id}").json()["status"]
+
+    change = {"enabled": True, "areas": ["Software"], "only_fitting": True}
+    assert client.put(f"{url}/newsletters-sw", json=change).status_code == 204
+    after = {row["label"]: row for row in client.get(url).json()}
+    assert after["newsletters-sw"] == before["newsletters-sw"] | change
+    assert after["newsletters-ai"] == before["newsletters-ai"]
+    assert status() == "filtered_out"
+
+    off = change | {"enabled": False, "only_fitting": False}
+    assert client.put(f"{url}/newsletters-sw", json=off).status_code == 204
+    assert not {row["label"]: row for row in client.get(url).json()}["newsletters-sw"]["enabled"]
+    assert status() == "parsed"
+    assert client.put(f"{url}/unknown", json=change).status_code == 404

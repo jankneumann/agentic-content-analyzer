@@ -16,6 +16,7 @@ import { toast } from "sonner"
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
 import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { MailLabels } from "@/components/publications/MailLabels"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useNewTabProps } from "@/hooks/use-pointer-hover"
@@ -162,6 +163,7 @@ function PublicationsPage() {
                 {list(sections.toDecide)}
               </section>
             )}
+            <MailLabels />
             <Folded title="Not in English" rows={sections.notEnglish}>
               <p>These are left out already. Keep one to get its articles anyway.</p>
               {list(sections.notEnglish)}
@@ -211,7 +213,10 @@ function PublicationRow({ row, onDecide }: PublicationRowProps) {
   return (
     <li className="space-y-2 py-4">
       <h3 className="font-medium break-words">{row.publication}</h3>
-      <p className="text-muted-foreground text-sm">{describeFit(row)}</p>
+      <p className="text-muted-foreground text-sm">
+        {describeFit(row)}
+        {row.labels.length > 0 && ` · Mail label: ${row.labels.join(", ")}`}
+      </p>
       <div role="group" aria-label={`Decision on ${row.publication}`} className="flex flex-wrap gap-2">
         {RULES.map(([rule, label]) => (
           <Button

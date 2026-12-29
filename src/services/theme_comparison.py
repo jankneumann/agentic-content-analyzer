@@ -22,6 +22,7 @@ from src.models.content import Content
 from src.models.topic import HIDDEN_TOPIC_STATUSES, Topic
 from src.services.article_types import latest_summaries
 from src.services.llm_router import LLMRouter
+from src.services.mail_labels import MailLabels
 from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex, free_text_themes
 from src.services.theme_judge import Theme, article_text, batches, fit_question, same_question
@@ -173,13 +174,14 @@ async def load_dataset(db: Session) -> Dataset:
         )
     }
     index = await ThemeIndex.build(db, include_proposed=False)
+    mail_labels = MailLabels.load()
     data = Dataset([], [], [], {})
     ids = {question.content_id for question, _ in rows}
     for summary, content in latest_summaries(db).filter(Content.id.in_(ids)).all():
         mine = [question for question, _ in rows if question.content_id == content.id]
         asked_names = [question.name for question in mine if question.name]
         names = list(dict.fromkeys([*free_text_themes(summary), *asked_names]))
-        found = await index.search(summary, names)
+        found = await index.search(summary, names, mail_labels.areas(content.metadata_json))
 
         fit = {c.topic_id: c.similarity for c in found.candidates}
         for question in mine:

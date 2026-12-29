@@ -2,8 +2,8 @@
 
 A model compares each article of a newsletter or feed with the areas of the theme
 list. That alone rejects nothing: the reader decides per publication whether to keep
-it, check each article, or reject it. Articles in another language are left out
-unless the reader keeps the publication.
+it, check each article, or reject it. A mail label can ask for that check as well.
+Articles in another language are left out unless the reader keeps the publication.
 
 An article that is left out has the status ``filtered_out`` and comes back when the
 decision changes. Articles the reader saved themselves are never touched.
@@ -32,6 +32,7 @@ from src.models.topic import TopicStatus
 from src.services.article_decisions import ask_about
 from src.services.article_types import BATCH, Recognized, type_input
 from src.services.llm_router import LLMRouter
+from src.services.mail_labels import MailLabels
 from src.services.theme_list import ThemeListService, ThemeNotFoundError
 from src.storage.database import get_db
 from src.utils.language import is_english
@@ -118,6 +119,7 @@ class RelevanceService:
     def read(self, after: datetime, before: datetime) -> dict[str, Any]:
         """The publications of a period, and those with a decision."""
         ids = self.period(after, before)
+        mail_labels = MailLabels.load()
         rules = {rule.publication: rule for rule in self.db.query(PublicationRelevance)}
         publications = {name: _row(name) for name in rules}
         articles = {
@@ -126,6 +128,7 @@ class RelevanceService:
                 Content.id,
                 Content.title,
                 Content.publication,
+                Content.metadata_json,
                 ContentRelevance.english,
                 ContentRelevance.relevance,
                 ContentRelevance.area,
@@ -136,6 +139,9 @@ class RelevanceService:
         for article in (articles[i] for i in ids if i in articles):
             row = publications.setdefault(article.publication, _row(article.publication))
             row["articles"] += 1
+            for label in mail_labels.names(article.metadata_json):
+                if label not in row["labels"]:
+                    row["labels"].append(label)
             row["not_english"] += article.english is False
             row["judged"] += article.relevance is not None
             relevant = article.relevance is not None and article.relevance >= RELEVANT
@@ -248,10 +254,12 @@ class RelevanceService:
                 PublicationRelevance.publication.in_(names)
             )
         }
+        mail_labels = MailLabels.load()
         back = []
         for content in contents:
             answer = answers.get(content.id)
-            why = _why_not(rules.get(content.publication), answer)
+            only_fitting = mail_labels.only_fitting(content.metadata_json)
+            why = _why_not(rules.get(content.publication), answer, only_fitting)
             if why:
                 if content.status != ContentStatus.FILTERED_OUT:
                     content.status = ContentStatus.FILTERED_OUT
@@ -344,6 +352,7 @@ async def without_rejected(content_ids: Iterable[int]) -> list[int]:
 def _row(publication: str) -> dict[str, Any]:
     return {
         "publication": publication,
+        "labels": [],
         "rule": None,
         "reason": None,
         "articles": 0,
@@ -365,8 +374,14 @@ def _suggestion(judged: int, relevant: int) -> PublicationRule | None:
     return PublicationRule.CHECK
 
 
-def _why_not(rule: PublicationRelevance | None, answer: ContentRelevance | None) -> str | None:
-    """Why an article is left out, or None if it stays."""
+def _why_not(
+    rule: PublicationRelevance | None, answer: ContentRelevance | None, only_fitting: bool
+) -> str | None:
+    """Why an article is left out, or None if it stays.
+
+    ``only_fitting`` is the rule of a mail label: the article has to belong to an area,
+    so a doubtful one is left out too.
+    """
     if rule is not None and rule.rule == PublicationRule.KEEP:
         return None
     if rule is not None and rule.rule == PublicationRule.REJECT:
@@ -375,6 +390,9 @@ def _why_not(rule: PublicationRelevance | None, answer: ContentRelevance | None)
         return None
     if not answer.english:
         return "Not in English"
-    if rule is not None and answer.relevance is not None and answer.relevance < UNRELATED:
+    if rule is None and not only_fitting:
+        return None
+    needed = RELEVANT if only_fitting else UNRELATED
+    if answer.relevance is not None and answer.relevance < needed:
         return "Not about any area of the theme list"
     return None
