@@ -44,7 +44,7 @@ import pytest
 from src.services.workflow_terminal_event_service import (
     TerminalEventEvidence,
     WorkflowTerminalEventService,
-    _system_check_snapshot,
+    _backup_freshness_snapshot,
     classify_terminal_event,
     project_alert_envelope,
 )
@@ -324,7 +324,7 @@ class TestEndToEndEmission:
 
 def _system_check_snapshot_with(settings: Any) -> Any:
     with patch("src.config.settings.get_settings", lambda: settings):
-        return _system_check_snapshot()
+        return _backup_freshness_snapshot()
 
 
 # ------------------------------------------- the two closed points found later
@@ -520,7 +520,7 @@ class TestARecoveredBackupDoesNotRaiseAnAlert:
             ),
             patch("src.config.settings.get_settings", backup_settings),
         ):
-            snapshot = _system_check_snapshot()
+            snapshot = _backup_freshness_snapshot()
         classification = classify_terminal_event(event, snapshot)
         assert classification.outcome == "success"
         assert classification.severity == "info"
@@ -536,7 +536,7 @@ class TestARecoveredBackupDoesNotRaiseAnAlert:
             ),
             patch("src.config.settings.get_settings", backup_settings),
         ):
-            snapshot = _system_check_snapshot()
+            snapshot = _backup_freshness_snapshot()
         with pytest.raises(ValueError, match="not externally routable"):
             project_alert_envelope(event, classify_terminal_event(event, snapshot), ORIGIN)
 
@@ -584,7 +584,7 @@ class TestARecoveredBackupDoesNotRaiseAnAlert:
             ),
             patch("src.config.settings.get_settings", backup_settings),
         ):
-            snapshot = _system_check_snapshot()
+            snapshot = _backup_freshness_snapshot()
         classification = classify_terminal_event(event, snapshot)
         assert classification.outcome == expected_outcome
         assert classification.external_routed is True

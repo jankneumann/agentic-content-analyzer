@@ -35,6 +35,7 @@ from src.contracts.workflow_models import (
     WorkflowTerminalDeliveryCounts,
     WorkflowTerminalEventDiagnostic,
 )
+from src.services.provider_key_alert import provider_from_event_key
 from src.telemetry.workflow_events import emit_workflow_terminal_telemetry
 
 _MAX_COUNT = 9_223_372_036_854_775_807
@@ -305,7 +306,7 @@ class WorkflowTerminalEventService:
                 raise ValueError("reconciliation action evidence no longer exists")
             return PersistedTerminalSnapshot(reconciliation_reason=row["reason"])
         if event.source_kind == "system_check":
-            return _system_check_snapshot()
+            return _system_check_snapshot(event.event_key)
         return PersistedTerminalSnapshot()
 
     async def _store_classification(
@@ -522,7 +523,11 @@ def classify_terminal_event(
         # on the event by the emitter, because this function reads only committed
         # persistence and a system check has no row to read.
         return _classification(
-            workflow_type="system.backup_freshness",
+            workflow_type=(
+                "system.provider_key"
+                if provider_from_event_key(event.event_key)
+                else "system.backup_freshness"
+            ),
             outcome=snapshot.system_check_outcome or "unknown",
             source_kind=event.source_kind,
             codes=tuple(snapshot.system_check_codes),
@@ -922,7 +927,17 @@ def _validate_event_identity(event: TerminalEventEvidence) -> None:
         raise ValueError("reconciliation failure event must omit action ID")
 
 
-def _system_check_snapshot() -> PersistedTerminalSnapshot:
+def _system_check_snapshot(event_key: str) -> PersistedTerminalSnapshot:
+    """Gather the evidence of a system check: its key names a provider, or the manifest."""
+    if provider := provider_from_event_key(event_key):
+        code = _safe_diagnostic_code(f"{provider}_key_rejected")
+        if code is None:
+            raise ValueError("system check names an unknown provider")
+        return PersistedTerminalSnapshot(system_check_outcome="failed", system_check_codes=(code,))
+    return _backup_freshness_snapshot()
+
+
+def _backup_freshness_snapshot() -> PersistedTerminalSnapshot:
     """Read the backup manifest as this event's committed evidence.
 
     Classifying on the CURRENT manifest rather than on a condition frozen at

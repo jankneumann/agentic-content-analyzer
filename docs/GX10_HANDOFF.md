@@ -375,7 +375,7 @@ breakage and shipping your own under cover of it.
 Both alert paths now push to **ntfy** once a topic URL is stored:
 
 - **Workflow alerts** (failed, partial, or empty ingestion and pipeline runs,
-  expired credentials) go out through the app's alert outbox. The renderer sets
+  expired credentials, rejected provider keys) go out through the app's alert outbox. The renderer sets
   `WORKFLOW_ALERT_SINK=webhook` with `WORKFLOW_ALERT_WEBHOOK_FORMAT=ntfy` in
   `common.env`, and the sink reaches ntfy **through Squid**
   (`WORKFLOW_ALERT_PROXY_URL`): app containers have no direct egress.
@@ -478,6 +478,11 @@ sudo systemctl restart aca-gx10-secrets.service aca-gx10.service
 The script also re-uploads the `aca-gx10` policy (provisioning writes policies
 once). Re-run it to rotate: a blank answer keeps the stored value, `-` removes
 it, and it refuses to write if the current secret cannot be read.
+
+Provider keys can expire. When a provider rejects its key, the app sends one
+alert a day that names the provider ("aca: Anthropic rejected its API key"),
+even if another provider's model answered instead. Replace the key with the
+script above, then restart both services.
 
 The full update, with the backup before it, verification and rollback, is
 [runbooks/gx10-update.md](runbooks/gx10-update.md). Seed the keys rotated after

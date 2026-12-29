@@ -44,6 +44,16 @@ _NTFY_OUTCOME_TEXT = {
 }
 
 
+_KEY_OWNERS = {
+    "anthropic_key_rejected": "Anthropic",
+    "cloudflare_key_rejected": "Cloudflare",
+    "google_ai_key_rejected": "Gemini",
+    "openai_key_rejected": "OpenAI",
+    "typesafe_key_rejected": "TypeSafe",
+    "xai_key_rejected": "xAI",
+}
+
+
 def render_ntfy_message(envelope: WorkflowAlertEnvelopeV1) -> tuple[str, dict[str, str]]:
     """Render an envelope as an ntfy push: a plain-text body plus ntfy headers.
 
@@ -58,6 +68,12 @@ def render_ntfy_message(envelope: WorkflowAlertEnvelopeV1) -> tuple[str, dict[st
     if counts:
         lines.append(
             ", ".join(f"{name.replace('_', ' ')}: {value}" for name, value in counts.items())
+        )
+    if envelope.workflow_type == "system.provider_key":
+        owners = ", ".join(_KEY_OWNERS[code] for code in envelope.codes)
+        title = f"aca: {owners} rejected its API key"
+        lines.append(
+            "It may have expired. Until it is replaced, other models answer or steps fail."
         )
     if envelope.codes:
         lines.append("codes: " + ", ".join(envelope.codes))

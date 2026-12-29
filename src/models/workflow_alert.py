@@ -107,7 +107,9 @@ class WorkflowTerminalEvent(Base):
             "'^reconciliation-failure:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-"
             "[89ab][0-9a-f]{3}-[0-9a-f]{12}:content:[1-9][0-9]*:reason:apply_failed$') OR "
             "(source_kind = 'system_check' AND event_key ~ "
-            "'^system_check:backup_freshness:[0-9]+$')",
+            "'^system_check:backup_freshness:[0-9]+$') OR "
+            "(source_kind = 'system_check' AND event_key ~ "
+            "'^system_check:provider_key:[a-z_]+:[0-9]+$')",
             name="ck_workflow_terminal_events_event_identity",
         ),
         CheckConstraint(
