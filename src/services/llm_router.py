@@ -78,6 +78,7 @@ from src.services.openai_responses import (
     request_options,
     uses_responses_api,
 )
+from src.services.provider_key_alert import alert_if_key_rejected, alert_if_key_rejected_sync
 from src.utils.logging import get_logger
 from src.workflows.stage_observability import operation_stage
 
@@ -437,6 +438,7 @@ class LLMRouter:
                         answer = await ask(model, candidate)
                     except Exception as error:
                         errors.append((model, error))
+                        await alert_if_key_rejected(candidate, error)
                         provider_evidence.fail(
                             error,
                             error_code="model_provider_failed",
@@ -669,6 +671,7 @@ class LLMRouter:
                 break
             except Exception as exc:
                 errors.append((model, exc))
+                await alert_if_key_rejected(candidate, exc)
                 logger.warning(
                     "Tool generation failed with model=%s provider=%s: %s",
                     model,
@@ -1135,19 +1138,23 @@ class LLMRouter:
 
         start_time = time.monotonic()
 
-        response = await self._generate_gemini_with_video(
-            model,
-            resolved_provider,
-            system_prompt,
-            user_prompt,
-            video_url,
-            media_resolution,
-            max_tokens,
-            temperature,
-            fps=fps,
-            start_offset=start_offset,
-            end_offset=end_offset,
-        )
+        try:
+            response = await self._generate_gemini_with_video(
+                model,
+                resolved_provider,
+                system_prompt,
+                user_prompt,
+                video_url,
+                media_resolution,
+                max_tokens,
+                temperature,
+                fps=fps,
+                start_offset=start_offset,
+                end_offset=end_offset,
+            )
+        except Exception as error:
+            await alert_if_key_rejected(resolved_provider, error)
+            raise
 
         duration_ms = (time.monotonic() - start_time) * 1000
         self._trace_llm_call(
@@ -1201,14 +1208,18 @@ class LLMRouter:
         logger.info(f"Generating with Google Search grounding: model={model}")
         start_time = time.monotonic()
 
-        response = await self._generate_gemini_with_grounding(
-            model,
-            resolved_provider,
-            system_prompt,
-            user_prompt,
-            max_tokens,
-            temperature,
-        )
+        try:
+            response = await self._generate_gemini_with_grounding(
+                model,
+                resolved_provider,
+                system_prompt,
+                user_prompt,
+                max_tokens,
+                temperature,
+            )
+        except Exception as error:
+            await alert_if_key_rejected(resolved_provider, error)
+            raise
 
         duration_ms = (time.monotonic() - start_time) * 1000
         self._trace_llm_call(
@@ -1279,6 +1290,7 @@ class LLMRouter:
                 break
             except Exception as exc:
                 errors.append((model, exc))
+                alert_if_key_rejected_sync(candidate, exc)
                 logger.warning(
                     "Sync generation failed with model=%s provider=%s: %s",
                     model,

@@ -113,15 +113,15 @@ class TestTheThreeDdlCopiesAgree:
     def test_the_key_grammar_is_identical_everywhere_including_the_model(self) -> None:
         """A2 — two candidate grammars once disagreed with each other about the
         middle segment. There is one now, and it is asserted to be one."""
-        from src.contracts.workflow_alert_models import SYSTEM_CHECK_EVENT_KEY_PATTERN
+        from src.contracts.workflow_alert_models import SYSTEM_CHECK_EVENT_KEY_PATTERNS
 
-        grammar = SYSTEM_CHECK_EVENT_KEY_PATTERN
-        for relative in (
-            "alembic/versions/c3f1a8b6e40d_admit_system_check_terminal_events.py",
-            "src/models/workflow_alert.py",
-            "src/queue/setup.py",
-        ):
-            assert grammar in self._read(relative)
+        for grammar in SYSTEM_CHECK_EVENT_KEY_PATTERNS.values():
+            for relative in (
+                "alembic/versions/d4a7e1c9b6f3_admit_provider_key_alerts.py",
+                "src/models/workflow_alert.py",
+                "src/queue/setup.py",
+            ):
+                assert grammar in self._read(relative)
 
 
 @pytest.mark.skipif(

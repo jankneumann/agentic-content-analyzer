@@ -215,6 +215,7 @@ async def _post(
     Errors name the provider only: the address can hold the account ID.
     """
     problem = "no reply"
+    status = None
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
         for attempt in range(_ATTEMPTS):
             if attempt:
@@ -232,10 +233,11 @@ async def _post(
                 if isinstance(body, dict):
                     return body
                 raise NoAnswerError(f"{provider.value} sent a reply that is no JSON object")
-            problem = f"HTTP {response.status_code}: {_error_text(response)}"
-            if response.status_code != 429 and response.status_code < 500:
+            status = response.status_code
+            problem = f"HTTP {status}: {_error_text(response)}"
+            if status != 429 and status < 500:
                 break
-    raise NoAnswerError(f"{provider.value} gave no answer ({problem})")
+    raise NoAnswerError(f"{provider.value} gave no answer ({problem})", status)
 
 
 def _error_text(response: httpx.Response) -> str:

@@ -154,6 +154,9 @@ CREATE TABLE IF NOT EXISTS workflow_terminal_events (
         OR
         (source_kind = 'system_check' AND event_key ~
           '^system_check:backup_freshness:[0-9]+$')
+        OR
+        (source_kind = 'system_check' AND event_key ~
+          '^system_check:provider_key:[a-z_]+:[0-9]+$')
     ),
     CONSTRAINT ck_workflow_terminal_events_terminal_status CHECK (
         terminal_status IS NULL OR terminal_status IN ('completed','failed','cancelled')

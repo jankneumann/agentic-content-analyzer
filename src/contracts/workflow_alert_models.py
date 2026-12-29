@@ -56,7 +56,10 @@ WorkflowEventKey = Annotated[
     str,
     Field(min_length=1, max_length=160, pattern="^[a-z0-9:_-]+$"),
 ]
-WorkflowTypeName = OperationType | Literal["content.reconciliation", "system.backup_freshness"]
+WorkflowTypeName = (
+    OperationType
+    | Literal["content.reconciliation", "system.backup_freshness", "system.provider_key"]
+)
 WorkflowAlertResourceType = Literal[
     "content",
     "ingestion_run",
@@ -164,6 +167,14 @@ WorkflowAlertDiagnosticCode = (
         # content_references were stored; some url operations were not submitted.
         "link_expansion_capped",
         "link_expansion_failed",
+        # A provider refused its API key (src/services/provider_key_alert.py). The
+        # provider is part of the code so the alert says which key to replace.
+        "anthropic_key_rejected",
+        "cloudflare_key_rejected",
+        "google_ai_key_rejected",
+        "openai_key_rejected",
+        "typesafe_key_rejected",
+        "xai_key_rejected",
     ]
 )
 #: Codes an operator clears by re-capturing a browser session. An envelope may
@@ -192,7 +203,12 @@ WorkflowDiagnosticUrl = Annotated[
 #: is what makes the durable path deduplicate per window. The condition — stale,
 #: no-history, partial — travels in `codes`, so one grammar covers every case
 #: without breaking that idempotency.
-SYSTEM_CHECK_EVENT_KEY_PATTERN = r"system_check:backup_freshness:[0-9]+"
+SYSTEM_CHECK_EVENT_KEY_PATTERNS: dict[str, str] = {
+    "system.backup_freshness": r"system_check:backup_freshness:[0-9]+",
+    # The provider travels in the key: a rejected key leaves no other evidence.
+    "system.provider_key": r"system_check:provider_key:[a-z_]+:[0-9]+",
+}
+SYSTEM_CHECK_EVENT_KEY_PATTERN = "|".join(SYSTEM_CHECK_EVENT_KEY_PATTERNS.values())
 
 
 class WorkflowTerminalEventV1(StrictModel):
@@ -418,11 +434,12 @@ class WorkflowAlertEnvelopeV1(StrictModel):
             # permissive.
             if self.operation_id is not None:
                 raise ValueError("system check alerts must omit operation_id")
-            if self.workflow_type != "system.backup_freshness":
+            key_pattern = SYSTEM_CHECK_EVENT_KEY_PATTERNS.get(self.workflow_type)
+            if key_pattern is None:
                 raise ValueError("system check alerts require a system workflow type")
             if self.attempt != 1:
                 raise ValueError("system check alerts use immutable attempt 1")
-            if re.fullmatch(SYSTEM_CHECK_EVENT_KEY_PATTERN, self.event_key) is None:
+            if re.fullmatch(key_pattern, self.event_key) is None:
                 raise ValueError("system check alert event_key has an invalid identity")
             if path != f"/api/v1/workflow-terminal-events/{self.event_id}":
                 raise ValueError("system check diagnostic_url must match event_id")
