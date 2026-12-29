@@ -108,10 +108,11 @@ class ModelStep(StrEnum):
     KB_INDEX = "kb_index"  # Knowledge base index summarization
     THEME_MATCHING = "theme_matching"  # Yes/no: does a theme fit an article
     ARTICLE_TYPE = "article_type"  # Yes/no: one subject, or a collection of items
+    RELEVANCE = "relevance"  # Yes/no: does an article belong to the theme list
 
 
 # Steps that only ask yes/no questions, so decision-only models fit too
-DECISION_STEPS = frozenset({ModelStep.THEME_MATCHING, ModelStep.ARTICLE_TYPE})
+DECISION_STEPS = frozenset({ModelStep.THEME_MATCHING, ModelStep.ARTICLE_TYPE, ModelStep.RELEVANCE})
 
 
 class RoutingMode(StrEnum):
@@ -426,6 +427,7 @@ class ModelConfig:
             ModelStep.ARTICLE_TYPE: DEFAULT_MODELS.get(
                 "article_type", DEFAULT_MODELS["summarization"]
             ),
+            ModelStep.RELEVANCE: DEFAULT_MODELS.get("relevance", DEFAULT_MODELS["summarization"]),
         }
 
         # Validate all models exist

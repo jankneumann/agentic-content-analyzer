@@ -10,16 +10,17 @@ Each numbered part is one pull request, except part 3.
 - [x] 1.4 API routes for 1.3 (depends on 1.3)
 - [x] 1.5 `aca kb propose-themes`: cluster existing free-text themes into a proposed list with areas, groups and themes (depends on 1.3)
 - [x] 1.6 Theme list page: edit the tree and approve; check it in the running app on desktop and phone size (depends on 1.4)
-- [ ] 1.7 Reader edits and approves the list
+- [x] 1.7 Reader edits and approves the list
 
 ## 2. Model comparison
 
 - [x] 2.1 `LLMRouter.decide` with step `theme_matching`, registry entries, and adapters for OpenAI, Google, TypeSafe, Cloudflare and text models; new key names in settings, seeding script and renderer
-- [ ] 2.2 Reader stores the TypeSafe key and the Cloudflare token and account ID
+- [x] 2.2 Reader stores the TypeSafe key and the Cloudflare token and account ID
 - [x] 2.3 Candidate search
 - [x] 2.4 Label view that hides model answers
 - [x] 2.5a Migration `content_types` and `publication_types`; step `article_type` with the two questions; page Article Types, where the reader corrects an issue, sets "always" for a publication and sees the errors per publication
 - [x] 2.5b New question wording ("a substantial part") for models and page; draw questions from single articles only; button to draw them again (depends on 2.5a)
+- [x] 2.5d Migration `content_relevance` and `publication_relevance`; step `relevance`; leave out rejected and non-English articles before summarizing; page Publications (depends on 2.5a)
 - [ ] 2.5c Reader checks 40 types, draws the questions again on the gx-10 and labels about 100 pairs and 40 names (depends on 2.5b)
 - [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5c) with the measures, candidate search measured on its own, and the decision by the fixed rule
 

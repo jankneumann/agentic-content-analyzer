@@ -7,7 +7,6 @@ model, whose answer is kept so that its errors can be counted.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import math
@@ -23,17 +22,14 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, defer
 
-from src.config.models import ModelStep, get_model_config
+from src.config.models import ModelStep
 from src.models.article_type import ArticleType, ContentType, PublicationType
-from src.models.content import Content, ContentSource
+from src.models.content import Content, ContentSource, ContentStatus
 from src.models.summary import Summary
-from src.services.decisions import Decisions
+from src.services.article_decisions import ask_about
 from src.services.llm_router import LLMRouter
 from src.services.theme_list import ThemeNotFoundError
 from src.storage.database import get_db
-from src.utils.logging import get_logger
-
-logger = get_logger(__name__)
 
 # These are never collections, so no model is asked.
 SINGLE_SOURCES = frozenset(
@@ -61,7 +57,6 @@ UNCLEAR = 30
 OTHERS = 10
 SURE = 0.8  # From this probability of either answer, the model counts as sure
 BATCH = 24  # Articles in one request, so that it ends before a browser gives up
-_PARALLEL = 6
 _MAX_CHARACTERS = 40_000  # Enough to see how an issue is built
 _LINK = re.compile(r"(https?://[^\s/)>\"\]]+)[^\s)>\"\]]*")
 
@@ -105,7 +100,7 @@ def doubt(collects: float, own_article: float) -> float:
     return max(1 - 2 * abs(probability - 0.5) for probability in deciding)
 
 
-def type_input(content: Content) -> str:
+def type_input(content: Content, max_characters: int = _MAX_CHARACTERS) -> str:
     """What the model reads of an article: the text, because a summary hides how it is built."""
     text = content.markdown_content or ""
     return json.dumps(
@@ -115,7 +110,7 @@ def type_input(content: Content) -> str:
             "number_of_links": len({link[0] for link in _LINK.finditer(text)}),
             "number_of_words": len(text.split()),
             # Tracking addresses can be longer than the text around them
-            "text": _LINK.sub(r"\1", text)[:_MAX_CHARACTERS],
+            "text": _LINK.sub(r"\1", text)[:max_characters],
         },
         ensure_ascii=False,
     )
@@ -136,9 +131,11 @@ def latest_summaries(db: Session) -> Any:
 def summarized_articles(
     db: Session, after: datetime, before: datetime
 ) -> list[tuple[Summary, Content]]:
-    """The articles of a period that have a summary."""
+    """The articles of a period that have a summary and weren't left out."""
     published = func.coalesce(Content.published_date, Content.ingested_at)
-    rows = latest_summaries(db).filter(published >= after, published < before)
+    rows = latest_summaries(db).filter(
+        published >= after, published < before, Content.status != ContentStatus.FILTERED_OUT
+    )
     return [(summary, content) for summary, content in rows.order_by(Summary.id)]
 
 
@@ -290,34 +287,11 @@ async def recognize_types(
     if not inputs:
         return Recognized(0, 0, 0, None)
 
-    config = get_model_config()
-    model = config.get_model_for_step(ModelStep.ARTICLE_TYPE)
-    router = router or LLMRouter(config)
-    slots = asyncio.Semaphore(_PARALLEL)
-
-    async def ask(text: str) -> Decisions:
-        async with slots:
-            # Some provider clients block while they wait, which would stop the server.
-            return await asyncio.to_thread(
-                lambda: asyncio.run(router.decide(model, text, QUESTIONS))
-            )
-
-    replies = await asyncio.gather(*map(ask, inputs.values()), return_exceptions=True)
-
-    answers = []
-    error = None
-    for content_id, reply in zip(inputs, replies, strict=True):
-        if isinstance(reply, Decisions) and not reply.unanswered:
-            answers.append({"content_id": content_id, "model": reply.model, **reply.probabilities})
-            continue
-        if isinstance(reply, BaseException) and not isinstance(reply, Exception):
-            raise reply
-        error = (
-            "The model refused a question"
-            if isinstance(reply, Decisions)
-            else f"{type(reply).__name__}: {reply}"[:300]
-        )
-        logger.warning("No type for article %s: %s", content_id, error)
+    replies, error = await ask_about(ModelStep.ARTICLE_TYPE, inputs, QUESTIONS, router)
+    answers = [
+        {"content_id": content_id, "model": reply.model, **reply.probabilities}
+        for content_id, reply in replies.items()
+    ]
     if answers:
         with get_db() as db:
             _store(db, answers)

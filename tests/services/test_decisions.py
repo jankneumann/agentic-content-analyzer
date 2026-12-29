@@ -258,5 +258,5 @@ async def test_questions_no_provider_accepts(
 
 def test_decision_only_models_fit_yes_no_steps() -> None:
     fits = {step for step in ModelStep if model_fits_step(MODEL_REGISTRY["jev-1.16"], step)}
-    assert fits == {ModelStep.THEME_MATCHING, ModelStep.ARTICLE_TYPE}
+    assert fits == {ModelStep.THEME_MATCHING, ModelStep.ARTICLE_TYPE, ModelStep.RELEVANCE}
     assert model_fits_step(MODEL_REGISTRY["gpt-6-luna"], ModelStep.SUMMARIZATION)
