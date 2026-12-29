@@ -247,16 +247,19 @@ web/playwright/.cache/
 # Vite cache
 web/.vite/
 
+# Opt-in MCP registrations can contain absolute paths or private credentials.
+/.mcp.json
+/.codex/config.toml
+
 # Claude Code local settings
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 
-# Gemini AI local settings (settings only, skills are tracked)
+# Gemini local settings (shared skills are in .agents/skills)
 .gemini/settings.json
 .gemini/context.md
 
-# bd/beads issue tracker — retired 2026-05-09 (718726c6) in favour of the
-# coordinator MCP. Ignored so a stray `bd` invocation cannot re-scaffold it.
+# Retired Beads state. Track ACA issues in GitHub.
 .beads/
 
 # bv (beads viewer) local config and caches

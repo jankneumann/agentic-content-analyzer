@@ -147,15 +147,16 @@ setup_venv() {
     if [[ -f ".venv/bin/activate" ]]; then
         skip ".venv already exists"
         # Still ensure the project is installed (editable)
-        if [[ -f ".venv/bin/aca" ]]; then
-            skip "aca CLI already installed"
+        if [[ -x ".venv/bin/aca" && -x ".venv/bin/aca-mcp" ]]; then
+            skip "aca and aca-mcp already installed"
             return
         fi
     fi
 
     if $CHECK_ONLY; then
         [[ -f ".venv/bin/activate" ]] || warn ".venv does not exist"
-        [[ -f ".venv/bin/aca" ]] || warn "aca CLI not installed"
+        [[ -x ".venv/bin/aca" ]] || warn "aca CLI not installed"
+        [[ -x ".venv/bin/aca-mcp" ]] || warn "aca-mcp not installed"
         return
     fi
 
@@ -165,7 +166,7 @@ setup_venv() {
             ok "Created .venv with Python 3.12"
         fi
         # Install project in editable mode with dev deps
-        uv pip install --python .venv/bin/python -e ".[dev]" 2>&1 >&2
+        uv sync --frozen --extra dev --inexact >&2
         ok "Installed project + dev deps into .venv"
     else
         warn "uv not available — run: python3.12 -m venv .venv && pip install -e '.[dev]'"
@@ -188,7 +189,7 @@ setup_openspec() {
     fi
 
     if command -v npm &>/dev/null; then
-        npm install -g openspec 2>&1 >&2
+        npm install -g @fission-ai/openspec@1.7.0 >&2
         ok "Installed openspec CLI via npm"
     else
         warn "npm not available — cannot install openspec"
