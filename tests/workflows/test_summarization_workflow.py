@@ -9,6 +9,14 @@ from src.models.jobs import ResourceReference
 from src.workflows.summarization import SummarizationWorkflow
 
 
+@pytest.fixture(autouse=True)
+def nothing_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def screen(content_ids: list[int]) -> list[int]:
+        return content_ids
+
+    monkeypatch.setattr("src.workflows.summarization.without_rejected", screen)
+
+
 @pytest.mark.asyncio
 async def test_summarization_dispatches_children_and_attaches_batch_result() -> None:
     operations = SimpleNamespace(
@@ -212,3 +220,32 @@ async def test_summarization_resource_reentry_repairs_result_without_new_childre
         existing_child_operation_ids=[101],
     )
     operations.attach_completion.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("force", "earlier", "expected"),
+    [
+        (False, None, [9]),
+        (True, None, [7, 9]),  # Asked for on purpose
+        # Resuming must not change which articles belong to the started operations
+        (False, {"deferred": True, "content_ids": [7, 9], "child_operation_ids": [1, 2]}, [7, 9]),
+    ],
+)
+async def test_left_out_articles_are_not_summarized(force, earlier, expected) -> None:
+    operations = SimpleNamespace(
+        get=AsyncMock(return_value=SimpleNamespace(resource=None, result=earlier)),
+        update_progress=AsyncMock(),
+        attach_completion=AsyncMock(),
+    )
+    dispatcher = AsyncMock(return_value={"completed_ids": expected, "failed_ids": []})
+    workflow = SummarizationWorkflow(
+        operation_service=operations,
+        child_dispatcher=dispatcher,
+        screen=AsyncMock(return_value=[9]),
+    )
+    result = await workflow.execute(
+        "41", SummarizationRequest(content_ids=[7, 9], force_reprocess=force)
+    )
+    assert dispatcher.await_args.args == (expected,)
+    assert result["content_ids"] == expected

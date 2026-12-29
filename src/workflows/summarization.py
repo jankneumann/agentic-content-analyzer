@@ -12,9 +12,11 @@ from src.models.jobs import JobStatus, ResourceReference
 from src.models.query import ContentQuery
 from src.services.content_query import ContentQueryService
 from src.services.operation_service import OperationService
+from src.services.relevance import without_rejected
 from src.workflows.stage_observability import operation_stage
 
 ChildDispatcher = Callable[..., Awaitable[dict[str, Any]]]
+Screen = Callable[[list[int]], Awaitable[list[int]]]
 
 
 class SummarizationWorkflow:
@@ -26,10 +28,12 @@ class SummarizationWorkflow:
         operation_service: OperationService | Any | None = None,
         child_dispatcher: ChildDispatcher | None = None,
         query_service: ContentQueryService | Any | None = None,
+        screen: Screen | None = None,
     ) -> None:
         self.operations = operation_service or OperationService()
         self.child_dispatcher = child_dispatcher or self._dispatch_children
         self.query_service = query_service or ContentQueryService()
+        self.screen = screen or without_rejected
 
     async def execute(
         self,
@@ -58,6 +62,10 @@ class SummarizationWorkflow:
             content_ids = self.query_service.resolve(query)
         else:
             content_ids = list(dict.fromkeys(request.content_ids or []))
+
+        already_started = bool(existing_result and "child_operation_ids" in existing_result)
+        if content_ids and not already_started and not request.force_reprocess:
+            content_ids = await self.screen(content_ids)
 
         if not content_ids:
             result: dict[str, Any] = {

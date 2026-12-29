@@ -56,6 +56,7 @@ from src.models.obsidian_ingest import (
 )
 from src.models.persona_filter_profile import PersonaFilterProfile
 from src.models.podcast import Podcast, PodcastLength, PodcastScriptRecord, PodcastStatus
+from src.models.relevance import ContentRelevance, PublicationRelevance
 from src.models.revision import RevisionContext, RevisionResult, RevisionTurn
 from src.models.search import (
     ChunkResult,
@@ -232,4 +233,6 @@ __all__ = [
     "ThemeGroup",
     "TopicAlias",
     "ThemeQuestion",
+    "ContentRelevance",
+    "PublicationRelevance",
 ]

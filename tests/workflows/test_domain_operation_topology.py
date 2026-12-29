@@ -61,6 +61,7 @@ async def test_parser_and_workflow_boundaries_emit_nested_success_and_failure(
     workflow = SummarizationWorkflow(
         operation_service=operations,
         child_dispatcher=AsyncMock(return_value={"completed_ids": [7], "failed_ids": [9]}),
+        screen=AsyncMock(return_value=[7, 9]),
     )
     result = await workflow.execute("41", SummarizationRequest(content_ids=[7, 9]))
 

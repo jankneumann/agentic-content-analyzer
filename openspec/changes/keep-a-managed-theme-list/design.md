@@ -170,6 +170,20 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 
 **What the reader sees.** A theme lists the original, with "mentioned by" and the issues. An issue shows its sections, each with a link to the original and its themes. The issue itself has no themes.
 
+### 10. Leave out what isn't on the list
+
+Newsletters and feeds bring articles that have nothing to do with the reader's themes, and some in other languages. They cost summaries, fill digests and suggest themes nobody wants.
+
+- **What counts as relevant is the approved theme list.** There is no second list of topics. One yes/no question per area names its groups and themes; the highest probability counts. The model step is `relevance` and reads the first 12,000 characters.
+- **The reader decides per publication** on the page **Publications**: keep, check each article, or reject with a reason. The model only suggests: keep from 80% relevant articles, reject up to 20% and from three articles, otherwise check each.
+- **Check each article** leaves out articles below 20%. Unsure ones stay.
+- **Articles that are clearly not in English are left out** without a decision, unless the publication is kept. Code decides this by common small words, without a model.
+- Only subscriptions are checked: Gmail, RSS, Substack and blogs. What the reader saved, and videos, papers and searches, always stay.
+- The check runs right before summarizing, the one step every source goes through. If it fails, the articles stay in.
+- An article left out gets the status `filtered_out` with the reason and no summary, and is missing from new digests, article types and theme questions. Taking the decision back restores it. Finished digests don't change.
+
+The older ingestion filter stays off. It compares articles with a description of interests, separately from the theme list, and rejects whole issues for words such as "sponsored content".
+
 ## Starting list
 
 1. Collect the free-text themes of the 10 to 25 December summaries.

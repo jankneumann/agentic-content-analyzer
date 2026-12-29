@@ -47,6 +47,7 @@ from src.api.routes.audit_routes import router as audit_router
 from src.api.routes.graph_routes import router as graph_router
 from src.api.routes.kb_routes import router as kb_lint_router
 from src.api.routes.kb_search_routes import router as kb_search_router
+from src.api.routes.publication_routes import router as publication_router
 from src.api.routes.reference_routes import router as references_router
 from src.api.routes.theme_label_routes import router as theme_label_router
 from src.api.routes.theme_list_routes import router as theme_list_router
@@ -325,6 +326,7 @@ app.include_router(evaluation_router)  # LLM router evaluation and calibration
 app.include_router(kb_router)  # Knowledge base compilation, topics, notes, Q&A
 app.include_router(theme_list_router)  # Managed theme list: areas, groups, themes
 app.include_router(article_type_router)  # Single article or collection of items
+app.include_router(publication_router)  # Which publications are left out
 app.include_router(theme_label_router)  # Questions for comparing theme matching models
 app.include_router(audit_router)  # Audit log query endpoint (/api/v1/audit)
 app.include_router(kb_search_router)  # GET /api/v1/kb/search (cloud-db-source-of-truth)

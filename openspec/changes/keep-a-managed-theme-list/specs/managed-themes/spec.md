@@ -103,6 +103,30 @@ The system SHALL recognize whether an article is a single article, an aggregator
 - **WHEN** the reader sets a publication to always be an aggregator
 - **THEN** its issues get that type without asking the model
 
+### Requirement: Publications outside the themes can be left out
+
+The system SHALL suggest per newsletter and feed whether it belongs to the approved theme list, and SHALL leave out a publication for its subject only when the reader decides so. Articles clearly not in English SHALL be left out unless the reader keeps the publication.
+
+#### Scenario: Reject a publication
+
+- **WHEN** the reader rejects a publication
+- **THEN** its articles are stored with the reason, but not summarized and not used in new digests
+
+#### Scenario: Take a rejection back
+
+- **WHEN** the reader takes the rejection back
+- **THEN** its articles return, and those with a summary count as completed again
+
+#### Scenario: Check each article
+
+- **WHEN** the reader sets a publication to "check each article" and the model is unsure about one
+- **THEN** that article stays in
+
+#### Scenario: The check fails
+
+- **WHEN** the model can't be reached before summarizing
+- **THEN** the articles are summarized as usual
+
 ### Requirement: New themes need confirmation
 
 The system SHALL propose a new theme when no listed theme fits, and SHALL activate it only after a match from a different publication or the reader's approval.

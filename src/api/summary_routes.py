@@ -223,6 +223,8 @@ async def list_summaries(
         # Apply filters
         if content_id:
             query = query.filter(Summary.content_id == content_id)
+        else:
+            query = query.filter(Content.status != ContentStatus.FILTERED_OUT)
         if model_used:
             query = query.filter(Summary.model_used == model_used)
         if start_date:

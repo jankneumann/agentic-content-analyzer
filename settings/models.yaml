@@ -512,6 +512,7 @@ default_models:
   kb_index: claude-haiku-4-5  # Fast, cheap for index summary generation
   theme_matching: claude-haiku-5-5  # Until the model comparison has decided
   article_type: gpt-6-luna  # Decision model from a provider already in use
+  relevance: gpt-6-luna  # Same, for each new newsletter and feed article
 
 # Routing Configuration
 # Per-step routing mode: 'fixed' uses default_models above; 'dynamic' routes by complexity
