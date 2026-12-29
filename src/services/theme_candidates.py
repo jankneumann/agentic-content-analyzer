@@ -5,14 +5,15 @@ This only has to include the right themes. Judging them is the model's job.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from src.models.summary import Summary
-from src.models.topic import Topic, TopicAlias, TopicStatus, theme_name_key
+from src.models.topic import ThemeGroup, Topic, TopicAlias, TopicStatus, theme_name_key
 
 NEAREST = 5  # For each free-text theme, and for the executive summary
 MAX_CANDIDATES = 20
@@ -45,16 +46,22 @@ def free_text_themes(summary: Summary) -> list[str]:
 class ThemeIndex:
     """The names and definitions of all listed themes, ready for comparison."""
 
-    def __init__(self, topic_ids: list[int], vectors: Any, known: dict[str, int]) -> None:
+    def __init__(
+        self, topic_ids: list[int], vectors: Any, known: dict[str, int], areas: dict[int, str]
+    ) -> None:
         self._topic_ids = topic_ids  # One per vector; a theme has several
         self._vectors = vectors
         self.known = known  # Name key to theme
+        self._areas = areas  # Theme to the name key of its area
 
     @classmethod
     async def build(cls, db: Session, include_proposed: bool = True) -> ThemeIndex:
         hidden = _OFF_THE_LIST if include_proposed else (*_OFF_THE_LIST, TopicStatus.PROPOSED)
+        area = aliased(ThemeGroup)
         themes = (
-            db.query(Topic.id, Topic.name, Topic.definition)
+            db.query(Topic.id, Topic.name, Topic.definition, area.name.label("area"))
+            .outerjoin(ThemeGroup, Topic.group_id == ThemeGroup.id)
+            .outerjoin(area, ThemeGroup.area_id == area.id)
             .filter(Topic.on_theme_list.is_(True), Topic.status.not_in(hidden))
             .order_by(Topic.id)
             .all()
@@ -71,15 +78,25 @@ class ThemeIndex:
             [topic_id for topic_id, _ in entries],
             await _embed([text for _, text in entries]),
             {a.name_key: a.topic_id for a in aliases},
+            {t.id: theme_name_key(t.area) for t in themes if t.area},
         )
 
-    async def search(self, summary: Summary, names: list[str] | None = None) -> Found:
-        """Find themes for an article and for each of its free-text themes (or ``names``)."""
+    async def search(
+        self,
+        summary: Summary,
+        names: list[str] | None = None,
+        areas: Collection[str] = frozenset(),
+    ) -> Found:
+        """Find themes for an article and for each of its free-text themes (or ``names``).
+
+        The themes of ``areas`` (name keys) closest to the article are always among them.
+        """
         names = free_text_themes(summary) if names is None else names
         if not self._topic_ids:
             return Found([], {name: [] for name in names})
         texts = [*names, summary.executive_summary or ""]
-        nearest = [self._nearest(row) for row in await _embed(texts) @ self._vectors.T]
+        similarity = await _embed(texts) @ self._vectors.T
+        nearest = [self._nearest(row) for row in similarity]
         for name, found in zip(names, nearest, strict=False):
             if topic_id := self.known.get(theme_name_key(name)):
                 found[topic_id] = 1.0
@@ -87,20 +104,29 @@ class ThemeIndex:
         for found in nearest:
             for topic_id, value in found.items():
                 best[topic_id] = max(value, best.get(topic_id, value))
+        expected = self._nearest(similarity[-1], areas) if areas else {}
+        for topic_id, value in expected.items():
+            best[topic_id] = max(value, best.get(topic_id, value))
+        others = [c for c in _ranked(best) if c.topic_id not in expected]
+        kept = {c.topic_id for c in others[: MAX_CANDIDATES - len(expected)]} | set(expected)
         return Found(
-            candidates=_ranked(best)[:MAX_CANDIDATES],
+            candidates=[c for c in _ranked(best) if c.topic_id in kept],
             by_name={
                 name: _ranked(found)[:NEAREST] for name, found in zip(names, nearest, strict=False)
             },
         )
 
-    async def candidates(self, summary: Summary) -> list[Candidate]:
+    async def candidates(
+        self, summary: Summary, areas: Collection[str] = frozenset()
+    ) -> list[Candidate]:
         """Up to 20 themes, the most similar first. Themes named outright come before all others."""
-        return (await self.search(summary)).candidates
+        return (await self.search(summary, areas=areas)).candidates
 
-    def _nearest(self, similarity: Any) -> dict[int, float]:
+    def _nearest(self, similarity: Any, areas: Collection[str] | None = None) -> dict[int, float]:
         nearest: dict[int, float] = {}
         for i in np.argsort(-similarity, kind="stable"):
+            if areas is not None and self._areas.get(self._topic_ids[i]) not in areas:
+                continue
             nearest.setdefault(self._topic_ids[i], float(similarity[i]))
             if len(nearest) == NEAREST:
                 break

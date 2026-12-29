@@ -537,6 +537,26 @@ def propose_themes(
     typer.echo("Edit and approve the list in the web app under Theme List.")
 
 
+@app.command("propose-areas")
+def propose_theme_areas() -> None:
+    """Propose the areas Data & Knowledge, Tech Industry and Media & Telecom for your theme list."""
+    guard_remote_backend("kb propose-areas")
+    from src.services.theme_areas import propose_areas
+    from src.storage.database import get_db
+
+    with get_db() as db:
+        added = propose_areas(db)
+        db.commit()
+
+    if is_json_mode():
+        output_result({"proposed": added.themes, "already_listed": added.known})
+        return
+    typer.echo(
+        f"Proposed {len(added.themes)} themes; {len(added.known)} names were in use already."
+    )
+    typer.echo("Edit and approve them in the web app under Theme List.")
+
+
 # ---------------------------------------------------------------------------
 # compare-models
 # ---------------------------------------------------------------------------

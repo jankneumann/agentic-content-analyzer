@@ -2,7 +2,8 @@
 
 A model answers two yes/no questions about an article. The reader can correct a
 single article or set a type for all issues of a publication; both win over the
-model, whose answer is kept so that its errors can be counted.
+model, whose answer is kept so that its errors can be counted. A mail label can set
+the type too, and then no model is asked.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from src.models.content import Content, ContentSource, ContentStatus
 from src.models.summary import Summary
 from src.services.article_decisions import ask_about
 from src.services.llm_router import LLMRouter
+from src.services.mail_labels import MailLabels
 from src.services.theme_list import ThemeNotFoundError
 from src.storage.database import get_db
 
@@ -150,21 +152,23 @@ class ArticleTypeService:
         contents = list(contents)
         known = self._known(contents)
         always = self._always()
-        return {c.id: _type(c, known.get(c.id), always) for c in contents}
+        labels = MailLabels.load()
+        return {c.id: _type(c, known.get(c.id), always, labels) for c in contents}
 
     def read(self, after: datetime, before: datetime) -> dict[str, Any]:
         """What the reader needs to check the types of a period."""
         rows = summarized_articles(self.db, after, before)
         known = self._known(content for _, content in rows)
         always = self._always()
+        labels = MailLabels.load()
 
         publications: dict[str, dict[str, Any]] = {}
         rated: list[_Rated] = []
         still_open = 0
         for summary, content in rows:
             answer = known.get(content.id)
-            kind = _type(content, answer, always)
-            still_open += _needs_model(content, answer, always)
+            kind = _type(content, answer, always, labels)
+            still_open += _needs_model(content, answer, always, labels)
             if content.source_type in SINGLE_SOURCES:
                 continue
             said = _said(answer)
@@ -255,7 +259,8 @@ class ArticleTypeService:
         contents = [content for _, content in summarized_articles(self.db, after, before)]
         known = self._known(contents)
         always = self._always()
-        return [c for c in contents if _needs_model(c, known.get(c.id), always)]
+        labels = MailLabels.load()
+        return [c for c in contents if _needs_model(c, known.get(c.id), always, labels)]
 
     def _known(self, contents: Iterable[Content]) -> dict[int, ContentType]:
         ids = [content.id for content in contents]
@@ -321,12 +326,16 @@ def _said(answer: ContentType | None) -> ArticleType | None:
 
 
 def _needs_model(
-    content: Content, answer: ContentType | None, always: dict[str, ArticleType]
+    content: Content,
+    answer: ContentType | None,
+    always: dict[str, ArticleType],
+    labels: MailLabels,
 ) -> bool:
     """Also true for an article the reader decided: the model's errors are counted by it."""
     return (
         content.source_type not in SINGLE_SOURCES
         and content.publication not in always
+        and labels.article_type(content.metadata_json) is None
         and _said(answer) is None
     )
 
@@ -337,7 +346,10 @@ def _errors(rated: Iterable[_Rated]) -> dict[str, int]:
 
 
 def _type(
-    content: Content, answer: ContentType | None, always: dict[str, ArticleType]
+    content: Content,
+    answer: ContentType | None,
+    always: dict[str, ArticleType],
+    labels: MailLabels,
 ) -> ArticleType | None:
     if answer is not None and answer.reader_type:
         return ArticleType(answer.reader_type)
@@ -345,7 +357,7 @@ def _type(
         return always[content.publication]
     if content.source_type in SINGLE_SOURCES:
         return ArticleType.SINGLE
-    return _said(answer)
+    return labels.article_type(content.metadata_json) or _said(answer)
 
 
 def _sample(rated: Sequence[_Rated]) -> list[_Rated]:

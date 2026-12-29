@@ -10,7 +10,9 @@ from pydantic import BaseModel, Field
 from src.api.dependencies import verify_admin_key
 from src.api.kb_routes import theme_list_errors
 from src.api.routes.article_type_routes import RecognizeIn, RecognizeOut, _period
+from src.models.article_type import ArticleType
 from src.models.relevance import PublicationRule, RejectReason
+from src.services.mail_labels import LABEL_DAYS, MailLabels, change_label
 from src.services.relevance import RelevanceService, check_period
 from src.storage.database import get_db
 
@@ -31,6 +33,7 @@ class ExampleArticle(BaseModel):
 
 class PublicationOut(BaseModel):
     publication: str
+    labels: list[str]  # Mail labels its articles came with
     rule: PublicationRule | None  # The reader's decision
     reason: RejectReason | None
     suggestion: PublicationRule | None
@@ -53,6 +56,21 @@ class RuleIn(BaseModel):
     reason: RejectReason | None = None  # Only for "reject"
 
 
+class MailLabelOut(BaseModel):
+    label: str  # As Gmail searches it
+    name: str
+    enabled: bool  # Whether its emails are imported
+    areas: list[str]
+    only_fitting: bool
+    article_type: ArticleType | None
+
+
+class MailLabelIn(BaseModel):
+    enabled: bool
+    areas: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(max_length=50)
+    only_fitting: bool
+
+
 @router.get("", response_model=PublicationsOut)
 def read_publications(days: Annotated[int, Query(ge=1, le=90)] = 21) -> PublicationsOut:
     with get_db() as db:
@@ -71,5 +89,35 @@ async def check(body: RecognizeIn) -> RecognizeOut:
 def set_rule(body: RuleIn) -> Response:
     with get_db() as db, theme_list_errors():
         RelevanceService(db).set_rule(body.publication, body.rule, body.reason)
+        db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/mail-labels", response_model=list[MailLabelOut])
+def read_mail_labels() -> list[MailLabelOut]:
+    """The Gmail labels that can be imported, and what each says about its emails."""
+    return [
+        MailLabelOut(
+            label=label,
+            name=source.name or label,
+            enabled=source.enabled,
+            areas=source.areas,
+            only_fitting=source.only_fitting,
+            article_type=ArticleType(source.article_type) if source.article_type else None,
+        )
+        for label, source in MailLabels.load().sources.items()
+    ]
+
+
+@router.put("/mail-labels/{label}", status_code=204)
+def set_mail_label(label: str, body: MailLabelIn) -> Response:
+    with get_db() as db, theme_list_errors():
+        change_label(
+            db, label, enabled=body.enabled, areas=body.areas, only_fitting=body.only_fitting
+        )
+        db.commit()
+        # The rule counts for stored articles too
+        relevance = RelevanceService(db)
+        relevance.apply(relevance.period(*_period(LABEL_DAYS)))
         db.commit()
     return Response(status_code=204)

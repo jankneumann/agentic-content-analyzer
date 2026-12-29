@@ -29,6 +29,7 @@ from src.ingestion.result import (
     build_response_from_source_results,
 )
 from src.models.content import Content, ContentSource, ContentStatus
+from src.services.mail_labels import LABEL_DAYS, labels_of, note_label, with_labels
 from src.storage.database import get_db
 from src.utils.content_hash import generate_markdown_hash
 from src.utils.html_parser import extract_links, html_to_text
@@ -40,6 +41,8 @@ from src.utils.substack import (
 )
 
 logger = get_logger(__name__)
+
+_MAX_LABELLED = 5000  # Emails of one label looked up to note it on stored ones
 
 # Gmail API scopes — ingest needs readonly; digest email delivery needs send.
 # ``aca auth gmail`` must request this exact set so the saved token works.
@@ -401,6 +404,10 @@ class GmailClient:
             logger.error(f"Gmail API error: {error}")
             raise
 
+    def recent_message_ids(self, query: str) -> list[str]:
+        """The messages of the last weeks, without fetching them."""
+        return self._list_message_ids(f"{query} newer_than:{LABEL_DAYS}d", _MAX_LABELLED)
+
     def _list_message_ids(self, query: str, limit: int) -> list[str]:
         """Return up to ``limit`` matching message IDs, newest first."""
         message_ids: list[str] = []
@@ -555,6 +562,7 @@ class GmailContentIngestionService:
         after_date: datetime | None = None,
         before_date: datetime | None = None,
         force_reprocess: bool = False,
+        label: str | None = None,
     ) -> IngestionResponse:
         """
         Ingest newsletters from Gmail and store as Content records.
@@ -565,6 +573,7 @@ class GmailContentIngestionService:
             after_date: Only fetch mail that arrived at or after this time
             before_date: Only fetch mail that arrived before this time
             force_reprocess: If True, reprocess existing content (updates data and resets status)
+            label: The Gmail label the query asks for, noted on its emails
 
         Returns:
             Canonical IngestionResponse envelope.
@@ -577,8 +586,12 @@ class GmailContentIngestionService:
         )
 
         fetch_result = SourceFetchResult(url=query, name="gmail")
+        if label:
+            for fetched in contents:
+                fetched.metadata_json = with_labels(fetched.metadata_json, [label])
         if not contents:
             logger.info("No content found")
+            self._note_label(query, label)
             return build_response_from_source_results(
                 command="ingest.gmail",
                 source="gmail",
@@ -643,7 +656,9 @@ class GmailContentIngestionService:
                                 existing.published_date = content_data.published_date
                                 existing.markdown_content = content_data.markdown_content
                                 existing.links_json = content_data.links_json
-                                existing.metadata_json = content_data.metadata_json
+                                existing.metadata_json = with_labels(
+                                    content_data.metadata_json, labels_of(existing.metadata_json)
+                                )
                                 existing.raw_content = content_data.raw_content
                                 existing.raw_format = content_data.raw_format
                                 existing.parser_used = content_data.parser_used
@@ -767,6 +782,7 @@ class GmailContentIngestionService:
                     )
                     continue
 
+        self._note_label(query, label)
         fetch_result.items_fetched = count
         fetch_result.items_failed = len(persist_errors)
         fetch_result.item_errors.extend(persist_errors)
@@ -777,3 +793,17 @@ class GmailContentIngestionService:
             items_ingested=count,
             source_results=[fetch_result],
         )
+
+    def _note_label(self, query: str, label: str | None) -> None:
+        """Note the label on emails stored before, for example by the import of another label."""
+        if not label:
+            return
+        try:
+            message_ids = self.client.recent_message_ids(query)
+            with get_db() as db:
+                added = note_label(db, label, message_ids)
+                db.commit()
+            logger.info(f"Noted the label {label} on {added} stored articles")
+        except Exception:
+            # The emails themselves are stored; the next import tries this again
+            logger.exception(f"Could not note the label {label} on stored emails")

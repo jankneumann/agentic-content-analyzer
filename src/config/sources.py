@@ -12,6 +12,7 @@ websearch, blog, scholar, arxiv, huggingface_papers, readwise, obsidian_vault, x
 import hashlib
 import hmac
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -156,6 +157,16 @@ class GmailSource(SourceBase):
     type: Literal["gmail"] = "gmail"
     query: str = "label:newsletters-ai"
     max_results: int = 50
+    # What the label says about its emails; see src/services/mail_labels.py
+    areas: list[str] = []
+    article_type: Literal["single", "aggregator", "mixed"] | None = None
+    only_fitting: bool = False
+
+    @property
+    def label(self) -> str | None:
+        """The Gmail label, if the query asks for one label and nothing else."""
+        match = re.fullmatch(r"label:([^\s{}()\"]+)", self.query.strip())
+        return match[1].lower() if match else None
 
 
 class SubstackSource(SourceBase):

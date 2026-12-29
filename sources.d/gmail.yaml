@@ -1,5 +1,48 @@
+# One entry per Gmail label, each with its own daily limit. Gmail searches the
+# label "Newsletters/AI" as "newsletters-ai".
+#
+#   areas         Areas of the theme list whose themes are always considered.
+#                 Choose them in the web app under Publications > Mail labels.
+#   article_type  Set when every email is built the same way, so no model is asked.
+#   only_fitting  Keep an email only if it belongs to an area of the theme list.
 defaults:
   type: gmail
 sources:
-- query: label:newsletters-ai
+# AI, machine learning and data
+- name: AI
+  query: label:newsletters-ai
   max_results: 50
+# Software engineering, architecture and developer tools
+- name: Software
+  query: label:newsletters-sw
+  max_results: 20
+# Leadership, management and personal growth
+- name: Leadership
+  query: label:newsletters-leadership
+  max_results: 20
+# Technology and its industry beyond AI and data, social media included
+- name: Tech
+  query: label:newsletters-tech
+  max_results: 20
+  areas: [Tech Industry]
+# Business and strategy of streaming and media
+- name: Media
+  query: label:newsletters-media
+  max_results: 20
+  areas: [Media & Telecom]
+# Personal finance and market analysis; only some of it touches AI and data
+- name: Finance
+  query: label:newsletters-finance
+  max_results: 20
+  only_fitting: true
+# Daily summary of discussions on X about AI, with posts as sources
+- name: Grok on X
+  query: label:newsletters-ai-grok
+  max_results: 5
+  article_type: aggregator
+# The same from Perplexity; the account is closed
+- name: Perplexity
+  query: label:newsletters-ai-perplexity
+  max_results: 5
+  article_type: aggregator
+  enabled: false

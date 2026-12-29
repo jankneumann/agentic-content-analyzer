@@ -23,6 +23,7 @@ from src.services.article_types import (
     latest_summaries,
     summarized_articles,
 )
+from src.services.mail_labels import MailLabels
 from src.services.theme_candidates import Candidate, ThemeIndex, free_text_themes
 from src.services.theme_list import (
     ThemeConflictError,
@@ -63,15 +64,17 @@ class ThemeLabelService:
             raise ThemeConflictError(
                 "Approve the theme list first; the questions are about its themes"
             )
-        summaries = self._single_articles(after, before)
+        articles = self._single_articles(after, before)
 
         draw = random.Random(0)  # noqa: S311 - drawing a sample, not a secret
-        chosen = draw.sample(summaries, min(ARTICLES, len(summaries)))
+        chosen = draw.sample(articles, min(ARTICLES, len(articles)))
+        mail_labels = MailLabels.load()
         index = await ThemeIndex.build(self.db, include_proposed=False)
         questions: list[ThemeQuestion] = []
         unknown: dict[str, tuple[int, str]] = {}
-        for number, summary in enumerate(chosen):
-            questions += _pairs(summary.content_id, await index.candidates(summary), number, draw)
+        for number, (summary, content) in enumerate(chosen):
+            found = await index.candidates(summary, mail_labels.areas(content.metadata_json))
+            questions += _pairs(summary.content_id, found, number, draw)
             for name in free_text_themes(summary):
                 # A name on the list is found by looking it up, which proves nothing.
                 if (key := theme_name_key(name)) not in index.known:
@@ -152,7 +155,7 @@ class ThemeLabelService:
         question.answered_at = datetime.now(UTC)
         self.db.flush()
 
-    def _single_articles(self, after: datetime, before: datetime) -> list[Summary]:
+    def _single_articles(self, after: datetime, before: datetime) -> list[tuple[Summary, Content]]:
         rows = summarized_articles(self.db, after, before)
         if not rows:
             raise ThemeListError("There are no summaries in this period")
@@ -162,7 +165,7 @@ class ThemeLabelService:
             raise ThemeConflictError(
                 f"Recognize the article types first; {still_open} of {len(rows)} are open"
             )
-        single = [s for s, content in rows if types[content.id] is ArticleType.SINGLE]
+        single = [(s, content) for s, content in rows if types[content.id] is ArticleType.SINGLE]
         if not single:
             raise ThemeListError("There are no single articles in this period")
         return single

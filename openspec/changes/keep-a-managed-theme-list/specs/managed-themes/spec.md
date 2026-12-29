@@ -127,6 +127,25 @@ The system SHALL suggest per newsletter and feed whether it belongs to the appro
 - **WHEN** the model can't be reached before summarizing
 - **THEN** the articles are summarized as usual
 
+### Requirement: Gmail labels guide the themes
+
+The system SHALL import every enabled Gmail label, SHALL note the labels on the stored emails, and SHALL use a label's settings as a hint for themes, article type and relevance. A label SHALL NOT assign a theme by itself.
+
+#### Scenario: Label with theme areas
+
+- **WHEN** an email has a label with a theme area
+- **THEN** the closest themes of that area are among the candidates, and the model decides which fit
+
+#### Scenario: Only fitting articles
+
+- **WHEN** a label keeps only fitting articles and an article fits no theme with 0.5 or more
+- **THEN** the article is stored with the reason, but not summarized
+
+#### Scenario: One label fails
+
+- **WHEN** one label can't be imported
+- **THEN** the emails of the other labels are stored and the failure is reported
+
 ### Requirement: New themes need confirmation
 
 The system SHALL propose a new theme when no listed theme fits, and SHALL activate it only after a match from a different publication or the reader's approval.
