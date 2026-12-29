@@ -34,16 +34,21 @@
       "plan-roadmap",
       "roadmap-runtime",
       "shared",
+      "supervise",
       "worktree"
     ],
     "bao-vault": [
       "langfuse"
+    ],
+    "bug-scrub": [
+      "shared"
     ],
     "changelog-version": [
       "shared",
       "worktree"
     ],
     "cleanup-feature": [
+      "audit-choices",
       "coordination-bridge",
       "explore-feature",
       "merge-pull-requests",
@@ -73,7 +78,12 @@
       "validate-feature",
       "worktree"
     ],
+    "improve-harness": [
+      "session-log",
+      "shared"
+    ],
     "iterate-on-implementation": [
+      "audit-choices",
       "coordination-bridge",
       "parallel-infrastructure",
       "worktree"
@@ -81,6 +91,7 @@
     "iterate-on-plan": [
       "coordination-bridge",
       "parallel-infrastructure",
+      "plan-feature",
       "shared",
       "worktree"
     ],
@@ -103,9 +114,13 @@
     ],
     "plan-roadmap": [
       "parallel-infrastructure",
+      "refine-roadmap",
       "roadmap-runtime",
       "shared",
       "worktree"
+    ],
+    "prioritize-proposals": [
+      "shared"
     ],
     "project-context-refresh": [
       "validate-packages"
@@ -135,11 +150,6 @@
     "security-review": [
       "coordination-bridge"
     ],
-    "setup-coordinator": [
-      "coordination-bridge",
-      "parallel-infrastructure",
-      "project-context-runtime"
-    ],
     "supervise": [
       "plan-roadmap",
       "prioritize-proposals",
@@ -151,6 +161,7 @@
       "shared"
     ],
     "validate-feature": [
+      "audit-choices",
       "coordination-bridge",
       "refresh-architecture",
       "security-review",
@@ -175,6 +186,10 @@
     ]
   },
   "skills": {
+    "aca-deployment": {
+      "distribution": "repository-scoped",
+      "reason": "ACA production runbook"
+    },
     "agent-ergonomics": {
       "distribution": "portable"
     },
@@ -185,6 +200,9 @@
       "distribution": "portable"
     },
     "archive-roadmap": {
+      "distribution": "portable"
+    },
+    "audit-choices": {
       "distribution": "portable"
     },
     "autopilot": {
@@ -203,13 +221,6 @@
       "distribution": "portable"
     },
     "changelog-version": {
-      "distribution": "portable"
-    },
-    "cite-requirements": {
-      "distribution": "repository-scoped",
-      "reason": "Traceability retrofit walkthrough for this repository's own contracts: imports gen_eval.traceability from packages/gen-eval and edits openspec/contracts/<capability>/, neither of which exists in consumer repos. Detect-and-skip would leave a dead skill in every consumer."
-    },
-    "claimable-postgres": {
       "distribution": "portable"
     },
     "cleanup-feature": {
@@ -240,6 +251,9 @@
       "distribution": "portable"
     },
     "documentation-and-adrs": {
+      "distribution": "portable"
+    },
+    "evidence-ledger": {
       "distribution": "portable"
     },
     "expedite": {
@@ -292,6 +306,54 @@
     },
     "obsidian-markdown": {
       "distribution": "portable"
+    },
+    "openspec-apply-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-archive-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-bulk-archive-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-continue-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-explore": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-ff-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-new-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-onboard": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-propose": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-sync-specs": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-update-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
+    },
+    "openspec-verify-change": {
+      "distribution": "repository-scoped",
+      "reason": "OpenSpec CLI 1.7.0 workflow"
     },
     "parallel-infrastructure": {
       "distribution": "portable"
@@ -350,12 +412,6 @@
     "session-log": {
       "distribution": "portable"
     },
-    "setup-coordinator": {
-      "distribution": "portable",
-      "prerequisites": [
-        "COORDINATOR_DIR for local coordinator administration"
-      ]
-    },
     "simplify": {
       "distribution": "portable"
     },
@@ -375,9 +431,6 @@
       "distribution": "portable"
     },
     "update-specs": {
-      "distribution": "portable"
-    },
-    "use-railway": {
       "distribution": "portable"
     },
     "validate-feature": {
@@ -400,12 +453,6 @@
     }
   },
   "smoke_entrypoints": [
-    {
-      "path": "setup-coordinator/scripts/setup_coordinator.py",
-      "args": [
-        "--help"
-      ]
-    },
     {
       "path": "merge-pull-requests/scripts/discover_prs.py",
       "args": [
@@ -435,6 +482,18 @@
     {
       "path": "validate-flows/scripts/validate_flows.py",
       "mode": "import"
+    },
+    {
+      "path": "shared/payload_hash.py",
+      "args": [
+        "--help"
+      ]
+    },
+    {
+      "path": "improve-harness/scripts/export_shared_learnings.py",
+      "args": [
+        "--help"
+      ]
     }
   ],
   "declared_external_prerequisites": [
@@ -443,5 +502,10 @@
     "python3",
     "skill-specific executables and services declared in SKILL.md",
     "consumer project files explicitly named with <project-root>"
-  ]
+  ],
+  "upstream": {
+    "repository": "https://github.com/jankneumann/agentic-coding-tools",
+    "commit": "3891e973dc79e0a20336ff4688ad0d90e236c033",
+    "version": "0.2.0"
+  }
 }
