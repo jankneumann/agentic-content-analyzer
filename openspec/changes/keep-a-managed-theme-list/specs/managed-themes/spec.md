@@ -70,8 +70,21 @@ The system SHALL recognize whether an article is a single article, an aggregator
 - **THEN** only the matches of the original are shown and counted
 
 #### Scenario: Slow website
-- **WHEN** an original can't be fetched before the digest is written
-- **THEN** the digest is created without waiting for it
+- **WHEN** an original isn't ready 20 minutes after the digest could be written
+- **THEN** the digest is created with the roundup's text for that item
+
+#### Scenario: More news than the daily limit
+- **WHEN** a day's roundups have more news than may be fetched
+- **THEN** news mentioned by more publications is fetched first, then what is closest to the theme list
+- **AND** news left over can still be chosen on the next two days
+
+#### Scenario: Same news in different articles
+- **WHEN** two newsletters report the same news and link to different articles
+- **THEN** it counts as one item mentioned by two publications, and one article is fetched
+
+#### Scenario: Report before anything is fetched
+- **WHEN** the reader runs the news report for past days
+- **THEN** it shows what would be fetched and adds no article
 
 #### Scenario: Same original in several newsletters
 - **WHEN** three newsletters link to the same article through different tracking links

@@ -36,7 +36,7 @@ Three pull requests, each useful on its own.
 ### 3a. Single articles
 
 - [ ] 3.1 Migration `theme_judgments`, `theme_match_runs`; merge rule; split (depends on 2.6)
-- [ ] 3.2 Operation type `themes.match`, submitted by the pipeline after summarization without holding up the digest; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
+- [ ] 3.2 Operation type `themes.match`, submitted by the pipeline after summarization; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
 - [ ] 3.3 Read matches with thresholds and limits; accept and reject on the article; review list (depends on 3.2)
 - [ ] 3.4 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run (depends on 3.2)
 - [ ] 3.5 Theme analysis and digests use the names on the list, and areas replace the fixed `category` values (depends on 3.2)
@@ -51,10 +51,11 @@ Three pull requests, each useful on its own.
 
 ### 3c. Originals
 
-- [ ] 3.11 `validate_url` allows public addresses only (own small pull request, can come first)
-- [ ] 3.12 Resolve section links: redirects, tracking parameters, canonical address, links never opened, `http` as `https` (depends on 3.8, 3.11)
-- [ ] 3.13 Read-only count for the issues since 10 December: sections, distinct originals per day, already stored; reader sets the daily limit (depends on 3.12)
-- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website (depends on 3.13)
+- [x] 3.11 `validate_url` allows public addresses only
+- [x] 3.12 Resolve the links of roundup items: redirects, tracking parameters, links never opened, `http` as `https`, 300 lookups a day (depends on 2.5i, 3.11)
+- [x] 3.13 Join items about the same news and rank them; read-only report `aca kb news-report` (depends on 3.12)
+- [ ] 3.13b Reader checks the report for the issues since 10 December: joined pairs, order, daily limit of 50 (depends on 3.13)
+- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website; the digest uses them and waits up to 20 minutes (depends on 3.13b)
 - [ ] 3.15 "Mentioned by" on originals and "original not read" on sections; checked in the running app (depends on 3.14)
 - [ ] 3.16 CLI and MCP tools on top of the API (depends on 3.15)
 

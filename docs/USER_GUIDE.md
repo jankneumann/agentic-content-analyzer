@@ -652,6 +652,19 @@ aca kb compare-models           # Report only
 aca kb compare-models --apply   # Also use the model it picks
 ```
 
+### News from Roundups
+
+Many roundups report the same news. This report shows which news items would be read in the original, up to 50 a day, before anything is added:
+
+```bash
+aca kb news-report --after 2026-12-10 --before 2026-12-26 > news-report.md
+```
+
+- News that more publications mention comes first, then what is closest to your theme list. News that misses the cut can still be chosen for two more days.
+- Items are joined when they link to the same article or say nearly the same. The report lists the least certain pairs, so you can check this. Change the cutoff with `--same-news 0.9`.
+- It also lists websites that several publications link to and that you haven't added as a source.
+- Newsletters often hide the real address behind a tracking link. The report opens up to 300 of these a day to see where they lead, but not the article itself. The newsletter sees that as a click. Links to unsubscribe, share or log in are never opened.
+
 ### Digests
 
 **Path**: `/digests`

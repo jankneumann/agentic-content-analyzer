@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -356,3 +357,29 @@ class TestKBCompareModels:
         )
         assert result.exit_code == 1
         assert "3 are open" in result.output
+
+
+# ---------------------------------------------------------------------------
+# news-report
+# ---------------------------------------------------------------------------
+
+
+class TestKBNewsReport:
+    ARGS = ("kb", "news-report", "--after", "2026-12-10", "--before", "2026-12-26")
+
+    def _run(self, runner, *args):
+        with (
+            patch("src.services.news_report.build_report", AsyncMock()) as build,
+            patch("src.services.news_report.report_text", return_value="# News"),
+            patch("src.cli.kb_commands._get_db"),
+        ):
+            return runner.invoke(app, list(args)), build
+
+    def test_prints_the_report(self, runner):
+        result, build = self._run(runner, *self.ARGS, "--same-news", "0.9")
+        assert result.stdout == "# News\n"
+        assert build.await_args.args[1:] == (datetime(2026, 12, 10), datetime(2026, 12, 26), 0.9)
+
+    def test_json_output(self, runner):
+        result, _ = self._run(runner, "--json", *self.ARGS)
+        assert json.loads(result.stdout) == {"report": "# News"}

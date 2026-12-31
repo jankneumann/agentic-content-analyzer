@@ -150,21 +150,29 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 - If the original can't be read (paywall, dead link, over the limit) or there is no link, the section text stays and is marked "original not read".
 - If the original is an aggregator itself, it is not split; the section text stays.
 - An original dropped by the ingestion filter drops its sections too.
-- Different articles about the same event stay separate here. Bringing them together is the job of stories (`ri-03`).
+- Of different articles about the same news, one is fetched: from the website the news is about, otherwise the one linked most often. Bringing articles together everywhere is the job of stories (`ri-03`).
 
-**Daily limit.** `theme_matching.max_originals_per_day` and a limit per website bound the fetches. Originals mentioned by the most publications come first. The value is set after measuring the December issues; until then nothing is fetched.
+**Which originals (`news_ranking.py`).** At most 50 a day, set by the reader.
+
+- Items are joined when they lead to the same address, or when their title and text are similar enough (0.85). That value is not measured yet; the report lists the pairs on both sides of it for the reader to check.
+- News mentioned by more publications comes first. Repeats in one publication count once. Ties go to the news closest to a theme on the list.
+- News that misses the cut stays a candidate for two more days, so another mention can move it up.
+- This is a count, not a graph algorithm: links are followed one level deep only, and `content_references` in PostgreSQL holds what is needed. The graph database only knows links whose target is stored, so it can't show what is missing.
+- `aca kb news-report` shows the choice for past days without fetching an article. The same functions choose the originals later.
+
+**Where links lead (`link_lookup.py`).** Newsletters wrap links in tracking addresses. Some contain the real address; the others are opened, at most 300 a day, reading only the redirect and not the article. `link_destinations` remembers the result under a hash of the link, because the link identifies the subscriber. Failures are tried on three days.
 
 **Which links are opened.**
 
 - Only the main link of a section. Never opened: addresses in the `List-Unsubscribe` header, and addresses or link texts for unsubscribing, preferences, referral, sharing and login. This is a list in code and doesn't depend on the model.
 - Feeds, playlists and media files are skipped, with the rule the X bookmarks already use (`expansion_skip_reason`).
-- `validate_url` refuses private addresses but lets 100.64.0.0/10 through, the range Tailscale uses. The gx-10's proxy blocks it, the code doesn't. It is changed to allow public addresses only.
+- `validate_url` allows public addresses only. It used to let 100.64.0.0/10 through, the range Tailscale uses.
 - The gx-10's proxy allows HTTPS only. A plain `http` link is tried as `https`.
 - Requests carry no cookies. Following a tracking link still tells the newsletter that the subscriber clicked; that can't be avoided.
 
-**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest doesn't wait for it, so a slow website can't delay the digest. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
+**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest waits up to 20 minutes for the originals, so a slow website can't hold it up for long. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
 
-**Digests stay as they are** until stories (`ri-03`) are built. Originals fetched here don't enter the digest: it uses only what the pipeline's own sources brought in. So nothing is reported twice, and nothing in the digest depends on fetching.
+**Digests use the originals** (the reader's decision), because a roundup no longer has a summary of its own. For an item whose original isn't ready in time, the digest uses the text of the roundup.
 
 **Date.** An original keeps its own publication date if the page states one. Lists by theme sort by the day it was first mentioned.
 

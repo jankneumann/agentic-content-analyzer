@@ -589,3 +589,40 @@ def compare_theme_models(
         output_result(result)
         return
     typer.echo("\n".join(report_lines(result)))
+
+
+# ---------------------------------------------------------------------------
+# news-report
+# ---------------------------------------------------------------------------
+
+
+@app.command("news-report")
+def news_report(
+    after: Annotated[
+        datetime, typer.Option("--after", formats=["%Y-%m-%d"], help="First day of roundups.")
+    ],
+    before: Annotated[
+        datetime, typer.Option("--before", formats=["%Y-%m-%d"], help="Day after the last one.")
+    ],
+    same_news: Annotated[
+        float | None,
+        typer.Option("--same-news", min=0, max=1, help="Similarity from which items are joined."),
+    ] = None,
+) -> None:
+    """Show which news from roundups would be read in the original, as Markdown.
+
+    Adds no articles. Opens up to 300 tracking links a day to see where they lead, which
+    tells the newsletters that they were clicked.
+    """
+    guard_remote_backend("kb news-report")
+    from src.services.news_ranking import SAME_NEWS
+    from src.services.news_report import build_report, report_text
+
+    cutoff = SAME_NEWS if same_news is None else same_news
+    with _get_db() as db:
+        report = asyncio.run(build_report(db, after, before, cutoff))
+    text = report_text(report)
+    if is_json_mode():
+        output_result({"report": text})
+        return
+    typer.echo(text)
