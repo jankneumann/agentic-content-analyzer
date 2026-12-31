@@ -17,6 +17,7 @@ import { toast } from "sonner"
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
 import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { SummaryPoints } from "@/components/reading/SummaryPoints"
 import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
 import { ArticleThemes, type ThemeOptions } from "@/components/theme-questions/ArticleThemes"
 import { Button } from "@/components/ui/button"
@@ -29,6 +30,7 @@ import {
   type ThemeQuestion,
   type ThemeQuestions,
 } from "@/lib/api/theme-questions"
+import { pointsHeading } from "@/lib/summary-points"
 import {
   nextOpenArticle,
   withAnswer,
@@ -198,6 +200,15 @@ function ThemeQuestionsPage() {
               </p>
               <h2 className="text-xl font-semibold break-words">{article.title}</h2>
               <p className="leading-relaxed whitespace-pre-wrap">{article.executive_summary}</p>
+              {article.points.length > 0 && (
+                <section className="space-y-2">
+                  <h3 className="font-semibold">{pointsHeading(article.structure)}</h3>
+                  <SummaryPoints points={article.points} showThemes={false} />
+                </section>
+              )}
+              {article.points.length > 0 && article.insights.length > 0 && (
+                <h3 className="font-semibold">What follows</h3>
+              )}
               {article.insights.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5">
                   {article.insights.map((insight, i) => (

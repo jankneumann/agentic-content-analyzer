@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from src.config.models import ModelConfig, ModelStep, Provider
 from src.config.settings import get_settings
-from src.models.summary import SummaryData
+from src.models.summary import SummaryData, read_points, read_structure
 from src.services.prompt_service import PromptService
 from src.utils.logging import get_logger
 from src.utils.token_counter import truncate_to_tokens
@@ -116,6 +116,8 @@ class SummarizationAgent(ABC):
         return SummaryData(
             content_id=content_id,
             executive_summary=data.get("executive_summary", ""),
+            structure=read_structure(data.get("structure")),
+            points=read_points(data.get("points")),
             key_themes=data.get("key_themes", []),
             strategic_insights=data.get("strategic_insights", []),
             technical_details=data.get("technical_details", []),
@@ -137,6 +139,10 @@ class SummarizationAgent(ABC):
         logger.warning("Content cut from %d to %d characters", len(text), len(kept))
         return f"{kept}\n\n[Content truncated...]"
 
+    def _output_format(self) -> str:
+        """What a summary has to contain; the same for new and regenerated ones."""
+        return self.prompt_service.render("pipeline.summarization.output_format")
+
     def _create_content_prompt(self, content: "Content") -> str:
         """
         Create the summarization prompt for Content model.
@@ -155,6 +161,7 @@ class SummarizationAgent(ABC):
 
         return self.prompt_service.render(
             "pipeline.summarization.user_template",
+            output_format=self._output_format(),
             title=content.title,
             publication=content.publication or "Unknown",
             author=content.author or "Unknown",

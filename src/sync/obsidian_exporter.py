@@ -381,6 +381,8 @@ class ObsidianExporter:
                     else:
                         summary_data = {
                             "executive_summary": summary.executive_summary,
+                            "structure": summary.structure,
+                            "points": summary.points,
                             "key_themes": summary.key_themes,
                             "strategic_insights": summary.strategic_insights,
                             "technical_details": summary.technical_details,

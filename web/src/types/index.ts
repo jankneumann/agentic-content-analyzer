@@ -25,6 +25,8 @@ export type {
 export type {
   Summary,
   SummaryListItem,
+  SummaryPoint,
+  SummaryStructure,
   SummarizeRequest,
   SummarizeResponse,
   SummarizationProgress,

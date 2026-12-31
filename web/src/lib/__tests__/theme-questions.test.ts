@@ -14,6 +14,8 @@ const article = (id: number, ...answers: ("yes" | null)[]) => ({
   title: `Article ${id}`,
   publication: null,
   executive_summary: "",
+  structure: null,
+  points: [],
   insights: [],
   questions: answers.map((answer, i) => ({
     id: id * 10 + i, theme: null, name: "Name", drawn: true, answer, answer_theme: null,

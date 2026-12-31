@@ -586,6 +586,17 @@ View AI-generated summaries with real-time progress tracking:
 - **Stats**: Total summaries, average processing time, tokens used, models used
 - Each summary includes: executive summary, key themes, strategic insights, technical details, and actionable items
 
+A summary follows how the article is built:
+
+| Article | What the summary keeps |
+|---|---|
+| One argument or report | A short summary |
+| Several points on one subject | Every point, in the order of the article |
+| Separate ideas or predictions, often by several people | Every idea, with who said it and the reason given |
+| News roundup | Every item, with why it matters |
+
+Advertising and job offers are left out, and a summary holds at most 40 entries. Older summaries don't have these entries. To get them, summarize the article again with `--force-reprocess` (see [Summarizing Content](#summarizing-content)).
+
 Click "Generate Summaries" to process all pending content.
 
 ### Theme Analysis
@@ -628,6 +639,8 @@ Below the questions you can go further, if you like:
 
 - **Other suggested themes**: judge every theme the search suggests for the article. Say yes to those that fit, then use "No to the remaining themes". They count in the comparison once all of them are judged. For questions drawn before this existed, click "Show all suggested themes" once; your answers stay.
 - **Themes that fit, most important first**: move themes up or down, remove one, or add one the search missed. The comparison reports how often the search found your themes and how often a model agrees with your order.
+
+The models read the summary, so write new summaries for these articles first if theirs have no list of points or ideas yet. Your answers stay.
 
 When all questions are answered, run the comparison on the server. It sends the summaries of those articles to every model it compares:
 
@@ -804,7 +817,12 @@ aca summarize run --content-id 42 --content-id 43 --wait
 
 # Force reprocessing through the durable queue
 aca summarize run --force-reprocess --wait
+
+# Write new summaries for selected articles
+aca summarize run --content-id 42 --content-id 43 --force-reprocess --wait
 ```
+
+With `--force-reprocess`, the old summary stays until the new one is stored. If the model fails, you keep the old one.
 
 ### Creating Digests
 

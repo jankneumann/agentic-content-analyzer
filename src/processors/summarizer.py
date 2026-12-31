@@ -7,14 +7,16 @@ Uses Langfuse @observe() for pipeline-level tracing when Langfuse is configured.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy.orm import Session
 
 from src.agents.base import SummarizationAgent
 from src.agents.claude import ClaudeAgent
 from src.config import settings
 from src.config.models import ModelConfig
 from src.models.content import Content, ContentStatus
-from src.models.summary import Summary
+from src.models.summary import Summary, SummaryData
 from src.queue.execution_claim import (
     ClaimRejected,
     ContentExecutionPhase,
@@ -50,6 +52,26 @@ def _record_summarization_failure(
         "summarization failed",
         extra={"content_id": content.id, "error_type": error_type},
     )
+
+
+def _summary_fields(data: SummaryData) -> dict[str, Any]:
+    """The columns of a summary that follow from the model's reply."""
+    fields = data.model_dump(exclude={"content_id", "markdown_content", "theme_tags"})
+    return {
+        **fields,
+        "markdown_content": generate_summary_markdown(fields),
+        "theme_tags": extract_summary_theme_tags(fields),
+    }
+
+
+def _finish_without_summary(db: Session, content: Content, *, error_type: str) -> None:
+    """Record a failure. An article summarized before keeps its summary and stays completed."""
+    if db.query(Summary.id).filter(Summary.content_id == content.id).first():
+        content.status = ContentStatus.COMPLETED  # Also ends the ownership by this job
+    else:
+        content.status = ContentStatus.FAILED
+        content.status_owner_version = (content.status_owner_version or 0) + 1
+    _record_summarization_failure(content, error_type=error_type)
 
 
 class ContentSummarizer:
@@ -113,7 +135,7 @@ class ContentSummarizer:
 
             # A rerun selects content that an earlier operation finished. It has
             # no PARSED state to acquire, and rejecting it would drop it from
-            # the digest. A forced rerun deletes the summary first.
+            # the digest. A forced rerun sets it back to PARSED first.
             if (
                 content.status is ContentStatus.COMPLETED
                 and db.query(Summary.id).filter(Summary.content_id == content_id).first()
@@ -137,25 +159,12 @@ class ContentSummarizer:
                         content_id,
                         ContentExecutionPhase.PROCESSING,
                     )
-                    content.status = ContentStatus.FAILED
-                    content.status_owner_version = (content.status_owner_version or 0) + 1
-                    _record_summarization_failure(content, error_type="agent_response")
+                    _finish_without_summary(db, content, error_type="agent_response")
                     db.commit()
                     return False
 
                 summary_data = response.data
-                summary_dict = {
-                    "executive_summary": summary_data.executive_summary,
-                    "key_themes": summary_data.key_themes,
-                    "strategic_insights": summary_data.strategic_insights,
-                    "technical_details": summary_data.technical_details,
-                    "actionable_items": summary_data.actionable_items,
-                    "notable_quotes": summary_data.notable_quotes,
-                    "relevant_links": summary_data.relevant_links,
-                    "relevance_scores": summary_data.relevance_scores,
-                }
-                markdown_content = generate_summary_markdown(summary_dict)
-                theme_tags = extract_summary_theme_tags(summary_dict)
+                fields = _summary_fields(summary_data)
 
                 # The final fence is acquired before any ORM output mutation so
                 # autoflush cannot publish stale computation.
@@ -164,25 +173,13 @@ class ContentSummarizer:
                     content_id,
                     ContentExecutionPhase.PROCESSING,
                 )
+                # A forced rerun replaces the summary only now that there is a new one.
+                db.query(Summary).filter(Summary.content_id == content_id).delete()
                 summary = Summary(
                     content_id=content_id,
                     operation_id=claim.job_id,
                     operation_claim_generation=claim.claim_generation,
-                    executive_summary=summary_data.executive_summary,
-                    key_themes=summary_data.key_themes,
-                    strategic_insights=summary_data.strategic_insights,
-                    technical_details=summary_data.technical_details,
-                    actionable_items=summary_data.actionable_items,
-                    notable_quotes=summary_data.notable_quotes,
-                    relevant_links=summary_data.relevant_links,
-                    relevance_scores=summary_data.relevance_scores,
-                    markdown_content=markdown_content,
-                    theme_tags=theme_tags,
-                    agent_framework=summary_data.agent_framework,
-                    model_used=summary_data.model_used,
-                    model_version=summary_data.model_version,
-                    token_usage=summary_data.token_usage,
-                    processing_time_seconds=summary_data.processing_time_seconds,
+                    **fields,
                 )
                 db.add(summary)
                 content.status = ContentStatus.COMPLETED
@@ -204,9 +201,7 @@ class ContentSummarizer:
                     content_id,
                     ContentExecutionPhase.PROCESSING,
                 )
-                content.status = ContentStatus.FAILED
-                content.status_owner_version = (content.status_owner_version or 0) + 1
-                _record_summarization_failure(content, error_type=type(exc).__name__)
+                _finish_without_summary(db, content, error_type=type(exc).__name__)
                 db.commit()
                 return False
 
@@ -245,37 +240,12 @@ class ContentSummarizer:
                 summary_data = response.data
 
                 # Generate markdown content and extract theme tags
-                summary_dict = {
-                    "executive_summary": summary_data.executive_summary,
-                    "key_themes": summary_data.key_themes,
-                    "strategic_insights": summary_data.strategic_insights,
-                    "technical_details": summary_data.technical_details,
-                    "actionable_items": summary_data.actionable_items,
-                    "notable_quotes": summary_data.notable_quotes,
-                    "relevant_links": summary_data.relevant_links,
-                    "relevance_scores": summary_data.relevance_scores,
-                }
-                markdown_content = generate_summary_markdown(summary_dict)
-                theme_tags = extract_summary_theme_tags(summary_dict)
+                fields = _summary_fields(summary_data)
 
                 # Create summary record with content_id FK
                 summary = Summary(
                     content_id=content_id,
-                    executive_summary=summary_data.executive_summary,
-                    key_themes=summary_data.key_themes,
-                    strategic_insights=summary_data.strategic_insights,
-                    technical_details=summary_data.technical_details,
-                    actionable_items=summary_data.actionable_items,
-                    notable_quotes=summary_data.notable_quotes,
-                    relevant_links=summary_data.relevant_links,
-                    relevance_scores=summary_data.relevance_scores,
-                    markdown_content=markdown_content,
-                    theme_tags=theme_tags,
-                    agent_framework=summary_data.agent_framework,
-                    model_used=summary_data.model_used,
-                    model_version=summary_data.model_version,
-                    token_usage=summary_data.token_usage,
-                    processing_time_seconds=summary_data.processing_time_seconds,
+                    **fields,
                 )
 
                 db.add(summary)
@@ -529,22 +499,7 @@ class ContentSummarizer:
 
                 # Return summary data as dict (without saving to DB)
                 summary_data = response.data
-                return {
-                    "content_id": content_id,
-                    "executive_summary": summary_data.executive_summary,
-                    "key_themes": summary_data.key_themes,
-                    "strategic_insights": summary_data.strategic_insights,
-                    "technical_details": summary_data.technical_details,
-                    "actionable_items": summary_data.actionable_items,
-                    "notable_quotes": summary_data.notable_quotes,
-                    "relevant_links": summary_data.relevant_links,
-                    "relevance_scores": summary_data.relevance_scores,
-                    "agent_framework": summary_data.agent_framework,
-                    "model_used": summary_data.model_used,
-                    "model_version": summary_data.model_version,
-                    "token_usage": summary_data.token_usage,
-                    "processing_time_seconds": summary_data.processing_time_seconds,
-                }
+                return {**summary_data.model_dump(), "content_id": content_id}
 
             except Exception as e:
                 logger.error(f"Error regenerating content {content_id}: {e}")

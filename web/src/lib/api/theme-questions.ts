@@ -1,5 +1,7 @@
 /** Questions about themes, answered to compare the models that match them. */
 
+import type { SummaryPoint, SummaryStructure } from "@/types"
+
 import { apiClient } from "./client"
 
 const BASE = "/kb/theme-questions"
@@ -23,6 +25,9 @@ export interface QuestionArticle {
   title: string
   publication: string | null
   executive_summary: string
+  /** Empty for summaries from before points existed */
+  structure: SummaryStructure | null
+  points: SummaryPoint[]
   insights: string[]
   questions: ThemeQuestion[]
   /** Questions answered with yes, the most important theme first */

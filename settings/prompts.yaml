@@ -103,34 +103,7 @@ pipeline:
       **Content:**
       {markdown_content}
 
-      **Required Output (JSON format):**
-      {{
-          "executive_summary": "2-3 sentence summary capturing the essence and why it matters",
-          "key_themes": ["theme1", "theme2", "theme3"],
-          "strategic_insights": ["insight1", "insight2"],
-          "technical_details": ["detail1", "detail2"],
-          "actionable_items": ["action1", "action2"],
-          "notable_quotes": ["quote1", "quote2"],
-          "relevant_links": [
-              {{"title": "Resource Title", "url": "https://..."}},
-              {{"title": "Another Resource", "url": "https://..."}}
-          ],
-          "relevance_scores": {{
-              "cto_leadership": 0.0-1.0,
-              "technical_teams": 0.0-1.0,
-              "individual_developers": 0.0-1.0
-          }}
-      }}
-
-      Focus on:
-      - Strategic implications for AI/Data leadership
-      - Actionable technical insights
-      - Trends and patterns in the AI/tech landscape
-      - Practical applications for enterprise settings
-      - Best practices and recommendations
-      - Extract links to referenced papers, articles, or resources
-
-      Provide ONLY the JSON output, no additional commentary.
+      {output_format}
 
     feedback_template: |
       You are an expert at summarizing AI and technology content for technical leaders and developers at Comcast.
@@ -145,32 +118,58 @@ pipeline:
       **Content:**
       {text_content}
 
+      {output_format}
+
+    # Fills {output_format} in both templates above. Not a template itself: single braces.
+    output_format: |
+      **How to summarize**
+
+      First decide how the content is built. That decides how much of it the summary keeps:
+
+      - "article": one argument, report or announcement.
+      - "points": one subject, but several points or sections that each say something of their own.
+      - "ideas": separate ideas, predictions or opinions, often by several people, such as "ten investors on what comes next".
+      - "news": mainly separate items that were reported elsewhere, such as a news roundup.
+
+      Then fill in `points`:
+
+      - "article": leave it empty, unless the argument has steps a reader would miss.
+      - "points": one entry for each point, in the order of the content.
+      - "ideas": one entry for EVERY idea. Never merge the ideas of two people, and never keep only the best ones. Say what is claimed, the reason given for it, and what sets it apart from the others. Name in `who` the person (and company) it comes from.
+      - "news": one entry for every item, with what happened and why it matters.
+      - At most 40 entries. Leave out advertisements, sponsors, job offers, events and notes about the publication itself.
+      - A reader should understand an entry without the content. Explain a name or term in a few words when the content does so. Add nothing that isn't in the content.
+      - `themes` holds one or two subjects of this entry.
+
+      The other fields:
+
+      - `executive_summary`: 2-4 sentences for "article". Otherwise 3-6 sentences on what the content covers, what its parts have in common and where they disagree. Don't list the points again.
+      - `key_themes`: the subjects a substantial part of the content is about, each in 1 to 4 words. One to three for "article", up to eight otherwise. Leave out what is only mentioned. Name subjects, not companies, products or the kind of content ("predictions", "news").
+      - `strategic_insights`: what follows for a technical leader. Conclusions, not a repetition of the points.
+      - The length of every list follows the content. An empty list is better than a filler.
+      - `relevant_links`: papers, articles and resources the content refers to.
+
       **Required Output (JSON format):**
-      {{
-          "executive_summary": "2-3 sentence summary capturing the essence and why it matters",
-          "key_themes": ["theme1", "theme2", "theme3"],
-          "strategic_insights": ["insight1", "insight2"],
-          "technical_details": ["detail1", "detail2"],
-          "actionable_items": ["action1", "action2"],
-          "notable_quotes": ["quote1", "quote2"],
-          "relevant_links": [
-              {{"title": "Resource Title", "url": "https://..."}},
-              {{"title": "Another Resource", "url": "https://..."}}
+      {
+          "structure": "article" | "points" | "ideas" | "news",
+          "executive_summary": "...",
+          "points": [
+              {"title": "The point in a few words", "detail": "1-3 sentences", "who": "Name, Company, or null", "themes": ["subject"]}
           ],
-          "relevance_scores": {{
+          "key_themes": ["..."],
+          "strategic_insights": ["..."],
+          "technical_details": ["..."],
+          "actionable_items": ["..."],
+          "notable_quotes": ["..."],
+          "relevant_links": [
+              {"title": "Resource Title", "url": "https://..."}
+          ],
+          "relevance_scores": {
               "cto_leadership": 0.0-1.0,
               "technical_teams": 0.0-1.0,
               "individual_developers": 0.0-1.0
-          }}
-      }}
-
-      Focus on:
-      - Strategic implications for AI/Data leadership
-      - Actionable technical insights
-      - Trends and patterns in the AI/tech landscape
-      - Practical applications for enterprise settings
-      - Best practices and recommendations
-      - Extract links to referenced papers, articles, or resources
+          }
+      }
 
       Provide ONLY the JSON output, no additional commentary.
 

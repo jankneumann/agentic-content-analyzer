@@ -7,9 +7,11 @@
 import { Link } from "@tanstack/react-router"
 import { ExternalLink, FileText } from "lucide-react"
 
+import { SummaryPoints } from "@/components/reading/SummaryPoints"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useNewTabProps } from "@/hooks/use-pointer-hover"
+import { pointsHeading } from "@/lib/summary-points"
 import type { Summary } from "@/types"
 
 export function SummaryReader({ summary }: { summary: Summary }) {
@@ -48,6 +50,13 @@ export function SummaryReader({ summary }: { summary: Summary }) {
           {summary.executive_summary}
         </p>
       </section>
+
+      {summary.points && summary.points.length > 0 && (
+        <section>
+          <SectionHeading>{pointsHeading(summary.structure)}</SectionHeading>
+          <SummaryPoints points={summary.points} />
+        </section>
+      )}
 
       {(summary.key_themes?.length ?? 0) > 0 && (
         <section>

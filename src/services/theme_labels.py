@@ -166,6 +166,8 @@ class ThemeLabelService:
                 "title": content.title,
                 "publication": content.publication,
                 "executive_summary": summary.executive_summary,
+                "structure": summary.structure,
+                "points": summary.points or [],
                 "insights": [i for i in summary.strategic_insights or [] if isinstance(i, str)],
                 "questions": by_article[content.id],
                 "fitting": [question.id for question in fitting[content.id]],

@@ -1886,20 +1886,17 @@ async def run_worker(
 
 
 def _prepare_forced_summary(content_id: int) -> None:
-    """Remove an existing summary so the item processor performs fresh work."""
+    """Open an article for a new summary. The old one stays until the new one is stored."""
 
     from src.models.content import Content, ContentStatus
-    from src.models.summary import Summary
     from src.storage.database import get_db
 
     with get_db() as db:
         content = db.get(Content, content_id)
         if content is None:
             raise ValueError(f"Content {content_id} not found")
-        db.query(Summary).filter(Summary.content_id == content_id).delete(synchronize_session=False)
         content.status = ContentStatus.PARSED
         content.error_message = None
-        content.processed_at = None
         db.commit()
 
 

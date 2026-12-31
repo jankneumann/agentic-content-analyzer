@@ -1,8 +1,10 @@
 """Summary data models."""
 
 from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -19,6 +21,24 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from src.models.base import Base
+
+
+class SummaryStructure(StrEnum):
+    """How an article is built, which decides what its summary has to keep."""
+
+    ARTICLE = "article"  # One argument or report
+    POINTS = "points"  # One subject, several points that each stand for themselves
+    IDEAS = "ideas"  # Separate ideas or predictions, often by several people
+    NEWS = "news"  # Separate items that were reported elsewhere
+
+
+class SummaryPoint(BaseModel):
+    """One point, idea or news item of an article."""
+
+    title: str = Field(min_length=1)
+    detail: str = ""
+    who: str | None = None  # Whose idea it is
+    themes: list[str] = Field(default_factory=list)
 
 
 class Summary(Base):
@@ -39,6 +59,8 @@ class Summary(Base):
 
     # Summary content
     executive_summary = Column(Text, nullable=False)
+    structure = Column(String(10), nullable=True)  # SummaryStructure; empty in old summaries
+    points = Column(JSON, nullable=True)  # List[SummaryPoint], in the order of the article
     key_themes = Column(JSON, nullable=False)  # List[str]
     strategic_insights = Column(JSON, nullable=False)  # List[str]
     technical_details = Column(JSON, nullable=False)  # List[str]
@@ -82,6 +104,9 @@ class Summary(Base):
             """,
             name="ck_summaries_operation_owner_complete",
         ),
+        CheckConstraint(
+            "structure IN ('article', 'points', 'ideas', 'news')", name="ck_summaries_structure"
+        ),
     )
 
 
@@ -94,6 +119,8 @@ class SummaryData(BaseModel):
 
     content_id: int | None = None  # FK to contents table
     executive_summary: str
+    structure: SummaryStructure | None = None
+    points: list[SummaryPoint] = Field(default_factory=list)
     key_themes: list[str] = Field(default_factory=list)
     strategic_insights: list[str] = Field(default_factory=list)
     technical_details: list[str] = Field(default_factory=list)
@@ -113,3 +140,23 @@ class SummaryData(BaseModel):
     model_version: str | None = None  # Version (e.g., "20250929")
     token_usage: int | None = None
     processing_time_seconds: float | None = None
+
+
+def read_structure(value: Any) -> SummaryStructure | None:
+    """The structure a model named, or None if it isn't one."""
+    return SummaryStructure(value) if value in list(SummaryStructure) else None
+
+
+def read_points(value: Any) -> list[SummaryPoint]:
+    """The usable points of a model's reply. One bad entry doesn't cost the others."""
+    points = []
+    for entry in value if isinstance(value, list) else []:
+        if isinstance(entry, str):
+            entry = {"title": entry}
+        if isinstance(entry, dict):
+            entry = {name: part for name, part in entry.items() if part is not None}
+        try:
+            points.append(SummaryPoint.model_validate(entry))
+        except ValidationError:
+            continue
+    return points

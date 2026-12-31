@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from src.models.summary import Summary
 from src.services.decisions import MAX_QUESTIONS
 from src.services.theme_candidates import free_text_themes
+from src.utils.summary_markdown import point_lines
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ def article_text(title: str, summary: Summary) -> str:
         {
             "title": title,
             "summary": summary.executive_summary,
+            "points": point_lines(summary.points),
             "insights": summary.strategic_insights or [],
             "themes_named_in_summary": free_text_themes(summary),
         },

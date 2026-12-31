@@ -18,12 +18,13 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 _MAX_JSON_ATTEMPTS = 2
-_MAX_OUTPUT_TOKENS = 8192
+_MAX_OUTPUT_TOKENS = 16_384  # Thinking counts too, and a collection can have 40 points
 _SHORTEN_REQUEST = (
     "**Your previous reply could not be used.** It was cut off because it reached the length "
-    "limit. Write a shorter summary: keep only the most important points, with at most 8 "
-    "entries in each list (links included) and at most two sentences per entry. Return one "
-    "complete, valid JSON object and nothing else."
+    "limit. Write a shorter summary: keep every entry of `points`, but give each a single "
+    "sentence. In the other lists keep only the most important entries, at most 8 in each "
+    "(links included) with at most two sentences per entry. Return one complete, valid JSON "
+    "object and nothing else."
 )
 
 
@@ -297,6 +298,7 @@ Please regenerate the summary incorporating this feedback.
         return self.prompt_service.render(
             "pipeline.summarization.feedback_template",
             feedback_section=feedback_section,
+            output_format=self._output_format(),
             title=content.title,
             publication=content.publication or "Unknown",
             source_type=content.source_type.value if content.source_type else "Unknown",

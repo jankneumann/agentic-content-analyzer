@@ -21,6 +21,7 @@ from src.storage.graph_provider import GraphBackendUnavailableError
 from src.storage.graphiti_client import GraphitiClient
 from src.telemetry.decorators import observe
 from src.utils.logging import get_logger
+from src.utils.summary_markdown import points_section
 
 logger = get_logger(__name__)
 
@@ -142,6 +143,7 @@ class ThemeAnalyzer:
                     "id": item.summary.id,
                     "content_id": item.summary.content_id,
                     "executive_summary": item.summary.executive_summary,
+                    "points": points_section(item.summary),
                     "key_themes": item.summary.key_themes or [],
                     "theme_tags": item.summary.theme_tags or [],
                     "strategic_insights": item.summary.strategic_insights or [],
@@ -349,6 +351,7 @@ class ThemeAnalyzer:
                     f"Date: {content['published_date'].strftime('%Y-%m-%d')}\n"
                     f"Source: {content.get('source_type', 'unknown')}\n\n"
                     f"Summary: {summary['executive_summary']}\n\n"
+                    f"{summary.get('points') or ''}\n\n"
                     f"Key Themes: {', '.join(all_themes) if all_themes else 'None'}\n\n"
                     f"Strategic Insights:\n"
                     + "\n".join(f"- {i}" for i in (summary.get("strategic_insights") or []))

@@ -32,6 +32,7 @@ from src.services.chat_service import ChatService
 from src.services.prompt_service import PromptService
 from src.storage.database import get_db
 from src.utils.logging import get_logger
+from src.utils.summary_markdown import points_section
 
 router = APIRouter(
     prefix="/api/v1/chat",
@@ -281,6 +282,8 @@ def get_artifact_content(db: Session, artifact_type: str, artifact_id: int) -> s
 
 **Executive Summary:**
 {summary.executive_summary}
+
+{points_section(summary)}
 
 **Key Themes:**
 {key_themes or "None identified"}

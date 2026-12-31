@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from src.api.dependencies import verify_admin_key
 from src.api.kb_routes import theme_list_errors
+from src.models.summary import SummaryPoint, SummaryStructure
 from src.services.theme_labels import ThemeLabelService
 from src.storage.database import get_db
 
@@ -45,6 +46,8 @@ class QuestionArticle(BaseModel):
     title: str
     publication: str | None
     executive_summary: str
+    structure: SummaryStructure | None  # Empty for summaries from before points existed
+    points: list[SummaryPoint]
     insights: list[str]
     questions: list[QuestionOut]
     fitting: list[int]  # Questions answered with yes, the most important theme first

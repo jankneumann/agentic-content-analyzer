@@ -4,6 +4,7 @@ import tiktoken
 
 from src.config.models import ModelConfig, Provider
 from src.utils.logging import get_logger
+from src.utils.summary_markdown import point_lines
 
 logger = get_logger(__name__)
 
@@ -124,6 +125,7 @@ class TokenCounter:
                 summary_text = ""
                 if hasattr(summary, "executive_summary"):
                     summary_text += summary.executive_summary
+                summary_text += " " + " ".join(point_lines(getattr(summary, "points", None)))
                 if hasattr(summary, "key_themes"):
                     summary_text += " " + " ".join(summary.key_themes)
                 if hasattr(summary, "strategic_insights"):

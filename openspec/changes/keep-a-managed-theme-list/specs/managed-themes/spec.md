@@ -200,6 +200,31 @@ The system SHALL propose the starting list from existing summaries and SHALL NOT
 - **WHEN** the model's reply can't be read or contains no themes
 - **THEN** the command reports the failure and stores nothing
 
+### Requirement: Summaries follow how the article is built
+
+The system SHALL record for each new summary how the article is built, and SHALL keep the separate points, ideas or news items of an article, up to 40, in the order of the article.
+
+#### Scenario: Several people predict what comes next
+- **WHEN** an article holds separate ideas by several people
+- **THEN** the summary has one entry for each idea, with the person it comes from
+- **AND** the models that match themes read these entries
+
+#### Scenario: One argument
+- **WHEN** an article makes a single argument
+- **THEN** its summary can have no entries
+
+#### Scenario: Unusable entry
+- **WHEN** the model returns an entry without a title
+- **THEN** that entry is left out and the rest of the summary is stored
+
+#### Scenario: Summary from before
+- **WHEN** a summary has no recorded structure
+- **THEN** it is shown and used as before
+
+#### Scenario: Summarizing again fails
+- **WHEN** an article is summarized again and the model fails
+- **THEN** the article keeps its earlier summary
+
 ### Requirement: Matching failures are isolated
 
 The system SHALL finish summaries and digests when theme matching fails, and SHALL retry failed articles in the next run.

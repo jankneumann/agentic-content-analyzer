@@ -728,3 +728,79 @@ def test_summary_content_displaced_during_compute_inserts_nothing(
             {"job_id": job_id},
         ).scalar_one()
         assert generation == 1
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_forced_rerun_keeps_the_old_summary_until_there_is_a_new_one(
+    test_db_engine: Engine, monkeypatch, works: bool
+) -> None:
+    from src.queue.worker import _prepare_forced_summary
+
+    SessionLocal = sessionmaker(bind=test_db_engine)
+
+    @contextmanager
+    def database_session():
+        with SessionLocal() as session:
+            yield session
+
+    monkeypatch.setattr("src.processors.summarizer.get_db", database_session)
+    monkeypatch.setattr("src.storage.database.get_db", database_session)
+
+    class Agent:
+        def summarize_content(self, content):
+            with SessionLocal() as reader:
+                assert reader.query(Summary.executive_summary).filter_by(
+                    content_id=content.id
+                ).all() == [("Old",)]
+            if not works:
+                return AgentResponse(success=False, error="model unavailable")
+            return AgentResponse(
+                success=True,
+                data=SummaryData(
+                    content_id=content.id,
+                    executive_summary="New",
+                    structure="ideas",
+                    points=[{"title": "Agents get budgets", "who": "Ada, Acme"}],
+                    agent_framework="test",
+                    model_used="test",
+                ),
+            )
+
+    with SessionLocal() as setup:
+        content = _create_content(setup, source_id=f"forced-{works}")
+        content.status = ContentStatus.COMPLETED
+        setup.add(
+            Summary(
+                content_id=content.id,
+                executive_summary="Old",
+                key_themes=[],
+                strategic_insights=[],
+                technical_details=[],
+                actionable_items=[],
+                notable_quotes=[],
+                relevance_scores={},
+                agent_framework="test",
+                model_used="test",
+            )
+        )
+        job_id = _create_claimed_job(setup, content_id=content.id)
+        content_id = content.id
+        setup.commit()
+
+    with bind_execution_claim(ExecutionClaim(job_id=job_id, claim_generation=1)):
+        _prepare_forced_summary(content_id)
+        assert ContentSummarizer(agent=Agent()).summarize_content(content_id) is works
+
+    with SessionLocal() as verifier:
+        (summary,) = verifier.query(Summary).filter_by(content_id=content_id).all()
+        assert summary.executive_summary == ("New" if works else "Old")
+        assert summary.points == (
+            [{"title": "Agents get budgets", "detail": "", "who": "Ada, Acme", "themes": []}]
+            if works
+            else None
+        )
+        persisted = verifier.get(Content, content_id)
+        assert persisted is not None
+        assert persisted.status is ContentStatus.COMPLETED
+        assert persisted.status_operation_id is None
+        assert (persisted.error_message is None) is works

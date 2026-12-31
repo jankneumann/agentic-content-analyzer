@@ -322,3 +322,12 @@ def test_order():
     said = {"a": 0.9, "b": 0.5, "c": 0.7}
     assert tc._order_right(said, [["a", "b", "c"], ["c", "unknown"]]) == pytest.approx(2 / 3)
     assert tc._order_right(said, [["a"], []]) is None
+
+
+def test_models_read_the_points_of_an_article(db_session):
+    summary = SummaryFactory(
+        content=ContentFactory(),
+        points=[{"title": "Voice wins", "detail": "It is faster.", "who": "Ada", "themes": []}],
+    )
+    read = json.loads(tc.article_text("Ideas for 2027", summary))
+    assert read["points"] == ["**Voice wins** (Ada) - It is faster."]

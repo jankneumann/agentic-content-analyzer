@@ -16,7 +16,7 @@ from sqlalchemy import JSON, case, cast, func, or_, select
 
 from src.models.content import Content, ContentStatus
 from src.models.query import QueryText
-from src.models.summary import Summary
+from src.models.summary import Summary, SummaryPoint, SummaryStructure
 from src.storage.database import get_db
 from src.utils.logging import get_logger
 from src.utils.summary_markdown import parse_markdown_summary
@@ -99,6 +99,8 @@ class SummaryDetail(BaseModel):
     publication: str | None = None
     source_url: str | None = None
     executive_summary: str
+    structure: SummaryStructure | None = None  # Empty for summaries from before points existed
+    points: list[SummaryPoint] = []
     key_themes: list[str]
     strategic_insights: list[str]
     technical_details: list[str]
@@ -679,6 +681,8 @@ def _summary_to_detail(
         publication=content.publication if content else None,
         source_url=content.source_url if content else None,
         executive_summary=summary.executive_summary,
+        structure=summary.structure,
+        points=summary.points or [],
         key_themes=summary.key_themes or [],
         strategic_insights=summary.strategic_insights or [],
         technical_details=summary.technical_details or [],

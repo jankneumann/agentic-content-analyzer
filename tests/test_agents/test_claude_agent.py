@@ -10,11 +10,15 @@ from unittest.mock import patch
 
 import pytest
 
-from src.agents.claude.summarizer import ClaudeAgent, LLMSummarizationAgent
+from src.agents.claude.summarizer import (
+    _MAX_OUTPUT_TOKENS,
+    ClaudeAgent,
+    LLMSummarizationAgent,
+)
 from src.config.models import MODEL_REGISTRY, ModelConfig, ModelStep, Provider, ProviderConfig
 from src.config.settings import get_settings
 from src.models.content import Content, ContentSource, ContentStatus
-from src.models.summary import SummaryData
+from src.models.summary import SummaryData, SummaryStructure
 from src.services.llm_router import LLMResponse
 
 
@@ -150,7 +154,7 @@ def test_summarize_content_calls_router(test_model_config, sample_content, sampl
 
         mock_gen.assert_called_once()
         call_kwargs = mock_gen.call_args.kwargs
-        assert call_kwargs["max_tokens"] == 8192
+        assert call_kwargs["max_tokens"] == _MAX_OUTPUT_TOKENS
         assert call_kwargs["temperature"] == 0.0
         assert result.success is True
         assert result.data.executive_summary == sample_summary_dict["executive_summary"]
@@ -243,7 +247,7 @@ def test_summarize_content_asks_for_a_shorter_summary_when_cut_off(
     replies = [
         LLMResponse(text=text, input_tokens=500, output_tokens=tokens, provider=Provider.ANTHROPIC)
         for text, tokens in (
-            ('{"executive_summary": "A very long summ', 8192),
+            ('{"executive_summary": "A very long summ', _MAX_OUTPUT_TOKENS),
             (json.dumps(sample_summary_dict), 300),
         )
     ]
@@ -514,3 +518,63 @@ def test_extract_json_from_response_malformed_markdown(test_model_config):
 
     with pytest.raises(json.JSONDecodeError):
         agent._extract_json_from_response(response)
+
+
+# ========================================================================
+# Points: summaries that follow how the article is built
+# ========================================================================
+
+
+def test_new_and_regenerated_summaries_get_the_same_format(sample_content, test_model_config):
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+
+    for prompt in (
+        agent._create_content_prompt(sample_content),
+        agent._create_content_feedback_prompt(sample_content, "Shorter, please"),
+    ):
+        assert '{"title": "The point in a few words"' in prompt
+        assert "one entry for EVERY idea" in prompt
+        assert "{output_format}" not in prompt
+        assert "{{" not in prompt
+
+
+def test_every_idea_is_kept_with_its_author(test_model_config, sample_content, sample_summary_dict):
+    ideas = [
+        {"title": f"Idea {i}", "detail": "Because.", "who": f"Partner {i}", "themes": ["Agents"]}
+        for i in range(25)
+    ]
+    reply = LLMResponse(
+        text=json.dumps({**sample_summary_dict, "structure": "ideas", "points": ideas}),
+        input_tokens=500,
+        output_tokens=3000,
+        provider=Provider.ANTHROPIC,
+    )
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+
+    with patch.object(agent.router, "generate_sync", return_value=reply):
+        summary = agent.summarize_content(sample_content).data
+
+    assert summary.structure is SummaryStructure.IDEAS
+    assert [point.model_dump() for point in summary.points] == ideas
+
+
+@pytest.mark.parametrize(
+    ("structure", "points", "kept"),
+    [
+        ("list of things", None, []),
+        (["ideas"], "none", []),
+        (None, ["Only a title", {"detail": "No title"}, {"title": ""}, 7], ["Only a title"]),
+        (None, [{"title": "Nulls", "detail": None, "who": None, "themes": None}], ["Nulls"]),
+    ],
+)
+def test_unusable_points_do_not_cost_the_summary(
+    test_model_config, sample_summary_dict, structure, points, kept
+):
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+    data = {**sample_summary_dict, "structure": structure, "points": points}
+
+    summary = agent._validate_summary_data(data, 1)
+
+    assert summary.structure is None
+    assert [point.title for point in summary.points] == kept
+    assert summary.executive_summary == sample_summary_dict["executive_summary"]

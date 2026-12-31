@@ -202,6 +202,19 @@ The reader sorts newsletters with Gmail labels. Each label is one Gmail source, 
 
 The older ingestion filter stays off. It compares articles with a description of interests, separately from the theme list, and rejects whole issues for words such as "sponsored content".
 
+### 12. Summaries follow how the article is built
+
+One prompt asked for two or three sentences and about three themes, whatever the article. An article with 25 predictions by different people lost most of them, and the models that match themes read only the summary.
+
+- The summary model names the structure first: `article` (one argument), `points` (one subject, several points), `ideas` (separate ideas, often by several people) or `news` (items reported elsewhere). It then lists the points, ideas or items with title, detail, who said it and one or two themes, at most 40.
+- This happens in the summary call itself. The article type (section 9) is recognized after summarizing, and a second call per article would add cost and one more step that can fail.
+- `structure` doesn't replace the article type. The type decides whether an issue is split and has two answers per question the reader can correct; the structure only shapes the summary. A collection of ideas has the type `single`, because its items don't point to a source elsewhere.
+- The summary lists up to eight themes for a collection, but only those a substantial part is about, the same rule as for matching. The themes of a single entry aren't searched or attached: one idea in 25 is a passing mention. They are stored, so they can serve later if ideas should be matched on their own.
+- The page Theme Questions shows the points without their themes, so that the summary model doesn't steer the reader's answers.
+- The points are part of what the matching models read. Thresholds measured on older summaries don't hold, so the articles of the questions are summarized again before the comparison.
+- Summaries from before have neither field and stay as they are.
+- A forced rerun used to delete the summary first, so a failing model left the article with none. It now replaces the summary in the transaction that stores the new one.
+
 ## Starting list
 
 1. Collect the free-text themes of the 10 to 25 December summaries.

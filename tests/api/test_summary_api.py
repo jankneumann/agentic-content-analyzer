@@ -347,3 +347,22 @@ class TestSummaryNavigation:
         response = client.get("/api/v1/summaries/1/navigation", params={parameter: value})
 
         assert response.status_code == 422
+
+
+class TestSummaryPoints:
+    def test_old_summary_has_none(self, client, sample_content_with_summary):
+        _, summary = sample_content_with_summary
+        detail = client.get(f"/api/v1/summaries/{summary.id}").json()
+        assert (detail["structure"], detail["points"]) == (None, [])
+
+    def test_points_are_returned_in_order(self, client, sample_content_with_summary, db_session):
+        _, summary = sample_content_with_summary
+        points = [
+            {"title": "Voice wins", "detail": "It is faster.", "who": "Ada", "themes": ["Voice"]},
+            {"title": "Agents get budgets", "detail": "", "who": None, "themes": []},
+        ]
+        summary.structure, summary.points = "ideas", points
+        db_session.commit()
+
+        detail = client.get(f"/api/v1/summaries/{summary.id}").json()
+        assert (detail["structure"], detail["points"]) == ("ideas", points)
