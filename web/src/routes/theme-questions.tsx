@@ -19,7 +19,7 @@ import { PageContainer } from "@/components/layout"
 import { NativeSelect } from "@/components/theme-list/NativeSelect"
 import { SummaryPoints } from "@/components/reading/SummaryPoints"
 import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
-import { ArticleThemes, type ThemeOptions } from "@/components/theme-questions/ArticleThemes"
+import { ArticleThemes } from "@/components/theme-questions/ArticleThemes"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,6 +31,7 @@ import {
   type ThemeQuestions,
 } from "@/lib/api/theme-questions"
 import { pointsHeading } from "@/lib/summary-points"
+import { themeOptions, type ThemeOptions } from "@/lib/theme-list"
 import {
   nextOpenArticle,
   withAnswer,
@@ -115,16 +116,7 @@ function ThemeQuestionsPage() {
     setChosen(to)
     top.current?.scrollIntoView()
   }
-  const themes = list
-    ? [...list.areas.flatMap((area) => area.groups), { name: "Not grouped yet", themes: list.ungrouped }].map(
-        (group) => ({
-          label: group.name,
-          options: group.themes
-            .filter((theme) => theme.status !== "proposed")
-            .map((theme) => ({ value: theme.slug, label: theme.name })),
-        })
-      )
-    : []
+  const themes = list ? themeOptions(list) : []
   const nextOpen = data && nextOpenArticle(data, position)
 
   return (

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, String
 
 from src.models.base import Base
 
@@ -25,13 +25,16 @@ class ThemeMatchRun(Base):  # type: ignore[valid-type, misc]
 
 
 class ThemeJudgment(Base):  # type: ignore[valid-type, misc]
-    """One theme the model judged for an article.
+    """One theme the model or the reader judged for an article.
 
     Whether it counts is worked out in ``src/services/theme_matching.py``, so that new
     thresholds apply without asking a model again.
     """
 
     __tablename__ = "theme_judgments"
+    __table_args__ = (
+        CheckConstraint("decision IN ('accepted', 'rejected')", name="ck_theme_judgments_decision"),
+    )
 
     content_id = Column(
         Integer,
@@ -46,4 +49,6 @@ class ThemeJudgment(Base):  # type: ignore[valid-type, misc]
         autoincrement=False,
         index=True,
     )
-    probability = Column(Float, nullable=True)  # None if the model refused the question
+    # None if the model refused the question or was never asked
+    probability = Column(Float, nullable=True)
+    decision = Column(String(10), nullable=True)  # The reader's: accepted or rejected

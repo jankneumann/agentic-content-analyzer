@@ -20,7 +20,7 @@ from src.services.decisions import Decisions
 from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex
 from src.services.theme_comparison import THRESHOLDS_KEY
-from src.services.theme_list import ThemeListService
+from src.services.theme_list import ThemeListError, ThemeListService, ThemeNotFoundError
 from tests.factories.content import ContentFactory
 from tests.factories.summary import SummaryFactory
 
@@ -90,8 +90,9 @@ def proven(db, **models):
     db.flush()
 
 
-def names(rows):
-    return [(theme.name, probability) for theme, probability in rows]
+def states(db, content):
+    found = tm.themes_of(db, [content.id])[content.id]
+    return [(match.theme.name, match.probability, match.state.value) for match in found]
 
 
 @pytest.mark.asyncio
@@ -173,22 +174,105 @@ async def test_thresholds_count_when_reading(db, themes, monkeypatch):
     await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.6, Robots=None))
 
     # Without a comparison the reader decides. A refused question isn't a "no".
-    found = tm.themes_of(db, [content.id])[content.id]
-    assert found.attached == []
-    assert names(found.unsure) == [("Agents", 0.9), ("Chips", 0.6), ("Robots", None)]
+    agents, chips = ("Agents", 0.9, "attached"), ("Chips", 0.6, "attached")
+    robots = ("Robots", None, "unsure")
+    assert states(db, content) == [("Agents", 0.9, "unsure"), ("Chips", 0.6, "unsure"), robots]
 
     proven(db, m={"review": 0.7, "attach": 0.8}, other={"review": 0, "attach": 0})
-    found = tm.themes_of(db, [content.id])[content.id]
-    assert (names(found.attached), names(found.unsure)) == ([("Agents", 0.9)], [("Robots", None)])
+    assert states(db, content) == [agents, robots]
 
     proven(db, m={"review": 0.3, "attach": 0.5})
-    assert len(tm.themes_of(db, [content.id])[content.id].attached) == 2
+    assert states(db, content) == [agents, chips, robots]
     monkeypatch.setattr(tm, "MAX_THEMES", 1)
-    assert names(tm.themes_of(db, [content.id])[content.id].attached) == [("Agents", 0.9)]
+    assert states(db, content) == [agents, robots]
 
     ThemeListService(db).retire(themes["Agents"])
     db.flush()
-    assert names(tm.themes_of(db, [content.id])[content.id].attached) == [("Chips", 0.6)]
+    assert states(db, content) == [chips, robots]
+
+
+@pytest.mark.asyncio
+async def test_the_readers_decisions_win_and_stay(db, themes, monkeypatch):
+    content = article(db, "Article")
+    ThemeListService(db).create_theme("Robots", status=TopicStatus.ACTIVE)
+    with pytest.raises(ThemeNotFoundError, match="isn't matched yet"):
+        tm.decide(db, content.id, ["agents"], tm.MatchState.ACCEPTED)
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.1, Robots=0.8))
+    proven(db, m={"review": 0.3, "attach": 0.7})
+
+    tm.decide(db, content.id, ["agents"], tm.MatchState.REJECTED)
+    tm.decide(db, content.id, ["chips"], tm.MatchState.ACCEPTED)
+    robots, chips = ("Robots", 0.8, "attached"), ("Chips", 0.1, "accepted")
+    assert states(db, content) == [("Agents", 0.9, "rejected"), robots, chips]
+
+    # What the reader accepted takes up places first
+    with monkeypatch.context() as patch:
+        patch.setattr(tm, "MAX_THEMES", 1)
+        assert states(db, content) == [("Agents", 0.9, "rejected"), chips]
+
+    SummaryFactory(content=content, key_themes=[], created_at=datetime(2026, 12, 11, 9))
+    db.flush()
+    again = Router(Agents=0.95, Chips=0.2, Robots=0.4)
+    assert (await tm.match_articles(AFTER, BEFORE, again)).matched == 1
+    db.expire_all()
+    assert states(db, content) == [
+        ("Agents", 0.95, "rejected"),
+        ("Robots", 0.4, "unsure"),
+        ("Chips", 0.2, "accepted"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_answers_to_theme_questions_count_as_decisions(db, themes):
+    content = article(db, "Article")
+    robots = ThemeListService(db).create_theme("Robots", status=TopicStatus.PROPOSED)
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.6))
+    db.flush()
+    robots.status = TopicStatus.ACTIVE  # Never judged by a model
+    answers = {themes["Agents"]: "no", themes["Chips"]: "unsure", robots: "yes"}
+    for theme, answer in answers.items():
+        db.add(ThemeQuestion(content_id=content.id, topic_id=theme.id, answer=answer))
+    db.flush()
+    chips, added = ("Chips", 0.6, "unsure"), ("Robots", None, "accepted")
+    assert states(db, content) == [("Agents", 0.9, "rejected"), chips, added]
+
+    # A later decision here counts more
+    tm.decide(db, content.id, ["agents", "chips"], tm.MatchState.ACCEPTED)
+    tm.decide(db, content.id, ["robots"], tm.MatchState.REJECTED)
+    assert states(db, content) == [
+        ("Agents", 0.9, "accepted"),
+        ("Chips", 0.6, "accepted"),
+        ("Robots", None, "rejected"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_answers_stay_when_their_theme_is_merged(db, themes):
+    first, second = article(db, "First"), article(db, "Second")
+    service = ThemeListService(db)
+    robots = service.create_theme("Robots", status=TopicStatus.ACTIVE)
+    drones = service.create_theme("Drones", status=TopicStatus.ACTIVE)
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9))
+    for content, theme, answer in (
+        (first, robots, "no"),
+        (second, robots, "yes"),
+        (second, drones, "no"),
+    ):
+        db.add(ThemeQuestion(content_id=content.id, topic_id=theme.id, answer=answer))
+    service.merge(robots, drones)
+    service.merge(drones, themes["Agents"])
+    assert ("Agents", 0.9, "rejected") in states(db, first)
+    assert ("Agents", 0.9, "accepted") in states(db, second)
+
+
+def test_only_approved_themes_can_be_chosen(db, themes):
+    content = article(db, "Article")
+    db.add(ThemeMatchRun(content_id=content.id, model="m"))
+    ThemeListService(db).create_theme("Robots", status=TopicStatus.PROPOSED)
+    db.flush()
+    with pytest.raises(ThemeListError, match="approved list"):
+        tm.decide(db, content.id, ["agents", "robots"], tm.MatchState.ACCEPTED)
+    assert db.query(ThemeJudgment).count() == 0
 
 
 @pytest.mark.asyncio
@@ -266,6 +350,9 @@ Originals by website:
     paper.example: 0 read, 1 not read, 0 left out"""
     )
 
+    # A period that ends during the day includes the originals of that day
+    assert tm.overview(db, AFTER, BEFORE - timedelta(hours=1))["websites"] == result["websites"]
+
     def state():
         db.flush()
         return tm.overview(db, AFTER, BEFORE)["articles"][1]["state"]
@@ -273,8 +360,13 @@ Originals by website:
     # Voluntary answers count in the comparison too
     needed.answer = "yes"
     assert state() == "hidden"
+    # Nobody can answer a question about a theme that was merged or retired
+    themes["Chips"].status = TopicStatus.ARCHIVED
+    assert state() == "matched"
+    themes["Chips"].status = TopicStatus.ACTIVE
     voluntary.answer = "no"
     assert state() == "matched"
+    assert "    Themes: Agents (your choice)" in tm.overview_lines(tm.overview(db, AFTER, BEFORE))
 
     # Once the comparison is done, a question left open doesn't hide the article for good
     voluntary.answer = None

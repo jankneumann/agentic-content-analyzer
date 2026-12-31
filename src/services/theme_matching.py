@@ -10,10 +10,12 @@ import asyncio
 import json
 from collections import Counter, defaultdict
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -34,6 +36,8 @@ from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex
 from src.services.theme_comparison import NEVER, THRESHOLDS_KEY, Thresholds
 from src.services.theme_judge import Theme, article_text, fit_question
+from src.services.theme_labels import ThemeLabelService
+from src.services.theme_list import ThemeListError, ThemeListService, ThemeNotFoundError
 from src.storage.database import get_db
 from src.utils.logging import get_logger
 
@@ -54,12 +58,22 @@ class Matched:
     error: str | None = None  # One of the failures
 
 
-@dataclass
-class ArticleThemes:
-    """The most probable themes first."""
+class MatchState(StrEnum):
+    ACCEPTED = "accepted"  # By the reader
+    ATTACHED = "attached"  # By the model
+    UNSURE = "unsure"  # The reader decides
+    REJECTED = "rejected"  # By the reader
 
-    attached: list[tuple[Topic, float]] = field(default_factory=list)
-    unsure: list[tuple[Topic, float | None]] = field(default_factory=list)
+
+_ANSWERS = {"yes": MatchState.ACCEPTED, "no": MatchState.REJECTED}  # In Theme Questions
+_Judged = tuple[float | None, str | None]  # Probability and the reader's decision
+
+
+@dataclass(frozen=True)
+class Match:
+    theme: Topic
+    probability: float | None  # None if no model judged it
+    state: MatchState
 
 
 @dataclass(frozen=True)
@@ -107,36 +121,75 @@ def _failure(content_id: int, error: Exception) -> str:
     return f"{type(error).__name__}: {error}"[:300]
 
 
-def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, ArticleThemes]:
-    """The themes of the matched articles among these."""
+def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, list[Match]]:
+    """The themes of the matched articles among these, the most probable first."""
     contents = db.query(Content).filter(Content.id.in_(content_ids)).all()
     types = ArticleTypeService(db).types(contents)
     single = [i for i, kind in types.items() if kind is ArticleType.SINGLE]
     runs = db.query(ThemeMatchRun).filter(ThemeMatchRun.content_id.in_(single)).all()
-    found: dict[int, ArticleThemes] = {run.content_id: ArticleThemes() for run in runs}
-    proven = _thresholds(db)
-    limits = {run.content_id: proven.get(run.model, UNPROVEN) for run in runs}
-    rows = (
-        db.query(ThemeJudgment, Topic)
-        .join(Topic, ThemeJudgment.topic_id == Topic.id)
-        .filter(
-            ThemeJudgment.content_id.in_(found),
-            Topic.on_theme_list.is_(True),
-            Topic.status.not_in(HIDDEN_TOPIC_STATUSES),
+    found: dict[int, dict[int, _Judged]] = {run.content_id: {} for run in runs}
+    # The reader answered the same question there. If its theme was merged since, the answer
+    # counts for the theme that took over.
+    answered = (
+        db.query(
+            ThemeQuestion.content_id,
+            func.coalesce(Topic.merged_into_id, Topic.id),
+            ThemeQuestion.answer,
         )
-        .order_by(ThemeJudgment.probability.desc().nulls_last(), Topic.id)
+        .join(Topic, ThemeQuestion.topic_id == Topic.id)
+        .filter(ThemeQuestion.content_id.in_(found), ThemeQuestion.answer.in_(_ANSWERS))
+        .order_by(ThemeQuestion.answer)  # "yes" last, so that it counts more than a "no"
     )
-    for judgment, theme in rows:
-        themes, limit = found[judgment.content_id], limits[judgment.content_id]
-        probability = judgment.probability
-        if probability is None:  # A refused question is never a "no"
-            themes.unsure.append((theme, None))
+    for content_id, topic_id, reply in answered:
+        found[content_id][topic_id] = (None, _ANSWERS[reply])
+    for row in db.query(ThemeJudgment).filter(ThemeJudgment.content_id.in_(found)):
+        themes = found[row.content_id]
+        _, answer = themes.get(row.topic_id, (None, None))
+        themes[row.topic_id] = (row.probability, row.decision or answer)
+    listed = {theme.id: theme for theme in _listed(db)}
+    proven = _thresholds(db)
+    return {
+        run.content_id: _matches(found[run.content_id], listed, proven.get(run.model, UNPROVEN))
+        for run in runs
+    }
+
+
+def _matches(
+    judged: dict[int, _Judged], listed: dict[int, Topic], limit: Thresholds
+) -> list[Match]:
+    free = MAX_THEMES - sum(d == MatchState.ACCEPTED for i, (_, d) in judged.items() if i in listed)
+    matches = []
+    for topic_id, (probability, decision) in sorted(
+        judged.items(), key=lambda item: (-(item[1][0] or 0), item[0])
+    ):
+        if topic_id not in listed:
+            continue
+        if decision:
+            state = MatchState(decision)
+        elif probability is None:  # A refused question is never a "no"
+            state = MatchState.UNSURE
         elif probability >= limit.attach:
-            if len(themes.attached) < MAX_THEMES:
-                themes.attached.append((theme, probability))
+            if free <= 0:
+                continue
+            free -= 1
+            state = MatchState.ATTACHED
         elif probability >= limit.review:
-            themes.unsure.append((theme, probability))
-    return found
+            state = MatchState.UNSURE
+        else:
+            continue
+        matches.append(Match(listed[topic_id], probability, state))
+    return matches
+
+
+def decide(db: Session, content_id: int, slugs: Collection[str], state: MatchState) -> None:
+    """The reader accepts or rejects themes of an article. New matches don't change that."""
+    if db.get(ThemeMatchRun, content_id) is None:
+        raise ThemeNotFoundError("This article isn't matched yet")
+    service = ThemeListService(db)
+    themes = {service.get_theme(slug).id for slug in slugs}
+    if themes - {theme.id for theme in _listed(db)}:
+        raise ThemeListError("Only themes on your approved list can be chosen")
+    _upsert(db, [{"content_id": content_id, "topic_id": i, "decision": state} for i in themes])
 
 
 def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
@@ -148,38 +201,49 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
     if not _thresholds(db):
         # The reader's answers are only a fair test of the models if they don't know what
         # a model said. Voluntary answers count in the comparison too.
-        open_questions = db.query(ThemeQuestion.content_id).filter(
-            ThemeQuestion.content_id.in_(ids), ThemeQuestion.answer.is_(None)
-        )
-        unanswered = {content_id for (content_id,) in open_questions}
+        questions = ThemeLabelService(db).questions()
+        unanswered = {question.content_id for question, _ in questions if question.answer is None}
     mentioned = _mentioned_by(db, ids)
     articles = []
-    for _, content in rows:
-        found = themes.get(content.id, ArticleThemes())
+    for summary, content in rows:
+        found = themes.get(content.id, [])
         state = "matched" if content.id in themes else "open"
         if content.id in unanswered:
-            found, state = ArticleThemes(), "hidden"
+            found, state = [], "hidden"
         articles.append(
             {
                 "content_id": content.id,
                 "title": content.title,
                 "publication": content.publication,
+                "summary": summary.executive_summary,
                 "mentioned_by": mentioned.get(content.id, []),
                 "state": state,
-                "themes": _shown(found.attached),
-                "unsure": _shown(found.unsure),
+                "themes": [
+                    {
+                        "slug": match.theme.slug,
+                        "name": match.theme.name,
+                        "probability": match.probability,
+                        "state": match.state,
+                    }
+                    for match in found
+                ],
             }
         )
-    return {"articles": articles, "websites": _websites(db, after, before)}
+    return {
+        "articles": articles,
+        "websites": _websites(db, after, before),
+        "compared": bool(_thresholds(db)),
+    }
 
 
 def overview_lines(result: dict[str, Any]) -> list[str]:
     """The overview as text for the terminal."""
 
-    def named(themes: list[dict[str, Any]]) -> str:
+    def named(themes: list[dict[str, Any]], *states: MatchState) -> str:
         return ", ".join(
-            f"{t['name']} {'?' if t['probability'] is None else format(t['probability'], '.0%')}"
+            f"{t['name']} {_weight(t['probability'], t['state'])}"
             for t in themes
+            if t["state"] in states
         )
 
     lines = []
@@ -192,9 +256,11 @@ def overview_lines(result: dict[str, Any]) -> list[str]:
         elif article["state"] == "open":
             lines.append("    Not matched yet")
         else:
-            lines.append(f"    Themes: {named(article['themes']) or 'none'}")
-            if article["unsure"]:
-                lines.append(f"    To check: {named(article['unsure'])}")
+            themes = article["themes"]
+            attached = named(themes, MatchState.ACCEPTED, MatchState.ATTACHED)
+            lines.append(f"    Themes: {attached or 'none'}")
+            if unsure := named(themes, MatchState.UNSURE):
+                lines.append(f"    To check: {unsure}")
     if result["websites"]:
         lines += ["", "Originals by website:"]
         lines += [
@@ -203,6 +269,12 @@ def overview_lines(result: dict[str, Any]) -> list[str]:
             for w in result["websites"]
         ]
     return lines
+
+
+def _weight(probability: float | None, state: MatchState) -> str:
+    if state is MatchState.ACCEPTED:
+        return "(your choice)"
+    return "?" if probability is None else f"{probability:.0%}"
 
 
 def _naive(moment: datetime) -> datetime:
@@ -236,12 +308,7 @@ async def _prepare(after: datetime, before: datetime | None) -> tuple[list[_Arti
             )
         }
         waiting = [(summary, content) for summary, content in rows if summary.id not in done]
-        themes = {
-            t.id: Theme(t.id, t.name, t.definition)
-            for t in db.query(Topic).filter(
-                Topic.on_theme_list.is_(True), Topic.status.not_in(HIDDEN_TOPIC_STATUSES)
-            )
-        }
+        themes = {t.id: Theme(t.id, t.name, t.definition) for t in _listed(db)}
         if not waiting or not themes:
             return articles, errors
         index = await ThemeIndex.build(db, include_proposed=False)
@@ -259,7 +326,7 @@ async def _prepare(after: datetime, before: datetime | None) -> tuple[list[_Arti
 
 
 def _store(article: _Article, reply: Decisions) -> None:
-    """Replace what was stored about an article before."""
+    """Replace what was stored about an article before, except the reader's decisions."""
     run = {
         "summary_id": article.summary_id,
         "model": reply.model,
@@ -272,29 +339,43 @@ def _store(article: _Article, reply: Decisions) -> None:
             .values(content_id=article.content_id, **run)
             .on_conflict_do_update(index_elements=["content_id"], set_=run)
         )
-        db.query(ThemeJudgment).filter_by(content_id=article.content_id).delete()
-        db.add_all(
-            ThemeJudgment(
-                content_id=article.content_id,
-                topic_id=int(topic_id),
-                probability=reply.probabilities.get(topic_id),
-            )
-            for topic_id in article.questions
+        db.query(ThemeJudgment).filter_by(content_id=article.content_id, decision=None).delete()
+        _upsert(
+            db,
+            [
+                {
+                    "content_id": article.content_id,
+                    "topic_id": int(topic_id),
+                    "probability": reply.probabilities.get(topic_id),
+                }
+                for topic_id in article.questions
+            ],
         )
         db.commit()
+
+
+def _upsert(db: Session, rows: list[dict[str, Any]]) -> None:
+    """Add judgments, or change only the given columns of those that exist."""
+    if not rows:
+        return
+    added = insert(ThemeJudgment).values(rows)
+    keys = ["content_id", "topic_id"]
+    changed = {column: added.excluded[column] for column in rows[0] if column not in keys}
+    db.execute(added.on_conflict_do_update(index_elements=keys, set_=changed))
+
+
+def _listed(db: Session) -> list[Topic]:
+    return (
+        db.query(Topic)
+        .filter(Topic.on_theme_list.is_(True), Topic.status.not_in(HIDDEN_TOPIC_STATUSES))
+        .all()
+    )
 
 
 def _thresholds(db: Session) -> dict[str, Thresholds]:
     """By model, as the comparison stored them."""
     stored = SettingsService(db).get(THRESHOLDS_KEY)
     return {model: Thresholds(**values) for model, values in json.loads(stored or "{}").items()}
-
-
-def _shown(themes: Collection[tuple[Topic, float | None]]) -> list[dict[str, Any]]:
-    return [
-        {"slug": theme.slug, "name": theme.name, "probability": probability}
-        for theme, probability in themes
-    ]
 
 
 def _mentioned_by(db: Session, content_ids: Collection[int]) -> dict[int, list[str]]:
@@ -322,7 +403,8 @@ def _websites(db: Session, after: datetime, before: datetime) -> list[dict[str, 
         .outerjoin(Content, NewsOriginal.content_id == Content.id)
         .filter(
             NewsOriginal.chosen_on >= _naive(after).date(),
-            NewsOriginal.chosen_on < _naive(before).date(),
+            # The day of the last moment that still belongs to the period
+            NewsOriginal.chosen_on <= (_naive(before) - timedelta.resolution).date(),
         )
     )
     for address, status in rows:

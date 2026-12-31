@@ -114,21 +114,25 @@ class TestMerge:
 
     def test_judgments_move_and_the_higher_probability_stays(self, themes, db_session):
         source, target = themes.create_theme("LLM Agents"), themes.create_theme("AI Agents")
-        judged = [{source: 0.9, target: 0.2}, {source: 0.4}, {source: None, target: 0.6}]
+        judged = [
+            {source: (0.9, "rejected"), target: (0.2, "accepted")},
+            {source: (0.4, "rejected")},
+            {source: (None, "rejected"), target: (0.6, None)},
+        ]
         contents = [ContentFactory() for _ in judged]
         for content, themes_of_it in zip(contents, judged, strict=True):
             db_session.add(ThemeMatchRun(content_id=content.id, model="m"))
             db_session.flush()
-            for theme, probability in themes_of_it.items():
-                row = {"content_id": content.id, "topic_id": theme.id}
+            for theme, (probability, decision) in themes_of_it.items():
+                row = {"content_id": content.id, "topic_id": theme.id, "decision": decision}
                 db_session.add(ThemeJudgment(**row, probability=probability))
         themes.merge(source, target)
         db_session.expire_all()
         rows = db_session.query(ThemeJudgment).order_by(ThemeJudgment.content_id)
-        assert [(r.topic_id, r.probability) for r in rows] == [
-            (target.id, 0.9),
-            (target.id, 0.4),
-            (target.id, 0.6),
+        assert [(r.topic_id, r.probability, r.decision) for r in rows] == [
+            (target.id, 0.9, "accepted"),
+            (target.id, 0.4, "rejected"),
+            (target.id, 0.6, "rejected"),
         ]
 
     def test_article_and_references_follow(self, themes, db_session):

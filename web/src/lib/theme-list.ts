@@ -22,6 +22,19 @@ export function filterThemeList(list: ThemeList, text: string): ThemeList {
   }
 }
 
+export type ThemeOptions = { label: string; options: { value: string; label: string }[] }[]
+
+/** The approved themes by group, to choose from. */
+export function themeOptions(list: ThemeList): ThemeOptions {
+  const ungrouped = { name: "Not grouped yet", themes: list.ungrouped }
+  return [...list.areas.flatMap((area) => area.groups), ungrouped].map((group) => ({
+    label: group.name,
+    options: group.themes
+      .filter((theme) => theme.status !== "proposed")
+      .map((theme) => ({ value: theme.slug, label: theme.name })),
+  }))
+}
+
 export interface ThemeForm {
   name: string
   definition: string

@@ -436,7 +436,10 @@ class ThemeListService:
         return len(proposed)
 
     def _merge_judgments(self, source: Topic, target: Topic) -> None:
-        """Where both themes were judged for an article, the higher probability stays."""
+        """Where both themes were judged for an article, the higher probability stays.
+
+        A decision of the reader stays too, "accepted" before "rejected".
+        """
         moved = aliased(ThemeJudgment)
         self.db.execute(
             update(ThemeJudgment)
@@ -445,7 +448,11 @@ class ThemeListService:
                 moved.topic_id == source.id,
                 moved.content_id == ThemeJudgment.content_id,
             )
-            .values(probability=func.greatest(ThemeJudgment.probability, moved.probability))
+            .values(
+                probability=func.greatest(ThemeJudgment.probability, moved.probability),
+                # The first in the alphabet; PostgreSQL ignores empty values here
+                decision=func.least(ThemeJudgment.decision, moved.decision),
+            )
             .execution_options(synchronize_session=False)
         )
         judged = select(ThemeJudgment.content_id).where(ThemeJudgment.topic_id == target.id)

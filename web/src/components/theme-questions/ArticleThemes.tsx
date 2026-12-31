@@ -4,9 +4,8 @@ import { NativeSelect } from "@/components/theme-list/NativeSelect"
 import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
 import { Button } from "@/components/ui/button"
 import type { QuestionArticle, ThemeAnswer, ThemeQuestion } from "@/lib/api/theme-questions"
+import type { ThemeOptions } from "@/lib/theme-list"
 import { moved } from "@/lib/theme-questions"
-
-export type ThemeOptions = { label: string; options: { value: string; label: string }[] }[]
 
 interface ArticleThemesProps {
   article: QuestionArticle
