@@ -218,6 +218,14 @@ The system SHALL allow the matching model to be set by configuration, and the ch
 - **WHEN** the difference between qualifying models is smaller than the labels can show
 - **THEN** the model from a provider already in use is chosen
 
+#### Scenario: Only some suggested themes are judged
+- **WHEN** the reader judged some, but not all, of the themes suggested for an article
+- **THEN** only the answers to the drawn questions count in the comparison
+
+#### Scenario: Theme the search missed
+- **WHEN** the reader adds a theme that wasn't suggested for a completely judged article
+- **THEN** it counts as a miss of the search and of no model
+
 #### Scenario: Refused or shortened question
 - **WHEN** a model refuses a question, or the input is too long for it
 - **THEN** the pair goes to the review list

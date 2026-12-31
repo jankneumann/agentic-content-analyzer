@@ -107,10 +107,10 @@ async def test_questions_are_drawn_from_the_period(db_session, themes):
     count = await service.prepare(AFTER, BEFORE)
 
     rows = db_session.query(ThemeQuestion).all()
-    pairs = [r for r in rows if r.topic_id]
+    pairs = [r for r in rows if r.stands_for]
     names = [r.name for r in rows if r.name]
-    assert (len(rows), len(pairs)) == (count, 12)
-    assert all(r.stands_for and r.similarity is not None for r in pairs)
+    assert (len(pairs) + len(names), len(pairs)) == (count, 12)
+    assert all(r.similarity is not None for r in rows if r.topic_id)
     assert outside.content_id not in {r.content_id for r in rows}
     # Names that are on the list already need no question
     assert names and not any(name.startswith("Theme") for name in names)
@@ -119,11 +119,14 @@ async def test_questions_are_drawn_from_the_period(db_session, themes):
     read = service.read()
     assert read["total"] == count and read["answered"] == 0
     assert set(read["articles"][0]["questions"][0]) == {
-        "id", "theme", "name", "answer", "answer_theme",
+        "id", "theme", "name", "drawn", "answer", "answer_theme",
     }  # fmt: skip
+    for shown in read["articles"]:
+        others = [q["theme"]["name"] for q in shown["questions"] if not q["drawn"]]
+        assert others and others == sorted(others)
 
     assert await service.prepare(AFTER, BEFORE) == count  # Replaces the open ones
-    assert db_session.query(ThemeQuestion).count() == count
+    assert db_session.query(ThemeQuestion).count() == len(rows)
 
 
 @pytest.mark.asyncio
@@ -215,3 +218,95 @@ async def test_only_single_articles_get_questions(db_session, themes):
     db_session.expire_all()
     with pytest.raises(ThemeListError, match="no single articles"):
         await service.prepare(AFTER, BEFORE)
+
+
+# --- All themes of an article ---
+
+
+async def prepared(db_session, *names):
+    """One article with its questions: the service, the article, and its themes."""
+    content_id = article(list(names)).content_id
+    service = ThemeLabelService(db_session)
+    await service.prepare(AFTER, BEFORE)
+    return service, content_id
+
+
+def shown(service):
+    (only,) = service.read()["articles"]
+    return only
+
+
+@pytest.mark.asyncio
+async def test_all_suggested_themes_are_shown(db_session, themes):
+    service, _ = await prepared(db_session, "Subject n20")
+    found = await (await ThemeIndex.build(db_session)).candidates(db_session.query(Summary).one())
+    about = [q for q in shown(service)["questions"] if q["theme"]]
+    ids = {t.slug: t.id for t in themes}
+    assert {ids[q["theme"]["slug"]] for q in about} == {c.topic_id for c in found}
+    assert sum(q["drawn"] for q in about) == 1  # The first article skips the likely band
+
+
+@pytest.mark.asyncio
+async def test_a_set_from_before_gets_all_themes_and_keeps_its_answers(db_session, themes):
+    service, _ = await prepared(db_session, "Subject n20")
+    complete = shown(service)["questions"]
+    db_session.query(ThemeQuestion).filter(
+        ThemeQuestion.topic_id.isnot(None), ThemeQuestion.stands_for.is_(None)
+    ).delete()
+    drawn = next(q for q in shown(service)["questions"] if q["theme"])
+    service.answer(drawn["id"], "yes")
+    before = service.read()
+    assert not before["all_suggested"]
+
+    assert await service.suggest_all() == len(complete) - len(before["articles"][0]["questions"])
+    after = service.read()
+    assert after["all_suggested"]
+    assert (after["total"], after["answered"]) == (before["total"], 1)
+    assert after["articles"][0]["fitting"] == [drawn["id"]]
+    assert len(after["articles"][0]["questions"]) == len(complete)
+    assert await service.suggest_all() == 0
+
+
+@pytest.mark.asyncio
+async def test_fitting_themes_can_be_ordered(db_session, themes):
+    service, content_id = await prepared(db_session, "Subject n20")
+    a, b, c, *_ = [q["id"] for q in shown(service)["questions"] if q["theme"]]
+    for question_id in (b, a, c):
+        service.answer(question_id, "yes")
+    assert shown(service)["fitting"] == [b, a, c]  # As answered
+
+    service.order(content_id, [c, b, a])
+    service.answer(b, "yes")  # Said again: keeps its place
+    assert shown(service)["fitting"] == [c, b, a]
+    with pytest.raises(ThemeConflictError, match="changed"):
+        service.order(content_id, [c, b])
+
+    service.answer(c, "no")
+    service.answer(c, "yes")
+    assert shown(service)["fitting"] == [b, a, c]
+
+
+@pytest.mark.asyncio
+async def test_a_theme_that_was_not_suggested_can_be_added(db_session, themes):
+    service, content_id = await prepared(db_session, "Subject n20")
+    suggested = {q["theme"]["slug"] for q in shown(service)["questions"] if q["theme"]}
+    assert "theme-n10" not in suggested
+    service.add_theme(content_id, "theme-n10")
+    service.add_theme(content_id, sorted(suggested)[0])
+    questions = {q["id"]: q for q in shown(service)["questions"]}
+    fitting = [questions[i]["theme"]["slug"] for i in shown(service)["fitting"]]
+    assert fitting == ["theme-n10", sorted(suggested)[0]]
+    with pytest.raises(ThemeListError, match="no questions"):
+        service.add_theme(999_999, "theme-n10")
+
+
+@pytest.mark.asyncio
+async def test_rejecting_the_remaining_themes(db_session, themes):
+    service, content_id = await prepared(db_session, "Subject n20")
+    yes, unsure, *_ = [q["id"] for q in shown(service)["questions"] if q["theme"]]
+    service.answer(yes, "yes")
+    service.answer(unsure, "unsure")
+    service.reject_remaining(content_id)
+    for question in shown(service)["questions"]:
+        expected = {yes: "yes", unsure: "unsure"}.get(question["id"], "no")
+        assert question["answer"] == (expected if question["theme"] else None)

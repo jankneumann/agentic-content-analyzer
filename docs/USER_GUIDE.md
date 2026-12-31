@@ -620,7 +620,14 @@ To add the areas Data & Knowledge, Tech Industry, and Media & Telecom to your li
 
 **Theme Questions** asks you which themes fit about 50 recent articles: about 100 yes/no questions, and 40 on which theme a name means. Several models then answer the same questions, and the one closest to your answers files articles from then on. Approve the theme list first, because the questions are about its themes.
 
+Some questions are about unlikely themes on purpose: your "no" shows which model attaches too much. What a theme covers is its definition on the **Theme List**. You can change it there.
+
 Every answer is saved at once, so you can stop and continue later, also on your phone. Once you have answered a question, the set stays as it is.
+
+Below the questions you can go further, if you like:
+
+- **Other suggested themes**: judge every theme the search suggests for the article. Say yes to those that fit, then use "No to the remaining themes". They count in the comparison once all of them are judged. For questions drawn before this existed, click "Show all suggested themes" once; your answers stay.
+- **Themes that fit, most important first**: move themes up or down, remove one, or add one the search missed. The comparison reports how often the search found your themes and how often a model agrees with your order.
 
 When all questions are answered, run the comparison on the server. It sends the summaries of those articles to every model it compares:
 

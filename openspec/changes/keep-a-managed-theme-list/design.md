@@ -265,6 +265,10 @@ The reader answers about 100 article-theme pairs with yes, no or not sure, on th
 - Likely themes are drawn more often than they occur. Each pair stores how many candidates it stands for, so the report can weight it.
 - "Not sure" answers are left out of the measures.
 - Questions are drawn from single articles only. A set drawn before articles had a type is drawn again, which is possible as long as none is answered. "Not sure" for every aggregator would leave too few fitting pairs for the 5% rule.
+- The page also lists the other suggested themes, by name, so that the order gives nothing away. Judging them is optional. The reader can add a theme the search missed, and order the themes that fit.
+- Undrawn answers count only when all suggested themes of an article are judged; then each pair stands for itself. Whoever ticks only what fits leaves out the others, and nearly every theme would seem to fit.
+- A theme only the reader found counts as a miss of the search, not of a model, because no model would get to see it.
+- The report says how often a model's probabilities agree with the reader's order. This tests whether a probability can serve as a weight (section 4). It doesn't take part in the decision rule, which stays as fixed on 27 December.
 - 40 pairs on section texts are a second set, labelled later (section 9, stage 1). They check the thresholds and don't choose the model.
 - Questions can be drawn again only while none is answered. If a theme is merged or removed, its pairs are dropped, because the definition they were judged by is gone.
 
