@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from src.config.models import ModelConfig, ModelStep, Provider
 from src.config.settings import get_settings
+from src.models.article_type import COLLECTIONS, ArticleType
 from src.models.summary import SummaryData, read_points, read_structure
 from src.services.prompt_service import PromptService
 from src.utils.logging import get_logger
@@ -69,12 +70,15 @@ class SummarizationAgent(ABC):
         self.model_version: str | None = None  # Track model version used
 
     @abstractmethod
-    def summarize_content(self, content: "Content") -> AgentResponse:
+    def summarize_content(
+        self, content: "Content", article_type: ArticleType | None = None
+    ) -> AgentResponse:
         """
         Summarize content from the unified Content model.
 
         Args:
             content: Content to summarize
+            article_type: Decides what the summary keeps; None lets the model decide
 
         Returns:
             AgentResponse with SummaryData
@@ -102,6 +106,7 @@ class SummarizationAgent(ABC):
         self,
         data: dict[str, Any],
         content_id: int | None = None,
+        addresses: list[str] | None = None,
     ) -> SummaryData:
         """
         Validate and convert response data to SummaryData.
@@ -109,6 +114,7 @@ class SummarizationAgent(ABC):
         Args:
             data: Raw response data
             content_id: Content ID
+            addresses: The links the model was shown by number
 
         Returns:
             Validated SummaryData object
@@ -117,7 +123,7 @@ class SummarizationAgent(ABC):
             content_id=content_id,
             executive_summary=data.get("executive_summary", ""),
             structure=read_structure(data.get("structure")),
-            points=read_points(data.get("points")),
+            points=read_points(data.get("points"), addresses or []),
             key_themes=data.get("key_themes", []),
             strategic_insights=data.get("strategic_insights", []),
             technical_details=data.get("technical_details", []),
@@ -139,11 +145,23 @@ class SummarizationAgent(ABC):
         logger.warning("Content cut from %d to %d characters", len(text), len(kept))
         return f"{kept}\n\n[Content truncated...]"
 
-    def _output_format(self) -> str:
-        """What a summary has to contain; the same for new and regenerated ones."""
-        return self.prompt_service.render("pipeline.summarization.output_format")
+    def _output_format(self, article_type: ArticleType | None = None) -> str:
+        """What a summary has to contain, with what is special for the type of article."""
+        parts = ["output_format"]
+        if article_type is not None:
+            parts.append(f"article_types.{article_type.value}")
+        if article_type in COLLECTIONS:
+            parts.append("numbered_links")
+        return "\n".join(
+            self.prompt_service.render(f"pipeline.summarization.{part}") for part in parts
+        )
 
-    def _create_content_prompt(self, content: "Content") -> str:
+    def _create_content_prompt(
+        self,
+        content: "Content",
+        article_type: ArticleType | None = None,
+        text: str | None = None,
+    ) -> str:
         """
         Create the summarization prompt for Content model.
 
@@ -152,16 +170,18 @@ class SummarizationAgent(ABC):
 
         Args:
             content: Content to summarize
+            article_type: Whether it is a single article or a collection, if known
+            text: Shown in place of the content's own text
 
         Returns:
             Formatted prompt string
         """
         # Use markdown content (primary) - already optimized for LLM consumption
-        markdown_content = content.markdown_content or ""
+        markdown_content = text if text is not None else content.markdown_content or ""
 
         return self.prompt_service.render(
             "pipeline.summarization.user_template",
-            output_format=self._output_format(),
+            output_format=self._output_format(article_type),
             title=content.title,
             publication=content.publication or "Unknown",
             author=content.author or "Unknown",

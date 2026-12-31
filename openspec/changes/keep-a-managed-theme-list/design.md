@@ -128,9 +128,9 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 | yes | no | `aggregator` | Its sections or their originals |
 | yes | yes | `mixed` | Its own article, and its sections or their originals |
 
-- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
+- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before each summary (section 12) and before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
 - An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model. The issue wins over the publication.
-- Until `themes.match` exists, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types with the full article at hand, and sees the errors per publication. 30 are drawn weighted by how close the model's answers are to 50%, 10 from the rest across all types. Errors are shown apart for sure (80% or more) and unsure answers, because the sample holds more unclear articles than there are.
+- For articles summarized before, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types with the full article at hand, and sees the errors per publication. 30 are drawn weighted by how close the model's answers are to 50%, 10 from the rest across all types. Errors are shown apart for sure (80% or more) and unsure answers, because the sample holds more unclear articles than there are.
 - Theme questions can't be drawn while more than 10% of the articles have no type.
 - Papers, videos, podcasts and single posts are `single` without a question.
 - An email that only teases one article behind a link is `single` for now. The run counts them, so they can be handled later if there are many.
@@ -206,9 +206,13 @@ The older ingestion filter stays off. It compares articles with a description of
 
 One prompt asked for two or three sentences and about three themes, whatever the article. An article with 25 predictions by different people lost most of them, and the models that match themes read only the summary.
 
-- The summary model names the structure first: `article` (one argument), `points` (one subject, several points), `ideas` (separate ideas, often by several people) or `news` (items reported elsewhere). It then lists the points, ideas or items with title, detail, who said it and one or two themes, at most 40.
-- This happens in the summary call itself. The article type (section 9) is recognized after summarizing, and a second call per article would add cost and one more step that can fail.
-- `structure` doesn't replace the article type. The type decides whether an issue is split and has two answers per question the reader can correct; the structure only shapes the summary. A collection of ideas has the type `single`, because its items don't point to a source elsewhere.
+- The decision model recognizes the article type (section 9) first, for the whole batch, before any summary is written. If it fails, the articles are summarized without a type.
+- `single`: the summary model names the structure: `article` (one argument), `points` (one subject, several points) or `ideas` (separate ideas, often by several people). It then lists the points or ideas with title, detail, who said it and one or two themes, at most 40.
+- `aggregator`: not summarized as one text. The summary holds the items, one entry each, and one or two sentences on what they are about.
+- `mixed`: the summary is about the issue's own article; the entries are its news items.
+- A collection of ideas has the type `single`, because its items don't point to a source elsewhere.
+- In collections, links are shown to the summary model by number, and code puts the stored address back. So the model can't invent a link, and long tracking addresses don't fill its input. These links are what following them to the originals (section 9, stage 2) starts from.
+- A type the reader corrects later counts for the next summary of that article. The stored summary stays until it is written again.
 - The summary lists up to eight themes for a collection, but only those a substantial part is about, the same rule as for matching. The themes of a single entry aren't searched or attached: one idea in 25 is a passing mention. They are stored, so they can serve later if ideas should be matched on their own.
 - The page Theme Questions shows the points without their themes, so that the summary model doesn't steer the reader's answers.
 - The points are part of what the matching models read. Thresholds measured on older summaries don't hold, so the articles of the questions are summarized again before the comparison.

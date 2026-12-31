@@ -213,6 +213,23 @@ The system SHALL record for each new summary how the article is built, and SHALL
 - **WHEN** an article makes a single argument
 - **THEN** its summary can have no entries
 
+#### Scenario: News roundup
+- **WHEN** an article is recognized as an aggregator before it is summarized
+- **THEN** its summary has one entry for each item instead of a summary of the whole
+- **AND** each entry links to the address the issue gives for it
+
+#### Scenario: Issue with its own article and news items
+- **WHEN** an article has the type mixed
+- **THEN** the summary is about its own article and the news items are its entries
+
+#### Scenario: Invented link
+- **WHEN** the model names a link that isn't in the article
+- **THEN** the entry is stored without a link
+
+#### Scenario: Type can't be recognized
+- **WHEN** the decision model fails for an article
+- **THEN** the article is summarized without a type
+
 #### Scenario: Unusable entry
 - **WHEN** the model returns an entry without a title
 - **THEN** that entry is left out and the rest of the summary is stored

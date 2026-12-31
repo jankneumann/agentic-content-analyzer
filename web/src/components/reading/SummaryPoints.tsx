@@ -13,7 +13,18 @@ export function SummaryPoints({ points, showThemes = true }: SummaryPointsProps)
     <ol className="list-outside list-decimal space-y-3 pl-6 leading-relaxed">
       {points.map((point, i) => (
         <li key={i} className="break-words">
-          <span className="font-medium">{point.title}</span>
+          {point.url ? (
+            <a
+              href={point.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium underline underline-offset-4"
+            >
+              {point.title}
+            </a>
+          ) : (
+            <span className="font-medium">{point.title}</span>
+          )}
           {point.who && <span className="text-muted-foreground"> · {point.who}</span>}
           {point.detail && <p>{point.detail}</p>}
           {showThemes && point.themes.length > 0 && (

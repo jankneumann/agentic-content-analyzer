@@ -173,6 +173,26 @@ pipeline:
 
       Provide ONLY the JSON output, no additional commentary.
 
+    # Added to output_format when the type of the article is known, which a decision model
+    # finds out before the summary (src/services/article_types.py)
+    article_types:
+      single: |
+        **What this content is:** a single article, not a news roundup. Its structure is "article", "points" or "ideas".
+      aggregator: |
+        **What this content is:** a news roundup. Its structure is "news". The items matter, not the roundup:
+
+        - Write one entry for every item, and an `executive_summary` of one or two sentences on what the items are about.
+        - Leave `strategic_insights`, `technical_details`, `actionable_items`, `notable_quotes` and `relevant_links` empty.
+      mixed: |
+        **What this content is:** an article of its own, together with a list of news items. Its structure is "news":
+
+        - `points` holds the news items, one entry for each.
+        - `executive_summary`, `key_themes` and all other lists are about its own article only. The summary can have up to 6 sentences.
+        - Leave `relevant_links` empty.
+
+    numbered_links: |
+      **Links** are shown by number, such as [text](#12). Give each entry a field "link" with the number of its source, such as 12, or null if it has none. Choose the page that reports the item, not a profile, a sign-up page, an advertisement or the publication itself.
+
   theme_analysis:
     system: |
       You are an expert at identifying themes and patterns across multiple newsletter summaries.

@@ -10,10 +10,12 @@ from typing import Any
 
 from src.agents.base import AgentResponse, SummarizationAgent
 from src.config.models import ModelConfig, ModelStep, Provider, ProviderConfig
+from src.models.article_type import COLLECTIONS, ArticleType
 from src.models.content import Content
 from src.services.llm_router import LLMResponse, LLMRouter
 from src.services.prompt_service import PromptService
 from src.utils.logging import get_logger
+from src.utils.numbered_links import number_links
 
 logger = get_logger(__name__)
 
@@ -70,12 +72,15 @@ class LLMSummarizationAgent(SummarizationAgent):
 
         logger.info("Initialized LLMSummarizationAgent with model: %s", self.model)
 
-    def summarize_content(self, content: Content) -> AgentResponse:
+    def summarize_content(
+        self, content: Content, article_type: ArticleType | None = None
+    ) -> AgentResponse:
         """
         Summarize content using any configured LLM provider.
 
         Args:
             content: Content to summarize
+            article_type: Decides what the summary keeps; None lets the model decide
 
         Returns:
             AgentResponse with SummaryData
@@ -83,12 +88,16 @@ class LLMSummarizationAgent(SummarizationAgent):
         source_type_str = content.source_type.value if content.source_type else "unknown"
         logger.info("Summarizing content: %s (source: %s)", content.title, source_type_str)
 
-        prompt = self._create_content_prompt(content)
+        text, addresses = content.markdown_content or "", []
+        if article_type in COLLECTIONS:
+            text, addresses = number_links(text)
+        prompt = self._create_content_prompt(content, article_type, text)
         system_prompt = self.prompt_service.get_pipeline_prompt("summarization")
 
         return self._generate_summary(
             system_prompt=system_prompt,
             user_prompt=prompt,
+            addresses=addresses,
             content=content,
             source_type_str=source_type_str,
         )
@@ -128,6 +137,7 @@ class LLMSummarizationAgent(SummarizationAgent):
         user_prompt: str,
         content: Content,
         source_type_str: str,
+        addresses: list[str] | None = None,
     ) -> AgentResponse:
         """Generate a summary via LLMRouter (shared logic for both methods).
 
@@ -136,6 +146,7 @@ class LLMSummarizationAgent(SummarizationAgent):
             user_prompt: User prompt with content
             content: Content being summarized (for metadata)
             source_type_str: Source type string for logging
+            addresses: The links the model is shown by number
 
         Returns:
             AgentResponse with SummaryData
@@ -187,6 +198,7 @@ class LLMSummarizationAgent(SummarizationAgent):
             summary_data = self._validate_summary_data(
                 summary_dict,
                 content_id=content.id,
+                addresses=addresses,
             )
 
             # Add processing metadata

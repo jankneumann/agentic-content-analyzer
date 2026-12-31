@@ -20,6 +20,12 @@ describe("SummaryPoints", () => {
     expect(second.textContent).toBe("Voice wins")
   })
 
+  it("links a news item to its source", () => {
+    const point = { title: "New model", detail: "", who: null, themes: [], url: "https://a.example/x" }
+    render(<SummaryPoints points={[point]} />)
+    expect(screen.getByRole("link", { name: "New model" }).getAttribute("href")).toBe(point.url)
+  })
+
   it("can leave out the themes", () => {
     const point = { title: "Voice wins", detail: "", who: null, themes: ["Voice"] }
     render(<SummaryPoints points={[point]} showThemes={false} />)

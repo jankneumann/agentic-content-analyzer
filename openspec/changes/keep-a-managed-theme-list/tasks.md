@@ -24,6 +24,7 @@ Each numbered part is one pull request, except part 3.
 - [x] 2.5e Gmail labels: import all enabled labels, note them on emails, use their areas, article type and relevance rule; settings on the page Publications; `aca kb propose-areas` (depends on 2.5d)
 - [x] 2.5f Show all suggested themes on the page Theme Questions; add missing ones and order those that fit; migration `theme_questions.position`; the report measures search misses and the order (depends on 2.5b)
 - [x] 2.5g Summaries follow how the article is built: migration `summaries.structure` and `summaries.points`, new summary prompt, points on the pages and in the models' input; a forced rerun keeps the old summary until the new one is stored (depends on 2.5f)
+- [x] 2.5i Recognize the article type before the summary and let it decide what the summary keeps; items of news collections link to their sources (depends on 2.5g)
 - [ ] 2.5h Summarize the articles of the theme questions again on the gx-10, before the report (depends on 2.5g)
 - [ ] 2.5c Reader checks 40 types, draws the questions again on the gx-10 and labels about 100 pairs and 40 names (depends on 2.5b)
 - [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5c and 2.5h) with the measures, candidate search measured on its own, and the decision by the fixed rule

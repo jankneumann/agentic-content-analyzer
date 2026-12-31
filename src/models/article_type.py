@@ -13,6 +13,8 @@ class ArticleType(StrEnum):
     MIXED = "mixed"  # An article of its own and such items
 
 
+COLLECTIONS = (ArticleType.AGGREGATOR, ArticleType.MIXED)  # What holds items from elsewhere
+
 _TYPES = ", ".join(f"'{t.value}'" for t in ArticleType)
 
 

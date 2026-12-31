@@ -15,6 +15,7 @@ def nothing_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
         return content_ids
 
     monkeypatch.setattr("src.workflows.summarization.without_rejected", screen)
+    monkeypatch.setattr("src.workflows.summarization.recognize_before_summary", AsyncMock())
 
 
 @pytest.mark.asyncio
@@ -243,9 +244,12 @@ async def test_left_out_articles_are_not_summarized(force, earlier, expected) ->
         operation_service=operations,
         child_dispatcher=dispatcher,
         screen=AsyncMock(return_value=[9]),
+        recognize=(recognize := AsyncMock()),
     )
     result = await workflow.execute(
         "41", SummarizationRequest(content_ids=[7, 9], force_reprocess=force)
     )
+    # The type comes before the summary, and only once
+    assert [call.args for call in recognize.await_args_list] == ([] if earlier else [(expected,)])
     assert dispatcher.await_args.args == (expected,)
     assert result["content_ids"] == expected

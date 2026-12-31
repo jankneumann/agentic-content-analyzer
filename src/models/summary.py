@@ -21,6 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from src.models.base import Base
+from src.utils.numbered_links import address_of
 
 
 class SummaryStructure(StrEnum):
@@ -39,6 +40,7 @@ class SummaryPoint(BaseModel):
     detail: str = ""
     who: str | None = None  # Whose idea it is
     themes: list[str] = Field(default_factory=list)
+    url: str | None = None  # The source of a news item, taken from the article
 
 
 class Summary(Base):
@@ -147,14 +149,18 @@ def read_structure(value: Any) -> SummaryStructure | None:
     return SummaryStructure(value) if value in list(SummaryStructure) else None
 
 
-def read_points(value: Any) -> list[SummaryPoint]:
-    """The usable points of a model's reply. One bad entry doesn't cost the others."""
+def read_points(value: Any, addresses: list[str]) -> list[SummaryPoint]:
+    """The usable points of a model's reply. One bad entry doesn't cost the others.
+
+    A model names a link by its number; ``addresses`` holds the links it was shown.
+    """
     points = []
     for entry in value if isinstance(value, list) else []:
         if isinstance(entry, str):
             entry = {"title": entry}
         if isinstance(entry, dict):
             entry = {name: part for name, part in entry.items() if part is not None}
+            entry["url"] = address_of(entry.get("link"), addresses)
         try:
             points.append(SummaryPoint.model_validate(entry))
         except ValidationError:

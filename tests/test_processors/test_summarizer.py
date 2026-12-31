@@ -27,7 +27,7 @@ class MockAgent(SummarizationAgent):
         model_config.add_provider(ProviderConfig(provider=Provider.ANTHROPIC, api_key="mock-key"))
         super().__init__(model_config=model_config, model="mock-model", api_key="mock-key")
 
-    def summarize_content(self, content: Content) -> AgentResponse:
+    def summarize_content(self, content: Content, article_type=None) -> AgentResponse:
         """Mock summarization."""
         return AgentResponse(
             success=True,
@@ -102,7 +102,7 @@ class MockSuccessAgent(SummarizationAgent):
         model_config.add_provider(ProviderConfig(provider=Provider.ANTHROPIC, api_key="mock-key"))
         super().__init__(model_config=model_config, model="mock-model", api_key="mock-key")
 
-    def summarize_content(self, content: Content) -> AgentResponse:
+    def summarize_content(self, content: Content, article_type=None) -> AgentResponse:
         return AgentResponse(
             success=True,
             data=SummaryData(
@@ -133,7 +133,7 @@ class MockFailureAgent(SummarizationAgent):
         super().__init__(model_config=model_config, model="mock-model", api_key="mock-key")
         self.fail_on_ids = fail_on_ids or []
 
-    def summarize_content(self, content: Content) -> AgentResponse:
+    def summarize_content(self, content: Content, article_type=None) -> AgentResponse:
         if content.id in self.fail_on_ids:
             return AgentResponse(
                 success=False,

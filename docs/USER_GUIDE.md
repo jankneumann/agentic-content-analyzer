@@ -593,7 +593,10 @@ A summary follows how the article is built:
 | One argument or report | A short summary |
 | Several points on one subject | Every point, in the order of the article |
 | Separate ideas or predictions, often by several people | Every idea, with who said it and the reason given |
-| News roundup | Every item, with why it matters |
+| News roundup | Every item, with why it matters and a link to its source |
+| Newsletter with its own article and news | A summary of its own article, then every news item |
+
+A decision model recognizes news roundups before the summary is written. If it is wrong, correct the type under **Article Types** and summarize the article again.
 
 Advertising and job offers are left out, and a summary holds at most 40 entries. Older summaries don't have these entries. To get them, summarize the article again with `--force-reprocess` (see [Summarizing Content](#summarizing-content)).
 

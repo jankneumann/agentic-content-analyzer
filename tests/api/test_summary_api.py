@@ -358,8 +358,20 @@ class TestSummaryPoints:
     def test_points_are_returned_in_order(self, client, sample_content_with_summary, db_session):
         _, summary = sample_content_with_summary
         points = [
-            {"title": "Voice wins", "detail": "It is faster.", "who": "Ada", "themes": ["Voice"]},
-            {"title": "Agents get budgets", "detail": "", "who": None, "themes": []},
+            {
+                "title": "Voice wins",
+                "detail": "It is faster.",
+                "who": "Ada",
+                "themes": ["Voice"],
+                "url": None,
+            },
+            {
+                "title": "Agents get budgets",
+                "detail": "",
+                "who": None,
+                "themes": [],
+                "url": "https://a.example",
+            },
         ]
         summary.structure, summary.points = "ideas", points
         db_session.commit()

@@ -813,7 +813,7 @@ Output only the JSON object, no additional text.
 **Executive Summary:**
 {summary.executive_summary}
 
-{points_section(summary)}
+{points_section(summary, links=True)}
 
 **Key Themes:** {", ".join(summary.key_themes or [])}
 

@@ -15,6 +15,7 @@ from src.agents.base import SummarizationAgent
 from src.agents.claude import ClaudeAgent
 from src.config import settings
 from src.config.models import ModelConfig
+from src.models.article_type import ArticleType
 from src.models.content import Content, ContentStatus
 from src.models.summary import Summary, SummaryData
 from src.queue.execution_claim import (
@@ -24,6 +25,7 @@ from src.queue.execution_claim import (
     current_execution_claim,
     guard_content_execution,
 )
+from src.services.article_types import ArticleTypeService
 from src.storage.database import get_db
 from src.telemetry.decorators import observe
 from src.utils.logging import get_logger
@@ -62,6 +64,10 @@ def _summary_fields(data: SummaryData) -> dict[str, Any]:
         "markdown_content": generate_summary_markdown(fields),
         "theme_tags": extract_summary_theme_tags(fields),
     }
+
+
+def _article_type(db: Session, content: Content) -> ArticleType | None:
+    return ArticleTypeService(db).types([content])[content.id]
 
 
 def _finish_without_summary(db: Session, content: Content, *, error_type: str) -> None:
@@ -152,7 +158,7 @@ class ContentSummarizer:
 
             try:
                 logger.info(f"Summarizing content: {content.title}")
-                response = self.agent.summarize_content(content)
+                response = self.agent.summarize_content(content, _article_type(db, content))
                 if not response.success:
                     content = guard_content_execution(
                         db,
@@ -228,7 +234,7 @@ class ContentSummarizer:
             try:
                 # Summarize using agent
                 logger.info(f"Summarizing content: {content.title}")
-                response = self.agent.summarize_content(content)
+                response = self.agent.summarize_content(content, _article_type(db, content))
 
                 if not response.success:
                     content.status = ContentStatus.FAILED

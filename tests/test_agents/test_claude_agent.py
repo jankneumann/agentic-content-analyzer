@@ -17,6 +17,7 @@ from src.agents.claude.summarizer import (
 )
 from src.config.models import MODEL_REGISTRY, ModelConfig, ModelStep, Provider, ProviderConfig
 from src.config.settings import get_settings
+from src.models.article_type import ArticleType
 from src.models.content import Content, ContentSource, ContentStatus
 from src.models.summary import SummaryData, SummaryStructure
 from src.services.llm_router import LLMResponse
@@ -555,7 +556,7 @@ def test_every_idea_is_kept_with_its_author(test_model_config, sample_content, s
         summary = agent.summarize_content(sample_content).data
 
     assert summary.structure is SummaryStructure.IDEAS
-    assert [point.model_dump() for point in summary.points] == ideas
+    assert [point.model_dump(exclude={"url"}) for point in summary.points] == ideas
 
 
 @pytest.mark.parametrize(
@@ -578,3 +579,57 @@ def test_unusable_points_do_not_cost_the_summary(
     assert summary.structure is None
     assert [point.title for point in summary.points] == kept
     assert summary.executive_summary == sample_summary_dict["executive_summary"]
+
+
+NEWS = "[New model](https://news.example/a?track=1) and [prices](https://news.example/b)"
+
+
+def test_items_of_a_collection_link_to_their_sources(
+    test_model_config, sample_content, sample_summary_dict
+):
+    sample_content.markdown_content = NEWS
+    points = [
+        {"title": "New model", "link": 1},
+        {"title": "Invented link", "link": 9},
+        {
+            "title": "Address in place of a number",
+            "link": "https://made.up",
+            "url": "https://made.up",
+        },
+    ]
+    reply = LLMResponse(
+        text=json.dumps({**sample_summary_dict, "structure": "news", "points": points}),
+        input_tokens=1,
+        output_tokens=1,
+        provider=Provider.ANTHROPIC,
+    )
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+
+    with patch.object(agent.router, "generate_sync", return_value=reply) as generate:
+        summary = agent.summarize_content(sample_content, ArticleType.AGGREGATOR).data
+
+    prompt = generate.call_args.kwargs["user_prompt"]
+    assert "[New model](#1) and [prices](#2)" in prompt
+    assert "a news roundup. Its structure" in prompt
+    assert '"link" with the number' in prompt
+    assert [point.url for point in summary.points] == ["https://news.example/a?track=1", None, None]
+
+
+@pytest.mark.parametrize(
+    ("article_type", "said"),
+    [
+        (ArticleType.SINGLE, "a single article, not a news roundup"),
+        (ArticleType.MIXED, "together with a list of news items"),
+        (None, None),
+    ],
+)
+def test_prompt_says_what_the_article_is(test_model_config, sample_content, article_type, said):
+    sample_content.markdown_content = NEWS
+    agent = LLMSummarizationAgent(model_config=test_model_config)
+    with patch.object(agent.router, "generate_sync", side_effect=RuntimeError) as generate:
+        agent.summarize_content(sample_content, article_type)
+
+    prompt = generate.call_args.kwargs["user_prompt"]
+    assert ("**What this content is:**" in prompt) is (said is not None)
+    assert said is None or said in prompt
+    assert ("https://news.example/b" in prompt) is (article_type is not ArticleType.MIXED)

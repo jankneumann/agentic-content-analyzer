@@ -17,6 +17,8 @@ export interface SummaryPoint {
   /** Whose idea it is */
   who: string | null
   themes: string[]
+  /** The source of a news item */
+  url?: string | null
 }
 
 /**

@@ -32,6 +32,9 @@ from src.services.llm_router import LLMRouter
 from src.services.mail_labels import MailLabels
 from src.services.theme_list import ThemeNotFoundError
 from src.storage.database import get_db
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 # These are never collections, so no model is asked.
 SINGLE_SOURCES = frozenset(
@@ -256,7 +259,12 @@ class ArticleTypeService:
 
     def waiting(self, after: datetime, before: datetime) -> list[Content]:
         """The articles of a period a model still has to answer."""
-        contents = [content for _, content in summarized_articles(self.db, after, before)]
+        return self.without_answer(
+            [content for _, content in summarized_articles(self.db, after, before)]
+        )
+
+    def without_answer(self, contents: Sequence[Content]) -> list[Content]:
+        """Those of the articles a model still has to answer."""
         known = self._known(contents)
         always = self._always()
         labels = MailLabels.load()
@@ -289,9 +297,30 @@ async def recognize_types(
             db.commit()
         waiting = service.waiting(after, before)
         inputs = {content.id: type_input(content) for content in waiting[:BATCH]}
-    if not inputs:
-        return Recognized(0, 0, 0, None)
+    answered, error = await _ask(inputs, router)
+    return Recognized(answered, len(inputs) - answered, len(waiting) - answered, error)
 
+
+async def recognize_before_summary(ids: Sequence[int], router: LLMRouter | None = None) -> None:
+    """Find out how articles are built, because their summaries depend on it.
+
+    An article without an answer is summarized all the same: a failing model must not
+    stop the others.
+    """
+    try:
+        with get_db() as db:
+            contents = db.query(Content).filter(Content.id.in_(ids)).order_by(Content.id).all()
+            waiting = ArticleTypeService(db).without_answer(contents)
+            inputs = {content.id: type_input(content) for content in waiting}
+        await _ask(inputs, router)
+    except Exception:
+        logger.exception("Article types not recognized; summarizing without them")
+
+
+async def _ask(inputs: dict[int, str], router: LLMRouter | None) -> tuple[int, str | None]:
+    """Store the model's answers; returns how many there were, and one of the errors."""
+    if not inputs:
+        return 0, None
     replies, error = await ask_about(ModelStep.ARTICLE_TYPE, inputs, QUESTIONS, router)
     answers = [
         {"content_id": content_id, "model": reply.model, **reply.probabilities}
@@ -301,7 +330,7 @@ async def recognize_types(
         with get_db() as db:
             _store(db, answers)
             db.commit()
-    return Recognized(len(answers), len(inputs) - len(answers), len(waiting) - len(answers), error)
+    return len(answers), error
 
 
 def _store(db: Session, answers: list[dict[str, Any]]) -> None:
