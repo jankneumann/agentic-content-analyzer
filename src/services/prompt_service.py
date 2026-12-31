@@ -138,8 +138,7 @@ class PromptService:
         Uses str.format_map() with SafeDict so that missing variables are
         left as {placeholder} in the output instead of raising KeyError.
 
-        Variable values that contain literal braces (e.g., JSON content)
-        are automatically escaped so they don't interfere with format_map().
+        Braces in the values of variables (e.g., JSON content) are kept as they are.
 
         Args:
             key: Full dot-separated key (e.g., "pipeline.podcast_script.length_brief")
@@ -156,8 +155,6 @@ class PromptService:
     def render_template(template: str, variables: dict[str, Any]) -> str:
         """Render a template string with variables safely.
 
-        Applies the same escaping logic as render() to ensure consistency.
-
         Args:
             template: The template string (e.g. "Hello {name}")
             variables: Dictionary of variables to substitute
@@ -168,12 +165,8 @@ class PromptService:
         if not variables:
             return template
 
-        # Escape literal braces in variable values to prevent format_map
-        # from treating JSON content like {"key": "value"} as placeholders
-        safe_variables = {
-            k: str(v).replace("{", "{{").replace("}", "}}") for k, v in variables.items()
-        }
-        return template.format_map(SafeDict(safe_variables))
+        # Values need no escaping: format_map doesn't look for placeholders in them
+        return template.format_map(SafeDict(variables))
 
     def _get_prompt(self, key: str, path: list[str]) -> str:
         """Get a prompt, checking DB override first.

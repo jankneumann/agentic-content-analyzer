@@ -3,19 +3,13 @@ import pytest
 from src.services.prompt_service import PromptService
 
 
-def test_render_template_escapes_braces():
-    """Verify that render_template escapes braces in variable values."""
+def test_render_template_keeps_braces_in_values():
+    """A value is inserted as it is, even if it looks like a placeholder."""
     template = "Value: {v}"
-    variables = {"v": "{json}"}
-
-    # Expected: Braces in value are doubled to be treated as literals
-    # "{" -> "{{"
-    # "}" -> "}}"
-    # So "{json}" -> "{{json}}"
-    # When formatted into "{v}", it becomes "{{json}}"
+    variables = {"v": '{json} {{x}} {"a": 1}', "json": "wrong"}
 
     rendered = PromptService.render_template(template, variables)
-    assert rendered == "Value: {{json}}"
+    assert rendered == 'Value: {json} {{x}} {"a": 1}'
 
 
 def test_render_template_handles_missing_keys():
@@ -40,11 +34,8 @@ def test_render_template_crash_fix():
     template = "Value: {v}"
     variables = {"v": "{"}
 
-    # Previously this would crash with ValueError: Single '{' encountered in format string
-    # Now it should be escaped to "{{" and rendered as "{{"
-
     try:
         rendered = PromptService.render_template(template, variables)
-        assert rendered == "Value: {{"
+        assert rendered == "Value: {"
     except ValueError as e:
         pytest.fail(f"render_template crashed with ValueError: {e}")
