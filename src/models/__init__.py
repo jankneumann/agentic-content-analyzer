@@ -76,6 +76,7 @@ from src.models.source_override import SourceOverride
 from src.models.summary import NewsletterSummary, Summary, SummaryData
 from src.models.theme import ThemeAnalysis
 from src.models.theme_label import ThemeQuestion
+from src.models.theme_match import ThemeJudgment, ThemeMatchRun
 from src.models.topic import (
     KBIndex,
     ThemeGroup,
@@ -237,6 +238,8 @@ __all__ = [
     "ThemeGroup",
     "TopicAlias",
     "ThemeQuestion",
+    "ThemeJudgment",
+    "ThemeMatchRun",
     "ContentRelevance",
     "PublicationRelevance",
 ]

@@ -14,11 +14,25 @@ from src.services.article_types import recognize_before_summary
 from src.services.content_query import ContentQueryService
 from src.services.operation_service import OperationService
 from src.services.relevance import without_rejected
+from src.utils.logging import get_logger
 from src.workflows.stage_observability import operation_stage
 
 ChildDispatcher = Callable[..., Awaitable[dict[str, Any]]]
 Screen = Callable[[list[int]], Awaitable[list[int]]]
 Recognize = Callable[[list[int]], Awaitable[None]]
+FollowUp = Callable[[str | int], Awaitable[None]]
+
+logger = get_logger(__name__)
+
+
+async def start_theme_matching(operation_id: str | int) -> None:
+    """Match the new summaries to themes in a job of its own; nothing waits for it."""
+    from src.queue.setup import enqueue_queue_job
+
+    try:
+        await enqueue_queue_job("match_themes", {}, idempotency_key=f"match_themes:{operation_id}")
+    except Exception:
+        logger.exception("Theme matching not started; the next summary run catches up")
 
 
 class SummarizationWorkflow:
@@ -32,12 +46,14 @@ class SummarizationWorkflow:
         query_service: ContentQueryService | Any | None = None,
         screen: Screen | None = None,
         recognize: Recognize | None = None,
+        match_themes: FollowUp | None = None,
     ) -> None:
         self.operations = operation_service or OperationService()
         self.child_dispatcher = child_dispatcher or self._dispatch_children
         self.query_service = query_service or ContentQueryService()
         self.screen = screen or without_rejected
         self.recognize = recognize or recognize_before_summary
+        self.match_themes = match_themes or start_theme_matching
 
     async def execute(
         self,
@@ -102,6 +118,8 @@ class SummarizationWorkflow:
         if normalized.get("deferred") is True:
             return normalized
         await self._attach_completion(operation_id, normalized)
+        if normalized.get("completed_ids"):
+            await self.match_themes(operation_id)
         return normalized
 
     async def _attach_completion(

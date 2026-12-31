@@ -24,10 +24,10 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 | table `content_types` (`content_id` unique) | 2 | The model's two probabilities and its name, and next to them the reader's type. The type that counts is worked out on reading, so the model's errors stay countable. |
 | table `publication_types` (`publication` unique) | 2 | The type the reader set for all issues of a publication. |
 | table `content_sections` | 3 | A section of an aggregator: `content_id`, `position`, `text_hash` (unique per issue), heading, text, gist, free-text themes and `reference_id`. The link, its target and the fetch state stay in `content_references`, which has them already. |
-| table `theme_judgments` (`content_id` or `section_id`, `topic_id`) | 3 | Every judged theme with `probability` and `model`, plus `reader_decision` (`accepted`, `rejected` or empty). |
-| table `theme_match_runs` (`content_id` or `section_id`) | 3 | Whether an article or section was matched, when, and the last error. |
+| table `theme_match_runs` (`content_id` unique) | 3 | An article that was matched: when, from which summary and by which model. |
+| table `theme_judgments` (`content_id`, `topic_id`) | 3 | Every theme judged in that run with its `probability`; empty if the model refused the question. |
 
-In the last two tables exactly one of `content_id` and `section_id` is set (check constraint), each with its own partial unique index. States are text with check constraints, not PostgreSQL enums.
+The reader's decision is added to `theme_judgments` with the review list, and `section_id` to both tables with the sections. States are text with check constraints, not PostgreSQL enums.
 
 A table for matches instead of the JSON lists because filtering, counting and merging need it. It is added when something writes it.
 
@@ -88,6 +88,8 @@ These are starting values. The comparison sets the final ones.
 - The probability is the weight of the match. It says how sure the model is that the theme fits, not how much of the text is about it.
 - At most 10 themes are attached to an article and at most 5 to a section text, the most probable first. Both are settings and upper limits, not targets.
 - Themes the reader accepted are always attached and take up places first.
+- Until the comparison has stored thresholds, no theme is attached: 0.3 or more goes to the review list.
+- Until then, matches of an article aren't shown either while any theme question about it is open, the voluntary ones included. Knowing them would influence the answers that decide about the model.
 - **Number of articles** for a theme, group or area: each article counts once.
 - **Share of attention** (trends, `ri-06`): an article is divided among its themes by `probability / sum of its attached probabilities`, so eight themes don't make it count eight times.
 
@@ -107,7 +109,12 @@ Articles are matched one at a time, so a proposal from one article is already a 
 
 ### 7. Failures stay isolated
 
-Matching is a separate step after summarization, one transaction per article. If the model or the embedding server fails, the summary and the digest are still produced, the article is recorded as unmatched, and the next run tries it again.
+Matching is a job of its own, `match_themes`, that every summary run starts at its end; one transaction per article. Nothing waits for it, so the summary and the digest are produced whatever happens to it.
+
+- The job isn't told which articles to match. It takes all single articles whose current summary is from the last three days and isn't matched yet. So the next run catches up on what failed, and a new summary is matched again.
+- It is an internal job like `resolve_references`, not an operation type: nobody submits it, and a ninth public type would change the contract with every client.
+- A failure is logged and raises no alert.
+- `aca kb match-themes` does the same for a past period and shows the result.
 
 ### 8. Same functions everywhere
 
@@ -177,7 +184,7 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 - `news_originals` remembers each original, the day of news it was chosen for, and the items that mention it. The daily limit counts by that day, so catching up on missed days or running a day twice gives the same result.
 - An original fetched too late gets its summary with the next run, but is not added to a later digest.
 - A page with fewer than 100 words counts as not read.
-- Matching (`themes.match`) comes after this stage once it is built.
+- Their summary run also starts the matching (section 7), so an original is matched like any other article.
 
 **Digests use the originals** (the reader's decision), because a roundup no longer has a summary of its own. For an item whose original isn't ready in time, the digest uses the text of the roundup.
 

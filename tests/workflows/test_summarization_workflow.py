@@ -18,6 +18,47 @@ def nothing_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("src.workflows.summarization.recognize_before_summary", AsyncMock())
 
 
+@pytest.fixture(autouse=True)
+def enqueue(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    enqueue = AsyncMock(return_value=(1, True))
+    monkeypatch.setattr("src.queue.setup.enqueue_queue_job", enqueue)
+    return enqueue
+
+
+def finished(**result: list[int]) -> SummarizationWorkflow:
+    operations = SimpleNamespace(
+        get=AsyncMock(return_value=SimpleNamespace(resource=None)),
+        update_progress=AsyncMock(),
+        attach_completion=AsyncMock(),
+    )
+    return SummarizationWorkflow(
+        operation_service=operations, child_dispatcher=AsyncMock(return_value=result)
+    )
+
+
+@pytest.mark.asyncio
+async def test_new_summaries_are_matched_to_themes_in_a_job_of_its_own(enqueue) -> None:
+    workflow = finished(completed_ids=[7], failed_ids=[8])
+    await workflow.execute("41", SummarizationRequest(content_ids=[7, 8]))
+    enqueue.assert_awaited_once_with("match_themes", {}, idempotency_key="match_themes:41")
+
+
+@pytest.mark.asyncio
+async def test_without_new_summaries_nothing_is_matched(enqueue) -> None:
+    workflow = finished(completed_ids=[], failed_ids=[8])
+    await workflow.execute("41", SummarizationRequest(content_ids=[8]))
+    enqueue.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_summaries_count_when_matching_cannot_start(enqueue) -> None:
+    enqueue.side_effect = OSError("no queue")
+    workflow = finished(completed_ids=[7], failed_ids=[])
+    result = await workflow.execute("41", SummarizationRequest(content_ids=[7]))
+    assert result["completed_ids"] == [7]
+    workflow.operations.attach_completion.assert_awaited_once()
+
+
 @pytest.mark.asyncio
 async def test_summarization_dispatches_children_and_attaches_batch_result() -> None:
     operations = SimpleNamespace(

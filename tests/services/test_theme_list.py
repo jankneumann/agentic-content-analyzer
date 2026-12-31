@@ -3,6 +3,7 @@
 import pytest
 
 from src.models.theme import ThemeAnalysis
+from src.models.theme_match import ThemeJudgment, ThemeMatchRun
 from src.models.topic import Topic, TopicAlias, TopicNote, TopicStatus, theme_name_key
 from src.services.theme_list import (
     ThemeConflictError,
@@ -11,6 +12,7 @@ from src.services.theme_list import (
     ThemeNotFoundError,
     resolve_topic,
 )
+from tests.factories.content import ContentFactory
 
 
 @pytest.fixture
@@ -109,6 +111,25 @@ class TestMerge:
         assert {themes.owner_of(n).id for n in ("LLM Agents", "Bots")} == {target.id}
         assert resolve_topic(db_session, "bots").id == target.id
         assert resolve_topic(db_session, "llm-agents").id == target.id
+
+    def test_judgments_move_and_the_higher_probability_stays(self, themes, db_session):
+        source, target = themes.create_theme("LLM Agents"), themes.create_theme("AI Agents")
+        judged = [{source: 0.9, target: 0.2}, {source: 0.4}, {source: None, target: 0.6}]
+        contents = [ContentFactory() for _ in judged]
+        for content, themes_of_it in zip(contents, judged, strict=True):
+            db_session.add(ThemeMatchRun(content_id=content.id, model="m"))
+            db_session.flush()
+            for theme, probability in themes_of_it.items():
+                row = {"content_id": content.id, "topic_id": theme.id}
+                db_session.add(ThemeJudgment(**row, probability=probability))
+        themes.merge(source, target)
+        db_session.expire_all()
+        rows = db_session.query(ThemeJudgment).order_by(ThemeJudgment.content_id)
+        assert [(r.topic_id, r.probability) for r in rows] == [
+            (target.id, 0.9),
+            (target.id, 0.4),
+            (target.id, 0.6),
+        ]
 
     def test_article_and_references_follow(self, themes, db_session):
         source = old_topic(db_session, "Bots", article_md="text", summary="s")

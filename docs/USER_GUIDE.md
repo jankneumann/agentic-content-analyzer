@@ -652,6 +652,23 @@ aca kb compare-models           # Report only
 aca kb compare-models --apply   # Also use the model it picks
 ```
 
+### Matching Articles to Themes
+
+After every summary run, each new article is compared with your approved theme list, including the originals behind the news of roundups. Roundups themselves get no themes, because their news belongs to different ones. Digests don't wait for this.
+
+- An article can have up to 10 themes, each with a probability.
+- Until `aca kb compare-models --apply` has set the thresholds, every theme that might fit is listed under "To check".
+- Until then, articles with open Theme Questions stay hidden, so that the result doesn't influence your answers. This includes the voluntary questions.
+- An article that couldn't be matched is tried again for three days.
+
+For now, this command shows the result. It also matches earlier articles of the period, which sends their summaries to the matching model:
+
+```bash
+aca kb match-themes --after 2026-12-10 --before 2026-12-26
+```
+
+The period counts by the day of the summary. At the end, the command lists per website how many originals could be read.
+
 ### News from Roundups
 
 Before the pipeline writes a digest, it reads the most important news from the roundups in the original, up to 50 articles for each day:

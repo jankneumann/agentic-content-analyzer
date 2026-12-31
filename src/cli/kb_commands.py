@@ -592,6 +592,40 @@ def compare_theme_models(
 
 
 # ---------------------------------------------------------------------------
+# match-themes
+# ---------------------------------------------------------------------------
+
+
+@app.command("match-themes")
+def match_themes(
+    after: Annotated[
+        datetime, typer.Option("--after", formats=["%Y-%m-%d"], help="First day of summaries.")
+    ],
+    before: Annotated[
+        datetime, typer.Option("--before", formats=["%Y-%m-%d"], help="Day after the last one.")
+    ],
+) -> None:
+    """Match the articles summarized in a period to your themes and show the result.
+
+    New articles are matched after every summary run. This catches up on earlier ones;
+    articles that are matched already are only shown.
+    """
+    guard_remote_backend("kb match-themes")
+    from src.services.theme_matching import match_articles, overview, overview_lines
+
+    done = asyncio.run(match_articles(after, before))
+    with _get_db() as db:
+        result = overview(db, after, before)
+    if is_json_mode():
+        output_result({"matched": done.matched, "failed": done.failed, **result})
+        return
+    typer.echo("\n".join(overview_lines(result)))
+    typer.echo(f"\nMatched {done.matched} articles now, {done.failed} failed.")
+    if done.error:
+        typer.echo(f"One of the errors: {done.error}", err=True)
+
+
+# ---------------------------------------------------------------------------
 # news-report
 # ---------------------------------------------------------------------------
 
