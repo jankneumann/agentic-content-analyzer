@@ -148,6 +148,44 @@ def test_alert_route_reaches_every_app_role_and_the_host(tmp_path: Path) -> None
     assert settings.workflow_alert_proxy_url is not None
 
 
+# --- Originals per day --------------------------------------------------------
+
+
+@pytest.mark.parametrize(("setting", "limit"), [("0", 0), ("120", 120), ("500", 500), ("", 50)])
+def test_the_originals_limit_reaches_the_app_in_the_worker(
+    tmp_path: Path, setting: str, limit: int
+) -> None:
+    result, runtime = _render(tmp_path, NEWS_ORIGINALS_PER_DAY=setting)
+    assert result.returncode == 0, result.stderr
+
+    worker = _read_env(runtime / "worker.env")
+    assert worker.get("NEWS_ORIGINALS_PER_DAY", "") == setting
+    # Only the worker takes jobs
+    for role in ("common", "api", "scheduler", "maintenance"):
+        assert "NEWS_ORIGINALS_PER_DAY" not in _read_env(runtime / f"{role}.env")
+
+    # Loaded by the app as in the container: environment over profile over default
+    code = "from src.config.settings import get_settings as s; print(s().news_originals_per_day)"
+    container = _read_env(runtime / "common.env") | worker | _read_env(runtime / "proxy.env")
+    app = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=ROOT,
+        env={"PATH": os.environ["PATH"], "PROFILE": "gx10"} | container,
+        capture_output=True,
+        text=True,
+    )
+    assert app.returncode == 0, app.stderr
+    assert app.stdout.split()[-1] == str(limit)
+
+
+@pytest.mark.parametrize("setting", ["501", "-1", "050", "fifty", "5 0", "5\nX=1"])
+def test_an_invalid_originals_limit_stops_the_render(tmp_path: Path, setting: str) -> None:
+    result, runtime = _render(tmp_path, NEWS_ORIGINALS_PER_DAY=setting)
+    assert result.returncode != 0
+    assert "NEWS_ORIGINALS_PER_DAY must be a whole number from 0 to 500" in result.stderr
+    assert not (runtime / "worker.env").exists()
+
+
 def test_policy_lets_the_renderer_read_the_optional_groups() -> None:
     policy = (RUNTIME / "openbao/aca-gx10.hcl").read_text()
     assert 'path "secret/data/newsletter/gx10/ingestion"' in policy

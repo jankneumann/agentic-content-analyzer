@@ -240,6 +240,28 @@ guaranteed to work against the newer schema. Prefer fixing forward. If you must
 go back, restore Postgres from the step-2 backup using
 [BACKUP_RESTORE.md](../BACKUP_RESTORE.md), then roll back as above.
 
+## Limit the originals per day
+
+The daily pipeline adds up to 50 original articles for the news in roundups. To
+change this, add a line to `/etc/aca/gx10-public.env`, with a number from 0 to
+500. `0` adds none:
+
+```text
+NEWS_ORIGINALS_PER_DAY=0
+```
+
+The next `apply-update` uses it. Without an update, recreate the containers when
+no pipeline is running (a few minutes of downtime):
+
+```bash
+sudo make -C /opt/aca/deploy/gx10 start
+sudo podman exec aca-gx10_worker_1 printenv NEWS_ORIGINALS_PER_DAY   # prints the number
+```
+
+An invalid value stops the start, and
+`journalctl -u aca-gx10-secrets.service -n 20` names the setting. Without the
+line, the limit is 50.
+
 ## Known gaps
 
 - **`release_revision` is stuck at the first-install commit.** Its value is read
