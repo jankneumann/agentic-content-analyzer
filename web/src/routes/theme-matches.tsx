@@ -7,10 +7,9 @@
  * Route: /theme-matches
  */
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { createRoute, Link } from "@tanstack/react-router"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
+import { useQuery } from "@tanstack/react-query"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
@@ -18,17 +17,16 @@ import { NativeSelect } from "@/components/theme-list/NativeSelect"
 import { ArticleCard } from "@/components/theme-matches/ArticleCard"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { THEME_MATCHES_KEY, useThemeDecisions } from "@/hooks/use-theme-decisions"
 import { themeListApi } from "@/lib/api/theme-list"
 import {
   themeMatchesApi,
   type MatchedArticle,
-  type MatchedTheme,
-  type ThemeDecision,
   type ThemeMatches,
   type Website,
 } from "@/lib/api/theme-matches"
 import { themeOptions } from "@/lib/theme-list"
-import { fittingThemes, groupMatches, MAX_THEMES, withDecision } from "@/lib/theme-matches"
+import { groupMatches } from "@/lib/theme-matches"
 
 export const ThemeMatchesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -36,7 +34,6 @@ export const ThemeMatchesRoute = createRoute({
   component: ThemeMatchesPage,
 })
 
-const KEY = ["theme-matches"]
 const PERIODS = [
   {
     label: "Summarized in",
@@ -47,18 +44,11 @@ const PERIODS = [
   },
 ]
 
-interface Decision {
-  article: number
-  themes: Pick<MatchedTheme, "slug" | "name">[]
-  decision: ThemeDecision
-}
-
 function ThemeMatchesPage() {
-  const queryClient = useQueryClient()
   const [days, setDays] = useState(3)
   // Articles stay where they are after the last decision, so it can still be changed
   const [decided, setDecided] = useState<Set<number>>(new Set())
-  const key = [...KEY, days]
+  const key = [...THEME_MATCHES_KEY, days]
   const { data, error, isLoading, refetch } = useQuery({
     queryKey: key,
     queryFn: () => themeMatchesApi.read(days),
@@ -66,40 +56,10 @@ function ThemeMatchesPage() {
   const { data: list } = useQuery({ queryKey: ["theme-list"], queryFn: themeListApi.read })
   const options = list ? themeOptions(list) : []
 
-  // Whether the page may differ from what the server has
-  const outdated = useRef(false)
-  const { mutate: decide } = useMutation({
-    mutationKey: KEY,
-    mutationFn: ({ article, themes, decision }: Decision) =>
-      themeMatchesApi.decide(article, themes.map((theme) => theme.slug), decision),
-    // One after another, so the last click on a theme is the one that stays.
-    scope: { id: "theme-matches" },
-    onMutate: async ({ article, themes, decision }) => {
-      const before = queryClient
-        .getQueryData<ThemeMatches>(key)
-        ?.articles.find((each) => each.content_id === article)
-      const full = before && fittingThemes(before).length >= MAX_THEMES
-      if (full || queryClient.isFetching({ queryKey: KEY })) outdated.current = true
-      await queryClient.cancelQueries({ queryKey: KEY })
-      queryClient.setQueryData<ThemeMatches>(
-        key, (old) => old && withDecision(old, article, themes, decision)
-      )
-    },
-    onError: (failure) => {
-      toast.error(`The decision was not saved: ${failure.message}`)
-      outdated.current = true
-    },
-    onSettled: () => {
-      // Reading again before all decisions are saved would undo the later ones on the page.
-      if (queryClient.isMutating({ mutationKey: KEY }) > 1) return
-      // A month of articles is large, so it isn't read again after every decision.
-      queryClient.invalidateQueries({
-        queryKey: KEY,
-        refetchType: outdated.current ? "active" : "none",
-      })
-      outdated.current = false
-    },
-  })
+  const decide = useThemeDecisions<ThemeMatches>(key, (data, id, change) => ({
+    ...data,
+    articles: data.articles.map((each) => (each.content_id === id ? change(each) : each)),
+  }))
 
   const sections = data && groupMatches(data.articles, decided)
   const cards = (articles: MatchedArticle[], toCheck: boolean) => (

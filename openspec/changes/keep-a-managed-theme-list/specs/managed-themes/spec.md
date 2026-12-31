@@ -200,6 +200,10 @@ The system SHALL NOT change a match or theme decision made by the reader through
 - **WHEN** the reader adds a theme to an article that the model didn't suggest
 - **THEN** it is attached, and stays attached when the article is matched again
 
+#### Scenario: Themes on the article page
+- **WHEN** the reader opens the page of a matched article
+- **THEN** its themes are shown and can be changed there, unless it still has open theme questions
+
 #### Scenario: Question already answered
 - **WHEN** the reader answered yes or no to a theme of an article in the theme questions
 - **THEN** the answer counts as the decision on that match

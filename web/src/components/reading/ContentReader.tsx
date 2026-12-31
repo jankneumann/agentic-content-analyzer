@@ -10,6 +10,7 @@ import { BookOpen, Code, ExternalLink, Sparkles } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
 import ReactMarkdown from "react-markdown"
 
+import { ArticleThemes } from "@/components/theme-matches/ArticleThemes"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
@@ -129,6 +130,8 @@ export function ContentReader({ content }: { content: Content }) {
           </Toggle>
         </div>
       </div>
+
+      <ArticleThemes id={content.id} title={content.title} />
 
       <div className="border-t pt-4">
         {!content.markdown_content ? (

@@ -1,12 +1,14 @@
 import type {
+  ArticleThemes,
   MatchedArticle,
   MatchedTheme,
   ThemeDecision,
-  ThemeMatches,
 } from "@/lib/api/theme-matches"
 
 /** An article gets no more from the model. Then a decision can change its other themes too. */
 export const MAX_THEMES = 10
+
+export type ChosenTheme = Pick<MatchedTheme, "slug" | "name">
 
 export interface MatchSections {
   toCheck: MatchedArticle[]
@@ -28,36 +30,29 @@ export function groupMatches(articles: MatchedArticle[], stay: Set<number>): Mat
   return sections
 }
 
-export function unsureThemes(article: MatchedArticle): MatchedTheme[] {
+export function unsureThemes(article: ArticleThemes): MatchedTheme[] {
   return article.themes.filter((theme) => theme.state === "unsure")
 }
 
-export function fittingThemes(article: MatchedArticle): MatchedTheme[] {
+export function fittingThemes(article: ArticleThemes): MatchedTheme[] {
   return article.themes.filter((theme) => theme.state === "accepted" || theme.state === "attached")
 }
 
 /** Shows a decision before the server has replied. Themes that weren't suggested are added. */
-export function withDecision(
-  data: ThemeMatches,
-  id: number,
-  chosen: Pick<MatchedTheme, "slug" | "name">[],
+export function withDecision<T extends ArticleThemes>(
+  article: T,
+  chosen: ChosenTheme[],
   state: ThemeDecision
-): ThemeMatches {
+): T {
   const slugs = new Set(chosen.map((theme) => theme.slug))
+  const known = new Set(article.themes.map((theme) => theme.slug))
+  const added = chosen.filter((theme) => !known.has(theme.slug))
   return {
-    ...data,
-    articles: data.articles.map((article) => {
-      if (article.content_id !== id) return article
-      const known = new Set(article.themes.map((theme) => theme.slug))
-      const added = chosen.filter((theme) => !known.has(theme.slug))
-      return {
-        ...article,
-        themes: [
-          ...article.themes.map((theme) => (slugs.has(theme.slug) ? { ...theme, state } : theme)),
-          ...added.map(({ slug, name }) => ({ slug, name, probability: null, state })),
-        ],
-      }
-    }),
+    ...article,
+    themes: [
+      ...article.themes.map((theme) => (slugs.has(theme.slug) ? { ...theme, state } : theme)),
+      ...added.map(({ slug, name }) => ({ slug, name, probability: null, state })),
+    ],
   }
 }
 

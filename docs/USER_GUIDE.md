@@ -662,6 +662,8 @@ The page **Theme Matches** shows the result. Under "To check" you decide where t
 - **Add a missing theme** for one the model didn't suggest.
 - Themes the model assigned can be changed too, with "Change themes".
 
+An article's own page shows its themes above the text, however old the article is. There you can check and change them in the same way. Roundups and articles without a summary show none.
+
 Good to know:
 
 - Your decision always counts, even when the article is summarized and matched again. Your answers in Theme Questions count as decisions as well.
