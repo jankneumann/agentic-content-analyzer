@@ -67,14 +67,15 @@ jobs:
       - name: Validate runner-independent contract
         run: make gen-eval-contract
 
+      # The gate records its run in the database, also with --resolve-only.
+      - name: Run database migrations
+        run: uv run --frozen alembic upgrade head
+
       # The gate invokes only the repository-owned evaluation/runner lock, whose
       # direct requirement is drift-bound to the provenance pin. The workflow
       # carries no runner URL, ref, adjacent-checkout path, or operator override.
       - name: Acquire and verify pinned runner
         run: ./evaluation/run-gate.sh --resolve-only
-
-      - name: Run database migrations
-        run: uv run --frozen alembic upgrade head
 
       - name: Run read-only CLI gen-eval
         id: gate
