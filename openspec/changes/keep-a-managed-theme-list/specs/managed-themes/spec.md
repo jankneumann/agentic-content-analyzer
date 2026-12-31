@@ -196,6 +196,14 @@ The system SHALL NOT change a match or theme decision made by the reader through
 - **WHEN** the reader rejects a match and the article is matched again
 - **THEN** the match stays rejected
 
+#### Scenario: Theme that wasn't suggested
+- **WHEN** the reader adds a theme to an article that the model didn't suggest
+- **THEN** it is attached, and stays attached when the article is matched again
+
+#### Scenario: Question already answered
+- **WHEN** the reader answered yes or no to a theme of an article in the theme questions
+- **THEN** the answer counts as the decision on that match
+
 #### Scenario: Merged themes
 - **WHEN** the reader merges two themes
 - **THEN** all matches and names belong to the remaining theme

@@ -38,7 +38,8 @@ Three pull requests, each useful on its own.
 - [x] 3.1 Migration `theme_judgments`, `theme_match_runs`; merge rule. Doesn't need 2.6: a model without thresholds attaches nothing
 - [x] 3.2 Internal job `match_themes` after every summary run; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
 - [x] 3.3a Read matches with thresholds and limits (depends on 3.2)
-- [ ] 3.3b Accept and reject on the article; review list; split a theme; similarity only, if the comparison picks it (depends on 2.6, 3.3a)
+- [x] 3.3b Page **Theme Matches**: review list, accept and reject, add a missing theme; checked in the running app on desktop and phone size (depends on 3.3a)
+- [ ] 3.3c Split a theme; similarity only, if the comparison picks it (depends on 2.6, 3.3b)
 - [ ] 3.4 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run (depends on 3.2)
 - [ ] 3.5 Theme analysis and digests use the names on the list, and areas replace the fixed `category` values (depends on 3.2)
 - [x] 3.6a `aca kb match-themes` for a past period; shows themes, originals per website, and hides articles with open theme questions (depends on 3.3a)

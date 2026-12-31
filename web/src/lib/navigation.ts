@@ -27,6 +27,7 @@ import {
   ListTree,
   Newspaper,
   Rss,
+  Tags,
   Activity,
   type LucideIcon,
 } from "lucide-react"
@@ -144,6 +145,12 @@ export const navigation: NavGroup[] = [
         href: "/theme-list",
         icon: ListTree,
         description: "Areas, groups and themes articles are filed under",
+      },
+      {
+        title: "Theme Matches",
+        href: "/theme-matches",
+        icon: Tags,
+        description: "The themes of your new articles",
       },
       {
         title: "Publications",

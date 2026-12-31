@@ -27,7 +27,7 @@ A second table would mean two lists to keep in step, and `ri-06` already builds 
 | table `theme_match_runs` (`content_id` unique) | 3 | An article that was matched: when, from which summary and by which model. |
 | table `theme_judgments` (`content_id`, `topic_id`) | 3 | Every theme judged in that run with its `probability`; empty if the model refused the question. |
 
-The reader's decision is added to `theme_judgments` with the review list, and `section_id` to both tables with the sections. States are text with check constraints, not PostgreSQL enums.
+The reader's decision is a column of `theme_judgments`. `section_id` is added to both tables with the sections. States are text with check constraints, not PostgreSQL enums.
 
 A table for matches instead of the JSON lists because filtering, counting and merging need it. It is added when something writes it.
 
@@ -101,7 +101,9 @@ Articles are matched one at a time, so a proposal from one article is already a 
 
 ### 6. Reader decisions win
 
-- A pair the reader accepted or rejected is never changed by the model.
+- A pair the reader accepted or rejected is never changed by the model. Its probability is still updated, for information.
+- "Yes" and "no" in Theme Questions count as decisions too, because it is the same question. A later decision on the page Theme Matches counts more.
+- The reader can add a theme that wasn't suggested. It has no probability.
 - Merge: if both themes were judged for the same article, a reader decision wins over the model, "accepted" over "rejected", and otherwise the higher probability stays. Matches and aliases move to the remaining theme, the old one keeps `merged_into_id`, and its address leads to the new one.
 - Split (part 3, needs matching): the reader names the new themes, and the articles of the old one are matched again against those only.
 - Rename: the old name becomes an alias.

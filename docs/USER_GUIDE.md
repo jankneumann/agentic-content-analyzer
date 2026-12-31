@@ -656,18 +656,27 @@ aca kb compare-models --apply   # Also use the model it picks
 
 After every summary run, each new article is compared with your approved theme list, including the originals behind the news of roundups. Roundups themselves get no themes, because their news belongs to different ones. Digests don't wait for this.
 
-- An article can have up to 10 themes, each with a probability.
-- Until `aca kb compare-models --apply` has set the thresholds, every theme that might fit is listed under "To check".
+The page **Theme Matches** shows the result. Under "To check" you decide where the model isn't sure:
+
+- **Fits** or **Doesn't fit** for each theme. "The remaining … don't fit" answers all open ones at once.
+- **Add a missing theme** for one the model didn't suggest.
+- Themes the model assigned can be changed too, with "Change themes".
+
+Good to know:
+
+- Your decision always counts, even when the article is summarized and matched again. Your answers in Theme Questions count as decisions as well.
+- An article can have up to 10 themes, each with a probability. Those you chose come first.
+- Until `aca kb compare-models --apply` has set the thresholds, the model assigns nothing: every theme that might fit is listed under "To check".
 - Until then, articles with open Theme Questions stay hidden, so that the result doesn't influence your answers. This includes the voluntary questions.
 - An article that couldn't be matched is tried again for three days.
 
-For now, this command shows the result. It also matches earlier articles of the period, which sends their summaries to the matching model:
+This command shows the result in the terminal. It also matches earlier articles of the period, which sends their summaries to the matching model:
 
 ```bash
 aca kb match-themes --after 2026-12-10 --before 2026-12-26
 ```
 
-The period counts by the day of the summary. At the end, the command lists per website how many originals could be read.
+The period counts by the day of the summary, on the page too. Both list per website how many originals could be read.
 
 ### News from Roundups
 
