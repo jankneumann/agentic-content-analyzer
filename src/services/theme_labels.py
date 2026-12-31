@@ -100,7 +100,9 @@ class ThemeLabelService:
 
     async def suggest_all(self) -> int:
         """Add all themes the search suggests to a set drawn without them. Keeps all answers."""
-        ids = self.db.query(ThemeQuestion.content_id).distinct()
+        ids = [content_id for (content_id,) in self.db.query(ThemeQuestion.content_id).distinct()]
+        if not ids:
+            return 0
         mail_labels = MailLabels.load()
         index = await ThemeIndex.build(self.db, include_proposed=False)
         suggested: list[dict[str, Any]] = []

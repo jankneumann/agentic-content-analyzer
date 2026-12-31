@@ -268,6 +268,13 @@ async def test_a_set_from_before_gets_all_themes_and_keeps_its_answers(db_sessio
 
 
 @pytest.mark.asyncio
+async def test_without_questions_there_is_nothing_to_suggest(db_session, themes, monkeypatch):
+    unavailable = MagicMock(side_effect=ModuleNotFoundError)
+    monkeypatch.setattr("src.services.embedding.get_embedding_provider", unavailable)
+    assert await ThemeLabelService(db_session).suggest_all() == 0
+
+
+@pytest.mark.asyncio
 async def test_fitting_themes_can_be_ordered(db_session, themes):
     service, content_id = await prepared(db_session, "Subject n20")
     a, b, c, *_ = [q["id"] for q in shown(service)["questions"] if q["theme"]]

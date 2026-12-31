@@ -262,7 +262,7 @@ async def test_types_are_known_before_there_is_a_summary(db):
 
     await at.recognize_before_summary([news.id, down.id, video.id], router)
     assert types(db, news, down, video) == [AGGREGATOR, None, SINGLE]
-    assert [a["title"] for a in router.asked] == ["news", "down"]
+    assert {a["title"] for a in router.asked} == {"news", "down"}  # Asked at the same time
 
     await at.recognize_before_summary([news.id], router)
     assert len(router.asked) == 2

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
@@ -116,7 +116,7 @@ class Day:
     stored: int
     without_link: int
     candidates: int  # What could be chosen, with what is left of the days before
-    chosen: list[News]
+    chosen: list[News]  # As they were on this day
 
 
 @dataclass(frozen=True)
@@ -179,7 +179,8 @@ def rank_days(
                 stored=sum(n.stored_id is not None for n in touched),
                 without_link=sum(n.stored_id is None and not n.address for n in touched),
                 candidates=len(candidates),
-                chosen=chosen,
+                # Items of later days still join the news and can change its address
+                chosen=[replace(news, items=list(news.items)) for news in chosen],
             )
         )
     return days, all_news

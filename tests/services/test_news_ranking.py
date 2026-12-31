@@ -95,6 +95,16 @@ def test_what_misses_the_cut_can_move_up_for_three_days():
     assert len([n for n in news if n.title == "late"]) == 2
 
 
+def test_a_day_shows_what_was_known_then():
+    (first, _), (news,) = rank(
+        item("m", "A", day=1, address="press.example/m", title="OpenAI ships a model"),
+        item("m", "B", day=2, address="openai.com/m"),
+    )
+    (chosen_then,) = first.chosen
+    assert (chosen_then.address, chosen_then.publications) == ("https://press.example/m", ["A"])
+    assert (news.address, news.publications) == ("https://openai.com/m", ["A", "B"])
+
+
 def test_the_site_the_news_is_about_is_read():
     _, (news,) = rank(
         item("m", "A", address="press.example/open-ai", title="OpenAI ships a model"),
