@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from contextlib import contextmanager
 from datetime import datetime
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -383,3 +384,36 @@ class TestKBNewsReport:
     def test_json_output(self, runner):
         result, _ = self._run(runner, "--json", *self.ARGS)
         assert json.loads(result.stdout) == {"report": "# News"}
+
+
+# ---------------------------------------------------------------------------
+# match-themes
+# ---------------------------------------------------------------------------
+
+
+class TestKBMatchThemes:
+    ARGS = ("kb", "match-themes", "--after", "2026-12-10", "--before", "2026-12-26")
+    OVERVIEW: ClassVar = {"articles": [], "websites": []}
+
+    def _run(self, runner, *args):
+        from src.services.theme_matching import Matched
+
+        with (
+            patch(
+                "src.services.theme_matching.match_articles",
+                AsyncMock(return_value=Matched(2, 1, "TimeoutError: slow")),
+            ) as match,
+            patch("src.services.theme_matching.overview", return_value=self.OVERVIEW),
+            patch("src.cli.kb_commands._get_db"),
+        ):
+            return runner.invoke(app, list(args)), match
+
+    def test_matches_and_shows_the_result(self, runner):
+        result, match = self._run(runner, *self.ARGS)
+        assert "Matched 2 articles now, 1 failed." in result.stdout
+        assert "TimeoutError: slow" in result.stderr
+        assert match.await_args.args == (datetime(2026, 12, 10), datetime(2026, 12, 26))
+
+    def test_json_output(self, runner):
+        result, _ = self._run(runner, "--json", *self.ARGS)
+        assert json.loads(result.stdout) == {"matched": 2, "failed": 1, **self.OVERVIEW}

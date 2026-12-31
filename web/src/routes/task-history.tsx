@@ -48,6 +48,7 @@ const TASK_TYPE_OPTIONS = [
   { value: "extract_url_content", label: "URL Extraction" },
   { value: "process_content", label: "Process Content" },
   { value: "ingest_content", label: "Ingest" },
+  { value: "match_themes", label: "Match Themes" },
 ]
 
 const STATUS_OPTIONS = [

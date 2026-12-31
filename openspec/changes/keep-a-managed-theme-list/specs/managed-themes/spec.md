@@ -278,9 +278,21 @@ The system SHALL finish summaries and digests when theme matching fails, and SHA
 - **AND** the digest is still created
 - **AND** the failed article is matched in the next run
 
+#### Scenario: Matching doesn't delay the digest
+- **WHEN** new articles are summarized
+- **THEN** they are matched in a job of their own, and the digest doesn't wait for it
+
 ### Requirement: The matching model is chosen by evidence
 
 The system SHALL allow the matching model to be set by configuration, and the choice SHALL rest on a comparison against labels the reader set without seeing the models' answers.
+
+#### Scenario: Matching before the comparison
+- **WHEN** articles are matched before the comparison has set thresholds
+- **THEN** no theme is attached, and themes of 0.3 or more are left for the reader to check
+
+#### Scenario: Article with open theme questions
+- **WHEN** an article is matched that the reader still has theme questions about
+- **THEN** its matches are not shown until the questions are answered
 
 #### Scenario: No clear winner
 - **WHEN** the difference between qualifying models is smaller than the labels can show

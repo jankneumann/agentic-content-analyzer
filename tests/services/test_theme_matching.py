@@ -1,0 +1,252 @@
+"""Matching articles to themes, on real PostgreSQL."""
+
+import json
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from src.config.models import Provider
+from src.models.article_type import ContentType
+from src.models.content import ContentStatus
+from src.models.news_original import NewsOriginal
+from src.models.summary import Summary
+from src.models.theme_label import ThemeQuestion
+from src.models.theme_match import ThemeJudgment, ThemeMatchRun
+from src.models.topic import TopicStatus
+from src.services import theme_matching as tm
+from src.services.decisions import Decisions
+from src.services.settings_service import SettingsService
+from src.services.theme_comparison import THRESHOLDS_KEY
+from src.services.theme_list import ThemeListService
+from tests.factories.content import ContentFactory
+from tests.factories.summary import SummaryFactory
+
+AFTER, BEFORE = datetime(2026, 12, 11), datetime(2026, 12, 12)
+
+
+class Router:
+    """Gives every theme the probability set for it; fails for the titles in ``broken``."""
+
+    def __init__(self, **said):
+        self.said = said
+        self.model = "m"
+        self.broken = set()
+        self.asked = []
+
+    async def decide(self, model, text, questions):
+        title = json.loads(text)["title"]
+        self.asked.append(title)
+        if title in self.broken:
+            raise RuntimeError("down")
+        said = {
+            key: p
+            for key, question in questions.items()
+            for name, p in self.said.items()
+            if f'"{name}"' in question and p is not None
+        }
+        refused = frozenset(questions) - said.keys()
+        return Decisions(said, refused, self.model, Provider.OPENAI, 100, 0, 0.001)
+
+
+@pytest.fixture
+def db(db_session, monkeypatch):
+    db_session.autoflush = False  # as in production
+
+    @contextmanager
+    def get_db():
+        yield db_session
+
+    async def embed(texts):
+        return [[1.0, 0.0] for _ in texts]
+
+    provider = MagicMock(embed_batch=embed)
+    monkeypatch.setattr("src.services.embedding.get_embedding_provider", lambda: provider)
+    monkeypatch.setattr(tm, "get_db", get_db)
+    return db_session
+
+
+@pytest.fixture
+def themes(db):
+    service = ThemeListService(db)
+    made = {n: service.create_theme(n, status=TopicStatus.ACTIVE) for n in ("Agents", "Chips")}
+    db.flush()
+    return made
+
+
+def article(db, title, kind="single", summarized=datetime(2026, 12, 11, 8), **values):
+    content = ContentFactory(title=title, status=ContentStatus.COMPLETED, **values)
+    SummaryFactory(content=content, key_themes=[], created_at=summarized)
+    if kind:
+        db.add(ContentType(content_id=content.id, reader_type=kind))
+    db.flush()
+    return content
+
+
+def proven(db, **models):
+    SettingsService(db).set(THRESHOLDS_KEY, json.dumps(models))
+    db.flush()
+
+
+def names(rows):
+    return [(theme.name, probability) for theme, probability in rows]
+
+
+@pytest.mark.asyncio
+async def test_only_single_articles_are_matched_and_only_once(db, themes):
+    original = article(db, "Original")
+    roundup = article(db, "Roundup", kind="aggregator")
+    article(db, "Mixed", kind="mixed")
+    article(db, "No type yet", kind=None)
+    article(db, "Earlier", summarized=datetime(2026, 12, 10))
+    router = Router(Agents=0.9, Chips=0.1)
+
+    assert await tm.match_articles(AFTER, BEFORE, router) == tm.Matched(1, 0)
+    assert router.asked == ["Original"]
+    stored = {(j.content_id, j.topic_id): j.probability for j in db.query(ThemeJudgment)}
+    assert stored == {
+        (original.id, themes["Agents"].id): 0.9,
+        (original.id, themes["Chips"].id): 0.1,
+    }
+    assert roundup.id not in tm.themes_of(db, [original.id, roundup.id])
+
+    assert await tm.match_articles(AFTER, BEFORE, router) == tm.Matched(0, 0)
+    assert router.asked == ["Original"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_article_is_tried_again_and_the_others_are_kept(db, themes):
+    article(db, "Good")
+    article(db, "Bad")
+    router = Router(Agents=0.9, Chips=0.1)
+    router.broken = {"Bad"}
+    assert await tm.match_articles(AFTER, BEFORE, router) == tm.Matched(1, 1, "RuntimeError: down")
+    router.broken = set()
+    assert await tm.match_articles(AFTER, BEFORE, router) == tm.Matched(1, 0)
+    assert sorted(router.asked) == ["Bad", "Bad", "Good"]
+
+
+@pytest.mark.asyncio
+async def test_a_new_summary_replaces_the_judgments(db, themes):
+    content = article(db, "Article")
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.1))
+    db.query(Summary).filter_by(content_id=content.id).delete()
+    SummaryFactory(content=content, key_themes=[], created_at=datetime(2026, 12, 11, 9))
+    db.flush()
+    db.expire_all()
+    router = Router(Agents=0.2, Chips=0.8)
+    router.model = "other"
+    assert (await tm.match_articles(AFTER, BEFORE, router)).matched == 1
+    db.expire_all()
+    assert db.query(ThemeMatchRun).one().model == "other"
+    assert {j.topic_id: j.probability for j in db.query(ThemeJudgment)} == {
+        themes["Agents"].id: 0.2,
+        themes["Chips"].id: 0.8,
+    }
+
+
+@pytest.mark.asyncio
+async def test_thresholds_count_when_reading(db, themes, monkeypatch):
+    content = article(db, "Article")
+    ThemeListService(db).create_theme("Robots", status=TopicStatus.ACTIVE)
+    db.flush()
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.6, Robots=None))
+
+    # Without a comparison the reader decides. A refused question isn't a "no".
+    found = tm.themes_of(db, [content.id])[content.id]
+    assert found.attached == []
+    assert names(found.unsure) == [("Agents", 0.9), ("Chips", 0.6), ("Robots", None)]
+
+    proven(db, m={"review": 0.7, "attach": 0.8}, other={"review": 0, "attach": 0})
+    found = tm.themes_of(db, [content.id])[content.id]
+    assert (names(found.attached), names(found.unsure)) == ([("Agents", 0.9)], [("Robots", None)])
+
+    proven(db, m={"review": 0.3, "attach": 0.5})
+    assert len(tm.themes_of(db, [content.id])[content.id].attached) == 2
+    monkeypatch.setattr(tm, "MAX_THEMES", 1)
+    assert names(tm.themes_of(db, [content.id])[content.id].attached) == [("Agents", 0.9)]
+
+    ThemeListService(db).retire(themes["Agents"])
+    db.flush()
+    assert names(tm.themes_of(db, [content.id])[content.id].attached) == [("Chips", 0.6)]
+
+
+@pytest.mark.asyncio
+async def test_without_a_theme_list_no_model_is_asked(db):
+    article(db, "Article")
+    router = Router()
+    assert await tm.match_articles(AFTER, BEFORE, router) == tm.Matched(0, 0)
+    assert router.asked == []
+
+
+@pytest.mark.asyncio
+async def test_daily_job_covers_the_last_three_days(monkeypatch):
+    match = AsyncMock(return_value=tm.Matched(0, 0))
+    monkeypatch.setattr(tm, "match_articles", match)
+    await tm.match_new()
+    age = datetime.now(UTC) - match.await_args.args[0]
+    assert timedelta(days=3) <= age < timedelta(days=3, minutes=1)
+
+
+@pytest.mark.asyncio
+async def test_a_failure_does_not_fail_the_job(monkeypatch):
+    from src.queue import worker
+
+    monkeypatch.setattr(worker, "_handlers", {})
+    worker._register_theme_handlers()
+    monkeypatch.setattr(tm, "match_new", AsyncMock(side_effect=OSError("no embeddings")))
+    await worker._handlers["match_themes"](1, {})
+
+
+@pytest.mark.asyncio
+async def test_overview(db, themes):
+    daily = article(db, "Issue", kind="aggregator", publication="Daily")
+    original = article(db, "Original", publication="lab.example")
+    asked = article(db, "Question", publication="Blog")
+    db.add_all(
+        [
+            NewsOriginal(
+                address=f"https://{address}",
+                content_id=content_id,
+                chosen_on=date(2026, 12, 11),
+                mentions=[{"content_id": daily.id, "title": "Item"}],
+            )
+            for address, content_id in (
+                ("www.lab.example/1", original.id),
+                ("lab.example/2", None),
+                ("paper.example/3", None),
+            )
+        ]
+    )
+    question = ThemeQuestion(content_id=asked.id, topic_id=themes["Agents"].id, similarity=0.5)
+    question.stands_for = 3
+    db.add(question)
+    db.flush()
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.4))
+    proven(db, m={"review": 0.3, "attach": 0.8})
+
+    result = tm.overview(db, AFTER, BEFORE)
+    assert [a["state"] for a in result["articles"]] == ["matched", "hidden"]
+    assert result["websites"] == [
+        {"website": "lab.example", "read": 1, "not_read": 1, "left_out": 0},
+        {"website": "paper.example", "read": 0, "not_read": 1, "left_out": 0},
+    ]
+    assert (
+        "\n".join(tm.overview_lines(result))
+        == f"""\
+[{original.id}] Original (lab.example)
+    Mentioned by: Daily
+    Themes: Agents 90%
+    To check: Chips 40%
+[{asked.id}] Question (Blog)
+    Hidden until you have answered its Theme Questions
+
+Originals by website:
+    lab.example: 1 read, 1 not read, 0 left out
+    paper.example: 0 read, 1 not read, 0 left out"""
+    )
+
+    question.answer = "yes"
+    db.flush()
+    assert tm.overview(db, AFTER, BEFORE)["articles"][1]["state"] == "matched"

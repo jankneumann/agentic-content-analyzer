@@ -363,6 +363,7 @@ ENTRYPOINT_LABELS: dict[str, str] = {
     "process_content": "Process Content",
     "ingest_content": "Ingest",
     "run_pipeline": "Pipeline",
+    "match_themes": "Match Themes",
 }
 
 TYPE_ALIASES: dict[str, str] = {

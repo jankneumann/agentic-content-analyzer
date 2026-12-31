@@ -12,10 +12,11 @@ from typing import Any
 from sqlalchemy import cast, func, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from src.models.theme import ThemeCategory
 from src.models.theme_label import ThemeQuestion
+from src.models.theme_match import ThemeJudgment
 from src.models.topic import (
     HIDDEN_TOPIC_STATUSES,
     ThemeGroup,
@@ -287,6 +288,7 @@ class ThemeListService:
             .where(ThemeQuestion.answer_topic_id == source.id)
             .values(answer_topic_id=target.id)
         )
+        self._merge_judgments(source, target)
         self.db.execute(
             update(Topic).where(Topic.merged_into_id == source.id).values(merged_into_id=target.id)
         )
@@ -432,6 +434,24 @@ class ThemeListService:
                 theme.status = TopicStatus.ACTIVE
         self.db.flush()
         return len(proposed)
+
+    def _merge_judgments(self, source: Topic, target: Topic) -> None:
+        """Where both themes were judged for an article, the higher probability stays."""
+        moved = aliased(ThemeJudgment)
+        self.db.execute(
+            update(ThemeJudgment)
+            .where(
+                ThemeJudgment.topic_id == target.id,
+                moved.topic_id == source.id,
+                moved.content_id == ThemeJudgment.content_id,
+            )
+            .values(probability=func.greatest(ThemeJudgment.probability, moved.probability))
+            .execution_options(synchronize_session=False)
+        )
+        judged = select(ThemeJudgment.content_id).where(ThemeJudgment.topic_id == target.id)
+        mine = self.db.query(ThemeJudgment).filter(ThemeJudgment.topic_id == source.id)
+        mine.filter(ThemeJudgment.content_id.in_(judged)).delete(synchronize_session=False)
+        mine.update({"topic_id": target.id}, synchronize_session=False)
 
     def has_approved_themes(self) -> bool:
         return (

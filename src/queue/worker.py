@@ -1909,6 +1909,7 @@ def register_all_handlers() -> None:
     # handlers via the @register_handler decorator or direct assignment.
     _register_content_handlers()
     _register_reference_handlers()
+    _register_theme_handlers()
     _register_agent_handlers()
     from src.queue.workflow_handlers import register_canonical_workflow_handlers
 
@@ -2286,6 +2287,22 @@ def _register_reference_handlers() -> None:
                 resolved = resolver.resolve_batch(batch_size)
 
         logger.info("Resolved %d references (job_id=%d)", resolved, job_id)
+
+
+def _register_theme_handlers() -> None:
+    """Register the matching of articles to themes."""
+
+    @register_handler("match_themes")
+    async def _handle_match_themes(job_id: int, payload: dict) -> None:
+        from src.services.theme_matching import match_new
+
+        try:
+            done = await match_new()
+        except Exception:
+            # The next run tries again, so this needs no alert
+            logger.exception("Theme matching failed (job_id=%d)", job_id)
+            return
+        logger.info("Matched %d articles to themes, %d failed", done.matched, done.failed)
 
 
 def _register_agent_handlers() -> None:
