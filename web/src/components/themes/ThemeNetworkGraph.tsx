@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ForceGraph2D from "react-force-graph-2d"
-import type { ThemeCategory, ThemeData, ThemeTrend } from "@/types/theme"
+import { themeAreas } from "@/lib/theme-areas"
+import type { ThemeData, ThemeTrend } from "@/types/theme"
 
 // ---------------------------------------------------------------------------
 // Public interface
@@ -17,7 +18,7 @@ interface ThemeNetworkGraphProps {
 interface ThemeNode {
   id: string
   name: string
-  category: ThemeCategory
+  area: string
   trend: ThemeTrend
   relevance: number
   val: number
@@ -38,28 +39,6 @@ interface TooltipState {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-const CATEGORY_COLORS: Record<ThemeCategory, string> = {
-  ml_ai: "#3b82f6",
-  devops_infra: "#22c55e",
-  data_engineering: "#f97316",
-  business_strategy: "#a855f7",
-  tools_products: "#14b8a6",
-  research_academia: "#ef4444",
-  security: "#eab308",
-  other: "#6b7280",
-}
-
-const CATEGORY_LABELS: Record<ThemeCategory, string> = {
-  ml_ai: "ML / AI",
-  devops_infra: "DevOps / Infra",
-  data_engineering: "Data Engineering",
-  business_strategy: "Business Strategy",
-  tools_products: "Tools / Products",
-  research_academia: "Research / Academia",
-  security: "Security",
-  other: "Other",
-}
 
 const GRAPH_HEIGHT = 500
 
@@ -94,13 +73,15 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
     return () => observer.disconnect()
   }, [])
 
+  const areas = useMemo(() => themeAreas(themes), [themes])
+
   // Build graph data --------------------------------------------------------
   const graphData = useMemo(() => {
     const themeNames = new Set(themes.map((t) => t.name))
     const nodes: ThemeNode[] = themes.map((t) => ({
       id: t.name,
       name: t.name,
-      category: t.category,
+      area: areas.of(t),
       trend: t.trend,
       relevance: t.relevance_score,
       val: Math.max(t.relevance_score * 20, 3),
@@ -114,7 +95,7 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
       }
     }
     return { nodes, links }
-  }, [themes])
+  }, [themes, areas])
 
   // Derive selected-node neighbours for highlighting ------------------------
   const selectedNeighbors = useMemo(() => {
@@ -198,7 +179,7 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
       // Circle
       ctx.beginPath()
       ctx.arc(n.x, n.y, radius, 0, 2 * Math.PI, false)
-      ctx.fillStyle = hexWithAlpha(CATEGORY_COLORS[n.category] ?? CATEGORY_COLORS.other, alpha)
+      ctx.fillStyle = hexWithAlpha(areas.color(n.area), alpha)
       ctx.fill()
 
       // Selection ring
@@ -215,7 +196,7 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
       ctx.fillStyle = hexWithAlpha("#e2e8f0", alpha)
       ctx.fillText(label, n.x, n.y + radius + 1)
     },
-    [selectedNode, selectedNeighbors],
+    [selectedNode, selectedNeighbors, areas],
   )
 
   // Pointer area paint for hit detection ------------------------------------
@@ -248,12 +229,6 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
     },
     [selectedNode, selectedNeighbors],
   )
-
-  // Active categories for filtered legend
-  const activeCategories = useMemo(() => {
-    const cats = new Set(themes.map((t) => t.category))
-    return (Object.keys(CATEGORY_COLORS) as ThemeCategory[]).filter((c) => cats.has(c))
-  }, [themes])
 
   // Empty state — only when there are no themes at all
   if (themes.length === 0) {
@@ -327,13 +302,13 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <span>
-              <span style={{ color: "#94a3b8" }}>Category:</span>{" "}
+              <span style={{ color: "#94a3b8" }}>Area:</span>{" "}
               <span
                 style={{
-                  color: CATEGORY_COLORS[tooltip.node.category] ?? CATEGORY_COLORS.other,
+                  color: areas.color(tooltip.node.area),
                 }}
               >
-                {CATEGORY_LABELS[tooltip.node.category] ?? tooltip.node.category}
+                {tooltip.node.area}
               </span>
             </span>
             <span>
@@ -360,19 +335,19 @@ export function ThemeNetworkGraph({ themes }: ThemeNetworkGraphProps) {
           color: "#94a3b8",
         }}
       >
-        {activeCategories.map((cat) => (
-            <span key={cat} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        {areas.names.map((area) => (
+            <span key={area} style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <span
                 style={{
                   display: "inline-block",
                   width: 8,
                   height: 8,
                   borderRadius: "50%",
-                  backgroundColor: CATEGORY_COLORS[cat],
+                  backgroundColor: areas.color(area),
                   flexShrink: 0,
                 }}
               />
-              {CATEGORY_LABELS[cat]}
+              {area}
             </span>
           ))}
       </div>

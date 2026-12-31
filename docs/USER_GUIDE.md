@@ -608,9 +608,16 @@ Click "Generate Summaries" to process all pending content.
 
 Discover patterns across your content:
 
-- **Theme cards** showing name, category, trend (emerging/growing/stable), description, and relevance score
+- **Theme cards** showing name, area, trend (emerging/growing/stable), description, and relevance score
 - **Configurable analysis**: Set date range, max themes, minimum newsletter count, and relevance threshold
 - Knowledge graph integration surfaces historical context
+
+Once you have approved a [theme list](#theme-list), analyses and digests use its names:
+
+- Different names for the same theme count as one, and each theme shows its area.
+- Your decisions on the page **Theme Matches** count: an article you accepted for a theme is included, one you rejected is not.
+- A subject your list doesn't have keeps the name the model gave it, under "Not on your list". If it comes up often, you may want to add it.
+- Analyses and digests from before don't change.
 
 ### Theme List
 

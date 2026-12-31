@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import TYPE_CHECKING
 
 from src.telemetry.decorators import observe
@@ -27,6 +27,7 @@ from src.processors.provenance import ExactContentSetLoader, ProvenanceViolation
 from src.processors.theme_analyzer import ThemeAnalyzer
 from src.services.llm_router import LLMRouter
 from src.services.prompt_service import PromptService
+from src.services.reader_themes import ReaderThemes, load_reader_themes
 from src.utils.digest_markdown import (
     extract_digest_theme_tags,
     extract_source_content_ids,
@@ -53,6 +54,7 @@ class DigestCreator:
         prompt_service: PromptService | None = None,
         content_loader: ExactContentSetLoader | None = None,
         llm_router: LLMRouter | None = None,
+        reader_themes: Callable[[Collection[int]], ReaderThemes] = load_reader_themes,
     ):
         """
         Initialize digest creator.
@@ -61,6 +63,7 @@ class DigestCreator:
             model_config: Model configuration (defaults to settings.get_model_config())
             model: Optional model override (defaults to DIGEST_CREATION step model)
             prompt_service: Optional PromptService for configurable prompts
+            reader_themes: Gives the reader's theme list and its themes of some articles
         """
         # Get model config from settings if not provided
         if model_config is None:
@@ -74,6 +77,7 @@ class DigestCreator:
         self.prompt_service = prompt_service or PromptService()
         self.content_loader = content_loader or ExactContentSetLoader()
         self.llm_router = llm_router or LLMRouter(model_config)
+        self.reader_themes = reader_themes
 
         # Determine framework based on model family
         model_family = model_config.get_family(self.model)
@@ -86,6 +90,7 @@ class DigestCreator:
         self.model_version: str | None = None
 
         self.mentions: Mapping[int, list[tuple[int, str]]] = {}
+        self.listed_themes: Mapping[int, list[str]] = {}  # Article to names on the list
 
         logger.info(f"Initialized DigestCreator with {self.model}")
 
@@ -150,6 +155,7 @@ class DigestCreator:
                 prompt_service=self.prompt_service,
                 content_loader=self.content_loader,
                 llm_router=self.llm_router,
+                reader_themes=self.reader_themes,
             )
             theme_result = await analyzer.analyze_themes(
                 theme_request,
@@ -159,6 +165,8 @@ class DigestCreator:
             themes = theme_result.themes
 
         self._validate_theme_provenance(themes, resolved_set)
+        reader = self.reader_themes(resolved_set.content_ids)
+        self.listed_themes = self._themes_by_article(themes, reader)
         logger.info("Creating digest from %s exact content/summary pairs", len(contents))
 
         # 3. Check token budget and determine if hierarchical digest is needed
@@ -228,6 +236,8 @@ class DigestCreator:
         digest.selection_fingerprint = resolved_set.fingerprint
         digest.newsletter_count = resolved_set.eligible_content_count
 
+        self._use_known_themes(digest, themes, reader)
+
         # 6. Enrich with markdown content and theme tags
         digest = self._enrich_digest_data(digest)
 
@@ -237,6 +247,33 @@ class DigestCreator:
         )
 
         return digest
+
+    @staticmethod
+    def _themes_by_article(themes: list[ThemeData], reader: ReaderThemes) -> dict[int, list[str]]:
+        """Each article's themes on the reader's list: those decided, else from the analysis."""
+        analyzed: dict[int, list[str]] = defaultdict(list)
+        for theme in themes:
+            if listed := reader.find(theme.name):
+                for content_id in theme.content_ids:
+                    analyzed[content_id].append(listed.name)
+        return {**analyzed, **{i: list(names) for i, names in reader.fitting.items() if names}}
+
+    @staticmethod
+    def _use_known_themes(
+        digest: DigestData, themes: list[ThemeData], reader: ReaderThemes
+    ) -> None:
+        """Leave no theme in the sections that is neither on the reader's list nor analyzed."""
+        if not reader.listed:
+            return
+        known = set(reader.rename(theme.name for theme in themes))
+        for section in (
+            *digest.strategic_insights,
+            *digest.technical_developments,
+            *digest.emerging_trends,
+        ):
+            section.themes = [
+                name for name in reader.rename(section.themes) if name in known or reader.find(name)
+            ]
 
     async def _check_token_budget(
         self,
@@ -617,6 +654,7 @@ Synthesize these sub-digests into a single comprehensive digest that:
 - Re-prioritizes insights based on full dataset
 - Creates coherent narrative spanning all content items
 - Preserves source citations from all sub-digests
+- Uses only the theme names shown with the sub-digests, exactly as written
 - Limits to {request.max_strategic_insights} strategic insights, {request.max_technical_developments} technical developments, {request.max_emerging_trends} emerging trends
 
 # Output Format
@@ -660,12 +698,12 @@ Return a JSON object with the following structure:
 Output only the JSON object, no additional text.
 """
 
-    def _format_sections_for_prompt(self, sections: list[DigestSection] | list[dict]) -> str:
+    def _format_sections_for_prompt(self, sections: list[DigestSection]) -> str:
         """
         Format digest sections for inclusion in combination prompt.
 
         Args:
-            sections: List of section dicts
+            sections: List of sections
 
         Returns:
             Formatted string
@@ -675,8 +713,8 @@ Output only the JSON object, no additional text.
 
         formatted = []
         for i, section in enumerate(sections, 1):
-            title = section.get("title", "Untitled") if isinstance(section, dict) else section.title
-            formatted.append(f"{i}. {title}")
+            themes = f" (themes: {', '.join(section.themes)})" if section.themes else ""
+            formatted.append(f"{i}. {section.title}{themes}")
 
         return "\n".join(formatted)
 
@@ -785,7 +823,7 @@ Output only the JSON object, no additional text.
             continuity = f"\nContinuity: {theme.continuity_text}" if theme.continuity_text else ""
 
             context_parts.append(
-                f"{i}. {theme.name} ({theme.category.value}, {theme.trend.value})\n"
+                f"{i}. {theme.name} ({theme.area or theme.category.value}, {theme.trend.value})\n"
                 f"   Relevance: {theme.relevance_score:.2f} "
                 f"(Strategic: {theme.strategic_relevance:.2f}, "
                 f"Tactical: {theme.tactical_relevance:.2f})\n"
@@ -829,7 +867,7 @@ Output only the JSON object, no additional text.
 
 {points_section(summary, links=True, originals=originals[content_id])}
 
-**Key Themes:** {", ".join(summary.key_themes or [])}
+**Key Themes:** {", ".join(self.listed_themes.get(content_id) or summary.key_themes or [])}
 
 **Strategic Insights:**
 {chr(10).join(f"- {insight}" for insight in (summary.strategic_insights or []))}

@@ -2,7 +2,7 @@
  * ThemeTableView Component
  *
  * A sortable, filterable table view for theme analysis results.
- * Supports category/trend filtering via badge chips, column sorting,
+ * Supports area/trend filtering via badge chips, column sorting,
  * and expandable rows for detailed theme information.
  *
  * @example
@@ -25,22 +25,11 @@ import {
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import type { SortOrder } from "@/types"
-import type { ThemeData, ThemeCategory, ThemeTrend } from "@/types/theme"
+import { themeAreas, type ThemeAreas } from "@/lib/theme-areas"
+import type { ThemeData, ThemeTrend } from "@/types/theme"
 
 interface ThemeTableViewProps {
   themes: ThemeData[]
-}
-
-/** Human-readable labels for theme categories */
-const CATEGORY_LABELS: Record<ThemeCategory, string> = {
-  ml_ai: "ML/AI",
-  devops_infra: "DevOps/Infra",
-  data_engineering: "Data Engineering",
-  business_strategy: "Business Strategy",
-  tools_products: "Tools/Products",
-  research_academia: "Research",
-  security: "Security",
-  other: "Other",
 }
 
 /** Human-readable labels for trend values */
@@ -63,7 +52,7 @@ const TREND_VARIANTS: Record<ThemeTrend, "default" | "secondary" | "destructive"
 
 type SortColumn =
   | "name"
-  | "category"
+  | "area"
   | "trend"
   | "relevance_score"
   | "strategic_relevance"
@@ -74,7 +63,13 @@ function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-function compareValues(a: ThemeData, b: ThemeData, column: SortColumn, order: SortOrder): number {
+function compareValues(
+  a: ThemeData,
+  b: ThemeData,
+  column: SortColumn,
+  order: SortOrder,
+  areas: ThemeAreas
+): number {
   let aVal: string | number
   let bVal: string | number
 
@@ -83,9 +78,9 @@ function compareValues(a: ThemeData, b: ThemeData, column: SortColumn, order: So
       aVal = a.name.toLowerCase()
       bVal = b.name.toLowerCase()
       break
-    case "category":
-      aVal = a.category
-      bVal = b.category
+    case "area":
+      aVal = areas.names.indexOf(areas.of(a))
+      bVal = areas.names.indexOf(areas.of(b))
       break
     case "trend":
       aVal = a.trend
@@ -117,15 +112,11 @@ function compareValues(a: ThemeData, b: ThemeData, column: SortColumn, order: So
 export function ThemeTableView({ themes }: ThemeTableViewProps) {
   const [sortColumn, setSortColumn] = useState<SortColumn>("relevance_score")
   const [sortOrder, setSortOrder] = useState<SortOrder | undefined>("desc")
-  const [categoryFilters, setCategoryFilters] = useState<Set<ThemeCategory>>(new Set())
+  const [areaFilters, setAreaFilters] = useState<Set<string>>(new Set())
   const [trendFilters, setTrendFilters] = useState<Set<ThemeTrend>>(new Set())
   const [expandedRow, setExpandedRow] = useState<number | null>(null)
 
-  // Distinct categories and trends from the data
-  const distinctCategories = useMemo(
-    () => [...new Set(themes.map((t) => t.category))].sort(),
-    [themes]
-  )
+  const areas = useMemo(() => themeAreas(themes), [themes])
 
   const distinctTrends = useMemo(
     () => [...new Set(themes.map((t) => t.trend))].sort(),
@@ -135,33 +126,33 @@ export function ThemeTableView({ themes }: ThemeTableViewProps) {
   // Filter themes
   const filteredThemes = useMemo(() => {
     let result = themes
-    if (categoryFilters.size > 0) {
-      result = result.filter((t) => categoryFilters.has(t.category))
+    if (areaFilters.size > 0) {
+      result = result.filter((t) => areaFilters.has(areas.of(t)))
     }
     if (trendFilters.size > 0) {
       result = result.filter((t) => trendFilters.has(t.trend))
     }
     return result
-  }, [themes, categoryFilters, trendFilters])
+  }, [themes, areas, areaFilters, trendFilters])
 
   // Sort filtered themes
   const sortedThemes = useMemo(() => {
     if (!sortOrder || !sortColumn) return filteredThemes
-    return [...filteredThemes].sort((a, b) => compareValues(a, b, sortColumn, sortOrder))
-  }, [filteredThemes, sortColumn, sortOrder])
+    return [...filteredThemes].sort((a, b) => compareValues(a, b, sortColumn, sortOrder, areas))
+  }, [filteredThemes, sortColumn, sortOrder, areas])
 
   const handleSort = useCallback((column: string, order: SortOrder | undefined) => {
     setSortColumn(column as SortColumn)
     setSortOrder(order)
   }, [])
 
-  const toggleCategoryFilter = useCallback((category: ThemeCategory) => {
-    setCategoryFilters((prev) => {
+  const toggleAreaFilter = useCallback((area: string) => {
+    setAreaFilters((prev) => {
       const next = new Set(prev)
-      if (next.has(category)) {
-        next.delete(category)
+      if (next.has(area)) {
+        next.delete(area)
       } else {
-        next.add(category)
+        next.add(area)
       }
       return next
     })
@@ -197,18 +188,18 @@ export function ThemeTableView({ themes }: ThemeTableViewProps) {
     <div className="space-y-4">
       {/* Filter chips */}
       <div className="space-y-2">
-        {/* Category filters */}
-        {distinctCategories.length > 0 && (
+        {/* Area filters */}
+        {areas.names.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-muted-foreground">Category:</span>
-            {distinctCategories.map((category) => (
+            <span className="text-sm font-medium text-muted-foreground">Area:</span>
+            {areas.names.map((area) => (
               <Badge
-                key={category}
-                variant={categoryFilters.has(category) ? "default" : "outline"}
+                key={area}
+                variant={areaFilters.has(area) ? "default" : "outline"}
                 className="cursor-pointer"
-                onClick={() => toggleCategoryFilter(category)}
+                onClick={() => toggleAreaFilter(area)}
               >
-                {CATEGORY_LABELS[category]}
+                {area}
               </Badge>
             ))}
           </div>
@@ -245,8 +236,8 @@ export function ThemeTableView({ themes }: ThemeTableViewProps) {
               onSort={handleSort}
             />
             <SortableTableHead
-              column="category"
-              label="Category"
+              column="area"
+              label="Area"
               currentSort={sortColumn}
               currentOrder={sortOrder}
               onSort={handleSort}
@@ -302,6 +293,7 @@ export function ThemeTableView({ themes }: ThemeTableViewProps) {
                 <ThemeRow
                   key={`${theme.name}-${index}`}
                   theme={theme}
+                  area={areas.of(theme)}
                   isExpanded={isExpanded}
                   onToggle={() => toggleExpanded(index)}
                 />
@@ -320,10 +312,12 @@ export function ThemeTableView({ themes }: ThemeTableViewProps) {
  */
 function ThemeRow({
   theme,
+  area,
   isExpanded,
   onToggle,
 }: {
   theme: ThemeData
+  area: string
   isExpanded: boolean
   onToggle: () => void
 }) {
@@ -342,7 +336,7 @@ function ThemeRow({
         </TableCell>
         <TableCell className="font-medium">{theme.name}</TableCell>
         <TableCell>
-          <Badge variant="secondary">{CATEGORY_LABELS[theme.category]}</Badge>
+          <Badge variant="secondary">{area}</Badge>
         </TableCell>
         <TableCell>
           <Badge variant={TREND_VARIANTS[theme.trend]}>{TREND_LABELS[theme.trend]}</Badge>

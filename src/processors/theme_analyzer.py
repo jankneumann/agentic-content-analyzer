@@ -2,7 +2,9 @@
 
 import json
 import time
+from collections.abc import Callable, Collection
 from datetime import datetime
+from typing import Any
 
 from src.config.models import ModelConfig, ModelStep, Provider, get_model_config
 from src.models.query import ResolvedContentSet
@@ -17,6 +19,7 @@ from src.processors.historical_context import HistoricalContextAnalyzer
 from src.processors.provenance import ExactContentSetLoader
 from src.services.llm_router import LLMRouter
 from src.services.prompt_service import PromptService
+from src.services.reader_themes import ReaderThemes, load_reader_themes
 from src.storage.graph_provider import GraphBackendUnavailableError
 from src.storage.graphiti_client import GraphitiClient
 from src.telemetry.decorators import observe
@@ -24,6 +27,10 @@ from src.utils.logging import get_logger
 from src.utils.summary_markdown import points_section
 
 logger = get_logger(__name__)
+
+NO_LIST = "There is no list yet. Name the themes yourself."
+_NO_THEMES = ReaderThemes()
+_CATEGORIES = frozenset(ThemeCategory)
 
 
 class ThemeAnalyzer:
@@ -41,6 +48,7 @@ class ThemeAnalyzer:
         prompt_service: PromptService | None = None,
         content_loader: ExactContentSetLoader | None = None,
         llm_router: LLMRouter | None = None,
+        reader_themes: Callable[[Collection[int]], ReaderThemes] = load_reader_themes,
     ) -> None:
         """
         Initialize theme analyzer.
@@ -50,6 +58,7 @@ class ThemeAnalyzer:
             use_large_context: If True, use large context model (Gemini Flash)
             model_override: Optional model name override
             prompt_service: Optional PromptService for configurable prompts
+            reader_themes: Gives the reader's theme list and its themes of some articles
         """
         self.use_large_context = use_large_context
 
@@ -67,6 +76,7 @@ class ThemeAnalyzer:
         self.llm_router = llm_router or LLMRouter(model_config)
         self.content_loader = content_loader or ExactContentSetLoader()
         self.prompt_service = prompt_service or PromptService()
+        self.reader_themes = reader_themes
 
         # Determine framework based on model family
         model_family = model_config.get_family(self.model)
@@ -182,6 +192,7 @@ class ThemeAnalyzer:
                 graphiti_themes=graphiti_themes,
                 max_themes=request.max_themes,
                 relevance_threshold=request.relevance_threshold,
+                reader=self.reader_themes(resolved_set.content_ids),
             )
 
             # 5. Enrich with historical context (NEW)
@@ -237,6 +248,7 @@ class ThemeAnalyzer:
         graphiti_themes: list[dict],
         max_themes: int,
         relevance_threshold: float,
+        reader: ReaderThemes = _NO_THEMES,
     ) -> list[ThemeData]:
         """
         Use LLM to extract and analyze themes from content data.
@@ -247,7 +259,7 @@ class ThemeAnalyzer:
         logger.info("Analyzing themes with LLM...")
 
         # Build context from summaries
-        summary_context = self._build_summary_context(contents, summaries)
+        summary_context = self._build_summary_context(contents, summaries, reader)
 
         # Build context from Graphiti
         graphiti_context = self._build_graphiti_context(graphiti_themes)
@@ -258,6 +270,7 @@ class ThemeAnalyzer:
             graphiti_context=graphiti_context,
             max_themes=max_themes,
             relevance_threshold=relevance_threshold,
+            theme_list=reader.as_text(),
         )
 
         # Get system prompt from configuration
@@ -315,6 +328,8 @@ class ThemeAnalyzer:
         # Sort by relevance
         themes.sort(key=lambda t: t.relevance_score, reverse=True)
 
+        themes = _use_list(themes, contents, reader)
+
         # Limit to max themes
         themes = themes[:max_themes]
 
@@ -326,6 +341,7 @@ class ThemeAnalyzer:
         self,
         contents: list[dict],
         summaries: list[dict],
+        reader: ReaderThemes = _NO_THEMES,
     ) -> str:
         """Build context string from content summaries."""
         # Build lookup map by content_id
@@ -344,6 +360,11 @@ class ThemeAnalyzer:
                 themes = summary.get("key_themes", []) or []
                 theme_tags = summary.get("theme_tags", []) or []
                 all_themes = list(dict.fromkeys(themes + theme_tags))
+                decided = ""
+                if fitting := reader.fitting.get(content_id):
+                    decided += f"Themes on the list: {', '.join(fitting)}\n\n"
+                if rejected := reader.rejected.get(content_id):
+                    decided += f"Doesn't belong to: {', '.join(rejected)}\n\n"
 
                 context_parts.append(
                     f"## {content.get('publication', 'Unknown')} - {content['title']}\n"
@@ -352,6 +373,7 @@ class ThemeAnalyzer:
                     f"Source: {content.get('source_type', 'unknown')}\n\n"
                     f"Summary: {summary['executive_summary']}\n\n"
                     f"{summary.get('points') or ''}\n\n"
+                    f"{decided}"
                     f"Key Themes: {', '.join(all_themes) if all_themes else 'None'}\n\n"
                     f"Strategic Insights:\n"
                     + "\n".join(f"- {i}" for i in (summary.get("strategic_insights") or []))
@@ -390,6 +412,7 @@ class ThemeAnalyzer:
         graphiti_context: str,
         max_themes: int,
         relevance_threshold: float,
+        theme_list: str = "",
     ) -> str:
         """Build prompt for LLM theme extraction from configurable template."""
         return self.prompt_service.render(
@@ -398,6 +421,7 @@ class ThemeAnalyzer:
             graphiti_context=graphiti_context,
             max_themes=str(max_themes),
             relevance_threshold=str(relevance_threshold),
+            theme_list=theme_list or NO_LIST,
         )
 
     def _parse_theme_response(
@@ -419,29 +443,21 @@ class ThemeAnalyzer:
             themes_json = json.loads(response_text)
 
             themes = []
+            available = {content["id"] for content in contents}
             for theme_dict in themes_json:
-                available = {content["id"]: content for content in contents}
                 requested_ids = theme_dict.get("content_ids", [])
                 content_ids = list(
                     dict.fromkeys(
                         content_id for content_id in requested_ids if content_id in available
                     )
                 )
-                selected_dates = [
-                    available[content_id]["published_date"] for content_id in content_ids
-                ]
-                fallback_date = contents[0]["published_date"] if contents else datetime.now()
-                first_date = min(selected_dates, default=fallback_date)
-                last_date = max(selected_dates, default=fallback_date)
+                category = theme_dict.get("category")
 
                 theme = ThemeData(
                     name=theme_dict["name"],
                     description=theme_dict["description"],
-                    category=ThemeCategory(theme_dict["category"]),
-                    mention_count=len(content_ids),
-                    content_ids=content_ids,
-                    first_seen=first_date,
-                    last_seen=last_date,
+                    category=ThemeCategory(category if category in _CATEGORIES else "other"),
+                    **_evidence(content_ids, contents),
                     trend=ThemeTrend(theme_dict["trend"]),
                     relevance_score=theme_dict["relevance_score"],
                     strategic_relevance=theme_dict["strategic_relevance"],
@@ -462,3 +478,50 @@ class ThemeAnalyzer:
         except Exception as e:
             logger.error(f"Error parsing theme response: {e}", exc_info=True)
             return []
+
+
+def _evidence(content_ids: list[int], contents: list[dict]) -> dict[str, Any]:
+    """The articles of a theme and what follows from them."""
+    dates = [c["published_date"] for c in contents if c["id"] in content_ids]
+    fallback = contents[0]["published_date"] if contents else datetime.now()
+    return {
+        "content_ids": content_ids,
+        "mention_count": len(content_ids),
+        "first_seen": min(dates, default=fallback),
+        "last_seen": max(dates, default=fallback),
+    }
+
+
+def _use_list(
+    themes: list[ThemeData], contents: list[dict], reader: ReaderThemes
+) -> list[ThemeData]:
+    """Give themes their name on the reader's list, and the articles that belong to them there.
+
+    Themes with the same name on the list become one. Those not on the list stay as they are.
+    """
+    used: dict[str, ThemeData] = {}
+    for theme in themes:
+        listed = reader.find(theme.name)
+        name = listed.name if listed else theme.name
+        ids = set(theme.content_ids)
+        points, related = theme.key_points, theme.related_themes
+        if same := used.get(name):
+            ids.update(same.content_ids)
+            points = list(dict.fromkeys(same.key_points + points))
+            related = same.related_themes + related
+        if listed:
+            ids.update(i for i, fitting in reader.fitting.items() if name in fitting)
+            ids.difference_update(i for i, others in reader.rejected.items() if name in others)
+            if theme.content_ids and not ids:
+                continue
+        used[name] = (same or theme).model_copy(
+            update={
+                "name": name,
+                "slug": listed and listed.slug,
+                "area": listed and listed.area,
+                "related_themes": [n for n in reader.rename(related) if n != name],
+                "key_points": points,
+                **_evidence([c["id"] for c in contents if c["id"] in ids], contents),
+            }
+        )
+    return list(used.values())

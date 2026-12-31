@@ -28,6 +28,11 @@ from src.processors.provenance import (
 )
 from src.processors.script_reviser import PodcastScriptReviser
 from src.processors.theme_analyzer import ThemeAnalyzer
+from src.services.reader_themes import ReaderThemes
+
+
+def no_list(content_ids) -> ReaderThemes:
+    return ReaderThemes()
 
 
 def _resolved_set() -> ResolvedContentSet:
@@ -175,7 +180,7 @@ async def test_theme_analyzer_consumes_exact_resolved_set() -> None:
     loader = MagicMock()
     loader.load.return_value = _loaded_items()
     router = MagicMock()
-    analyzer = ThemeAnalyzer(content_loader=loader, llm_router=router)
+    analyzer = ThemeAnalyzer(content_loader=loader, llm_router=router, reader_themes=no_list)
     analyzer._get_client = AsyncMock(return_value=None)
     analyzer._extract_themes_with_llm = AsyncMock(return_value=[])
 
@@ -206,7 +211,7 @@ async def test_theme_analyzer_preserves_snapshot_when_below_minimum() -> None:
     resolved = _resolved_set()
     loader = MagicMock()
     loader.load.return_value = _loaded_items()
-    analyzer = ThemeAnalyzer(content_loader=loader, llm_router=MagicMock())
+    analyzer = ThemeAnalyzer(content_loader=loader, llm_router=MagicMock(), reader_themes=no_list)
     analyzer._get_client = AsyncMock(return_value=None)
     analyzer._extract_themes_with_llm = AsyncMock()
 
@@ -257,7 +262,7 @@ async def test_digest_returns_exact_selection_snapshot() -> None:
     resolved = _resolved_set()
     loader = MagicMock()
     loader.load.return_value = _loaded_items()
-    creator = DigestCreator(content_loader=loader, llm_router=MagicMock())
+    creator = DigestCreator(content_loader=loader, llm_router=MagicMock(), reader_themes=no_list)
     creator._check_token_budget = AsyncMock(return_value=(False, {"content_budget": 10_000}))
     creator._generate_digest_content = AsyncMock(
         return_value={

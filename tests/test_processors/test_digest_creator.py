@@ -18,6 +18,7 @@ from src.models.summary import Summary
 from src.models.theme import ThemeAnalysisResult, ThemeCategory, ThemeData, ThemeTrend
 from src.processors.digest_creator import DigestCreator
 from src.processors.provenance import LoadedContentItem
+from src.services.reader_themes import ReaderThemes
 
 
 @pytest.fixture
@@ -264,7 +265,7 @@ async def test_create_digest_success(
             new=AsyncMock(return_value=mock_llm_response),
         ),
     ):
-        creator = DigestCreator(content_loader=loader)
+        creator = DigestCreator(content_loader=loader, reader_themes=lambda ids: ReaderThemes())
         digest = await creator.create_digest(request, resolved, themes=sample_themes)
 
     # Verify digest structure
@@ -303,7 +304,7 @@ async def test_create_digest_no_newsletters():
     resolved = _empty_selection(request)
     loader = MagicMock()
     loader.load.return_value = ()
-    creator = DigestCreator(content_loader=loader)
+    creator = DigestCreator(content_loader=loader, reader_themes=lambda ids: ReaderThemes())
     digest = await creator.create_digest(request, resolved)
 
     # Should return empty digest
@@ -365,7 +366,7 @@ async def test_create_digest_without_historical_context(sample_themes, sample_se
         mock_analyzer_class.return_value = mock_analyzer
 
         resolved, loader = sample_selection
-        creator = DigestCreator(content_loader=loader)
+        creator = DigestCreator(content_loader=loader, reader_themes=lambda ids: ReaderThemes())
         await creator.create_digest(request, resolved)
 
         mock_analyzer.analyze_themes.assert_awaited_once_with(

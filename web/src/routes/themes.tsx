@@ -32,6 +32,7 @@ import {
 } from "@/components/generation"
 import { ThemeTableView, ThemeGraphView } from "@/components/themes"
 import { formatUtcDay, parseUtc } from "@/lib/dates"
+import { themeAreas } from "@/lib/theme-areas"
 
 type ThemeView = "cards" | "table" | "graph"
 type GraphTab = "network" | "timeline"
@@ -204,7 +205,7 @@ function ThemesPage() {
           ) : hasAnalysis && displayAnalysis.themes.length > 0 ? (
             <>
               {view === "table" && (
-                <ThemeTableView themes={displayAnalysis.themes} />
+                <ThemeTableView key={displayAnalysis.id} themes={displayAnalysis.themes} />
               )}
               {view === "graph" && (
                 <ThemeGraphView
@@ -220,8 +221,8 @@ function ThemesPage() {
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <h3 className="font-medium">{theme.name}</h3>
-                          <Badge variant="outline" className="text-xs capitalize">
-                            {theme.category.replace("_", " ")}
+                          <Badge variant="outline" className="text-xs">
+                            {themeAreas(displayAnalysis.themes).of(theme)}
                           </Badge>
                           <Badge
                             variant={

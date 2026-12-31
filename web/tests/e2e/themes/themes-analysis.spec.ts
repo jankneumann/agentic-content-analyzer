@@ -60,11 +60,11 @@ test.describe("Themes Analysis Page", () => {
     await expect(themesPage.page.getByText("Large Language Models").first()).toBeVisible()
   })
 
-  test("each theme shows category badge", async ({ themesPage }) => {
+  test("each theme shows its category without a theme list", async ({ themesPage }) => {
     await themesPage.navigate()
 
-    // From createThemeData: category = "ml_ai" -> "ml ai"
-    await expect(themesPage.page.getByText("ml ai").first()).toBeVisible()
+    // From createThemeData: category = "ml_ai" -> "ML / AI"
+    await expect(themesPage.page.getByText("ML / AI").first()).toBeVisible()
   })
 
   test("each theme shows trend badge", async ({ themesPage }) => {
