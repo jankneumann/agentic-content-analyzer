@@ -5,6 +5,9 @@ import type {
   ThemeMatches,
 } from "@/lib/api/theme-matches"
 
+/** An article gets no more from the model. Then a decision can change its other themes too. */
+export const MAX_THEMES = 10
+
 export interface MatchSections {
   toCheck: MatchedArticle[]
   done: MatchedArticle[]

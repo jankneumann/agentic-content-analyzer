@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -35,6 +36,7 @@ from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex
 from src.services.theme_comparison import NEVER, THRESHOLDS_KEY, Thresholds
 from src.services.theme_judge import Theme, article_text, fit_question
+from src.services.theme_labels import ThemeLabelService
 from src.services.theme_list import ThemeListError, ThemeListService, ThemeNotFoundError
 from src.storage.database import get_db
 from src.utils.logging import get_logger
@@ -126,14 +128,20 @@ def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, list[Match
     single = [i for i, kind in types.items() if kind is ArticleType.SINGLE]
     runs = db.query(ThemeMatchRun).filter(ThemeMatchRun.content_id.in_(single)).all()
     found: dict[int, dict[int, _Judged]] = {run.content_id: {} for run in runs}
-    # The reader answered the same question there
-    answered = db.query(ThemeQuestion).filter(
-        ThemeQuestion.content_id.in_(found),
-        ThemeQuestion.topic_id.is_not(None),
-        ThemeQuestion.answer.in_(_ANSWERS),
+    # The reader answered the same question there. If its theme was merged since, the answer
+    # counts for the theme that took over.
+    answered = (
+        db.query(
+            ThemeQuestion.content_id,
+            func.coalesce(Topic.merged_into_id, Topic.id),
+            ThemeQuestion.answer,
+        )
+        .join(Topic, ThemeQuestion.topic_id == Topic.id)
+        .filter(ThemeQuestion.content_id.in_(found), ThemeQuestion.answer.in_(_ANSWERS))
+        .order_by(ThemeQuestion.answer)  # "yes" last, so that it counts more than a "no"
     )
-    for question in answered:
-        found[question.content_id][question.topic_id] = (None, _ANSWERS[question.answer])
+    for content_id, topic_id, reply in answered:
+        found[content_id][topic_id] = (None, _ANSWERS[reply])
     for row in db.query(ThemeJudgment).filter(ThemeJudgment.content_id.in_(found)):
         themes = found[row.content_id]
         _, answer = themes.get(row.topic_id, (None, None))
@@ -193,10 +201,8 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
     if not _thresholds(db):
         # The reader's answers are only a fair test of the models if they don't know what
         # a model said. Voluntary answers count in the comparison too.
-        open_questions = db.query(ThemeQuestion.content_id).filter(
-            ThemeQuestion.content_id.in_(ids), ThemeQuestion.answer.is_(None)
-        )
-        unanswered = {content_id for (content_id,) in open_questions}
+        questions = ThemeLabelService(db).questions()
+        unanswered = {question.content_id for question, _ in questions if question.answer is None}
     mentioned = _mentioned_by(db, ids)
     articles = []
     for summary, content in rows:

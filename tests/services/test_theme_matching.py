@@ -246,6 +246,25 @@ async def test_answers_to_theme_questions_count_as_decisions(db, themes):
     ]
 
 
+@pytest.mark.asyncio
+async def test_answers_stay_when_their_theme_is_merged(db, themes):
+    first, second = article(db, "First"), article(db, "Second")
+    service = ThemeListService(db)
+    robots = service.create_theme("Robots", status=TopicStatus.ACTIVE)
+    drones = service.create_theme("Drones", status=TopicStatus.ACTIVE)
+    await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9))
+    for content, theme, answer in (
+        (first, robots, "no"),
+        (second, robots, "yes"),
+        (second, drones, "no"),
+    ):
+        db.add(ThemeQuestion(content_id=content.id, topic_id=theme.id, answer=answer))
+    service.merge(robots, drones)
+    service.merge(drones, themes["Agents"])
+    assert ("Agents", 0.9, "rejected") in states(db, first)
+    assert ("Agents", 0.9, "accepted") in states(db, second)
+
+
 def test_only_approved_themes_can_be_chosen(db, themes):
     content = article(db, "Article")
     db.add(ThemeMatchRun(content_id=content.id, model="m"))
@@ -341,6 +360,10 @@ Originals by website:
     # Voluntary answers count in the comparison too
     needed.answer = "yes"
     assert state() == "hidden"
+    # Nobody can answer a question about a theme that was merged or retired
+    themes["Chips"].status = TopicStatus.ARCHIVED
+    assert state() == "matched"
+    themes["Chips"].status = TopicStatus.ACTIVE
     voluntary.answer = "no"
     assert state() == "matched"
     assert "    Themes: Agents (your choice)" in tm.overview_lines(tm.overview(db, AFTER, BEFORE))

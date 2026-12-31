@@ -28,7 +28,7 @@ import {
   type Website,
 } from "@/lib/api/theme-matches"
 import { themeOptions } from "@/lib/theme-list"
-import { groupMatches, withDecision } from "@/lib/theme-matches"
+import { fittingThemes, groupMatches, MAX_THEMES, withDecision } from "@/lib/theme-matches"
 
 export const ThemeMatchesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -75,7 +75,11 @@ function ThemeMatchesPage() {
     // One after another, so the last click on a theme is the one that stays.
     scope: { id: "theme-matches" },
     onMutate: async ({ article, themes, decision }) => {
-      if (queryClient.isFetching({ queryKey: KEY })) outdated.current = true
+      const before = queryClient
+        .getQueryData<ThemeMatches>(key)
+        ?.articles.find((each) => each.content_id === article)
+      const full = before && fittingThemes(before).length >= MAX_THEMES
+      if (full || queryClient.isFetching({ queryKey: KEY })) outdated.current = true
       await queryClient.cancelQueries({ queryKey: KEY })
       queryClient.setQueryData<ThemeMatches>(
         key, (old) => old && withDecision(old, article, themes, decision)
