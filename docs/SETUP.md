@@ -1486,6 +1486,7 @@ See [Model Configuration](MODEL_CONFIGURATION.md) for detailed model selection o
 | `BROWSER_PROFILES_DIR` (`browser_profiles_dir`) | `~/.aca/browser-profiles` | Playwright profiles of `aca auth session`; excluded from backup and sync |
 | `SUBSTACK_REQUEST_DELAY_S` (`substack_request_delay_s`) | `1.0` (0-30) | Pause between Substack post-detail requests |
 | `X_BOOKMARKS_PAGE_DELAY_S` (`x_bookmarks_page_delay_s`) | `1.0` (0-60) | Pause between X Bookmarks GraphQL pages |
+| `NEWS_ORIGINALS_PER_DAY` (`news_originals_per_day`) | `50` (0-500) | Most original articles the pipeline adds for a day of news from roundups; `0` adds none |
 | `X_BOOKMARKS_MAX_EXPANDED_LINKS` (`x_bookmarks_max_expanded_links`) | `50` (0-1000) | Most linked-article `url` operations one X bookmarks run submits when `expand_links` is on |
 
 The three cookie keys never belong in `.env` by hand: capture them (see

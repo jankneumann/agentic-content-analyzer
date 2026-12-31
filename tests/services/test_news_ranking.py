@@ -141,3 +141,14 @@ def test_websites_to_consider():
         ["Daily", "Weekly"],
         2,
     )
+
+
+def test_only_given_days_choose_and_earlier_choices_count():
+    days, _ = rank(
+        item("before", "Daily", day=1, address="a.example/1"),
+        item("left over", "Daily", day=1, address="a.example/2"),
+        item("before", "Weekly", day=2, address="b.example/1"),
+        per_day={date(2026, 12, 2): 5},
+        chosen_before={"https://a.example/1": date(2026, 12, 1)},
+    )
+    assert [chosen(day) for day in days] == [[], ["left over"]]

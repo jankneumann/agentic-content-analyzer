@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import time
+from collections import defaultdict
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from src.telemetry.decorators import observe
@@ -83,6 +85,8 @@ class DigestCreator:
         self.output_tokens: int = 0
         self.model_version: str | None = None
 
+        self.mentions: Mapping[int, list[tuple[int, str]]] = {}
+
         logger.info(f"Initialized DigestCreator with {self.model}")
 
     @observe()
@@ -92,12 +96,14 @@ class DigestCreator:
         resolved_set: ResolvedContentSet,
         *,
         themes: list[ThemeData] | None = None,
+        mentions: Mapping[int, list[tuple[int, str]]] | None = None,
     ) -> DigestData:
         """
         Create a digest for the specified time period.
 
         Args:
             request: Digest generation request
+            mentions: For original articles, the roundups and the items that mention them
 
         Returns:
             Generated digest
@@ -108,6 +114,7 @@ class DigestCreator:
         self.input_tokens = 0
         self.output_tokens = 0
         self.model_version = None
+        self.mentions = mentions or {}
         logger.info(
             f"Creating {request.digest_type.value} digest "
             f"from {request.period_start} to {request.period_end}"
@@ -795,6 +802,13 @@ Output only the JSON object, no additional text.
         # Create lookup dict for quick access by content_id
         summaries_by_id = {s.content_id: s for s in summaries if s.content_id}
 
+        names = {content["id"]: content["publication"] for content in contents}
+        originals: dict[int, dict[str, int]] = defaultdict(dict)
+        for original, items in self.mentions.items():
+            for roundup, title in items:
+                if original in names:
+                    originals[roundup][title] = original
+
         context_parts = []
 
         for content in contents:
@@ -813,7 +827,7 @@ Output only the JSON object, no additional text.
 **Executive Summary:**
 {summary.executive_summary}
 
-{points_section(summary, links=True)}
+{points_section(summary, links=True, originals=originals[content_id])}
 
 **Key Themes:** {", ".join(summary.key_themes or [])}
 
@@ -822,6 +836,10 @@ Output only the JSON object, no additional text.
 
 **Technical Details:**
 {chr(10).join(f"- {detail}" for detail in (summary.technical_details or []))}"""
+
+            roundups = {names.get(roundup) for roundup, _ in self.mentions.get(content_id, [])}
+            if named := sorted(name for name in roundups if name):
+                context += f"\n\n**Mentioned by:** {', '.join(named)}"
 
             # Add relevant links if available
             if summary.relevant_links:

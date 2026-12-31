@@ -73,6 +73,19 @@ The system SHALL recognize whether an article is a single article, an aggregator
 - **WHEN** an original isn't ready 20 minutes after the digest could be written
 - **THEN** the digest is created with the roundup's text for that item
 
+#### Scenario: Original used in the digest
+- **WHEN** an original is summarized in time
+- **THEN** the digest has it as a source, with the publications that mention it
+- **AND** the roundups' own text about that news is left out
+
+#### Scenario: Original that is a collection
+- **WHEN** an original turns out to be an aggregator
+- **THEN** its links are not followed, and the digest uses the text of the first roundup
+
+#### Scenario: Day run again
+- **WHEN** the pipeline runs again for a day that already used its daily limit
+- **THEN** no further original is chosen for that day
+
 #### Scenario: More news than the daily limit
 - **WHEN** a day's roundups have more news than may be fetched
 - **THEN** news mentioned by more publications is fetched first, then what is closest to the theme list

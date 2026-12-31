@@ -170,11 +170,18 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 - The gx-10's proxy allows HTTPS only. A plain `http` link is tried as `https`.
 - Requests carry no cookies. Following a tracking link still tells the newsletter that the subscriber clicked; that can't be avoided.
 
-**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest waits up to 20 minutes for the originals, so a slow website can't hold it up for long. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
+**Where it runs.** The pipeline has a stage between the summaries and the digest (`src/workflows/originals.py`). It needs no operation type of its own: originals are normal `url` ingestions, followed by one normal summary run, which recognizes their types first.
+
+- The digest waits at most 20 minutes in total: up to 6 for looking up links, and the last 8 are kept for summaries. The deadline is stored with the pipeline, so a restart doesn't extend it.
+- Whatever goes wrong here, the digest is written with the roundups' text. A page that can't be read doesn't raise an alert.
+- `news_originals` remembers each original, the day of news it was chosen for, and the items that mention it. The daily limit counts by that day, so catching up on missed days or running a day twice gives the same result.
+- An original fetched too late gets its summary with the next run, but is not added to a later digest.
+- A page with fewer than 100 words counts as not read.
+- Matching (`themes.match`) comes after this stage once it is built.
 
 **Digests use the originals** (the reader's decision), because a roundup no longer has a summary of its own. For an item whose original isn't ready in time, the digest uses the text of the roundup.
 
-**Date.** An original keeps its own publication date if the page states one. Lists by theme sort by the day it was first mentioned.
+**Date.** An original keeps its own publication date if the page states one that isn't after the news about it; otherwise it gets the day it was chosen for. Lists by theme sort by the day it was first mentioned.
 
 **What the reader sees.** A theme lists the original, with "mentioned by" and the issues. An issue shows its sections, each with a link to the original and its themes. The issue itself has no themes.
 

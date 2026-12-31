@@ -5,6 +5,7 @@ using the markdown utilities from Phase 3.
 """
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from src.utils.markdown import extract_relevance_scores, extract_theme_tags
@@ -19,13 +20,19 @@ def points_heading(structure: str | None) -> str:
     return _POINT_HEADINGS.get(structure or "", "Main Points")
 
 
-def point_lines(points: Any, links: bool = False) -> list[str]:
+def point_lines(
+    points: Any, links: bool = False, originals: Mapping[str, int] | None = None
+) -> list[str]:
     """The points of a summary as text, one line each. Old summaries have none.
 
     ``links`` adds the source of each news item. Such addresses can be very long.
+    ``originals`` has the articles that stand in for an item, by its title.
     """
     lines = []
     for point in points if isinstance(points, list) else []:
+        if article := (originals or {}).get(point["title"]):
+            lines.append(f"**{point['title']}** - see the original article [{article}]")
+            continue
         who = f" ({point['who']})" if point.get("who") else ""
         detail = f" - {point['detail']}" if point.get("detail") else ""
         source = f" ([source]({point['url']}))" if links and point.get("url") else ""
@@ -33,9 +40,11 @@ def point_lines(points: Any, links: bool = False) -> list[str]:
     return lines
 
 
-def points_section(summary: Any, links: bool = False) -> str:
+def points_section(
+    summary: Any, links: bool = False, originals: Mapping[str, int] | None = None
+) -> str:
     """Heading and points for a prompt, or nothing for a summary without points."""
-    lines = point_lines(getattr(summary, "points", None), links)
+    lines = point_lines(getattr(summary, "points", None), links, originals)
     if not lines:
         return ""
     return f"**{points_heading(summary.structure)}:**\n" + "\n".join(f"- {x}" for x in lines)

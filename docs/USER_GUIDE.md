@@ -654,7 +654,15 @@ aca kb compare-models --apply   # Also use the model it picks
 
 ### News from Roundups
 
-Many roundups report the same news. This report shows which news items would be read in the original, up to 50 a day, before anything is added:
+Before the pipeline writes a digest, it reads the most important news from the roundups in the original, up to 50 articles for each day:
+
+- Each original is stored as an article of its own, with its own type and summary. In the digest it replaces the roundup's short text about that news, and shows which publications mention it.
+- The digest waits up to 20 minutes for the originals. For news whose original isn't ready by then, can't be read (such as behind a paywall) or is a collection of links itself, the digest uses the roundup's text.
+- An article you already have isn't fetched again.
+- Running a day again doesn't add more than 50 articles for it.
+- `NEWS_ORIGINALS_PER_DAY` changes the limit; `0` switches this off.
+
+This report shows which news would be read, without adding anything:
 
 ```bash
 aca kb news-report --after 2026-12-10 --before 2026-12-26 > news-report.md

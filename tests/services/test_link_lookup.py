@@ -162,3 +162,29 @@ async def test_failures_are_tried_on_three_days(db_session, web):
             {"looked_up_at": datetime.now(UTC) - timedelta(days=1)}
         )
     assert len(opened) == 3
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://youtu.be/dQw4w9WgXcQ?t=3",
+        "https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ",
+        "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+    ],
+)
+def test_a_video_has_one_address(url):
+    assert article_address(url) == "https://youtube.com/watch?v=dQw4w9WgXcQ"
+
+
+@pytest.mark.asyncio
+async def test_remembers_where_www_is_needed(db_session):
+    lookups = await find_articles(
+        db_session, ["https://www.lab.example/a?utm_source=x", "https://blog.example/b"]
+    )
+    assert lookups.www == {"https://lab.example/a": "https://www.lab.example/a"}
+
+
+@pytest.mark.asyncio
+async def test_stops_when_the_time_is_over(db_session):
+    lookups = await find_articles(db_session, ["https://click.mail.example/1"], seconds=0)
+    assert (lookups.found, lookups.failed, lookups.waiting) == ({}, 0, 1)

@@ -31,6 +31,17 @@ from src.workflows.pipeline import (
     build_pipeline_ingestion_summary,
 )
 
+
+@pytest.fixture(autouse=True)
+def originals(monkeypatch):
+    """Stands in for the stage that adds original articles; adds none by default."""
+    stage = SimpleNamespace(
+        waits=AsyncMock(return_value=False), add_to=Mock(side_effect=lambda resolved, _: resolved)
+    )
+    monkeypatch.setattr("src.workflows.pipeline.OriginalsStage", lambda operations: stage)
+    return stage
+
+
 START = datetime(2026, 7, 13, tzinfo=UTC)
 END = datetime(2026, 7, 14, tzinfo=UTC)
 
@@ -263,7 +274,9 @@ def _request(*, sources: list[str] | None = None, continue_on_error: bool = True
 
 
 @pytest.mark.asyncio
-async def test_pipeline_defers_and_resumes_without_duplicate_children_or_stages() -> None:
+async def test_pipeline_defers_and_resumes_without_duplicate_children_or_stages(
+    originals: SimpleNamespace,
+) -> None:
     operations = FakeOperations()
     config = SourcesConfig(
         sources=[
@@ -357,8 +370,15 @@ async def test_pipeline_defers_and_resumes_without_duplicate_children_or_stages(
         OperationStatus.COMPLETED,
         result={"completed_ids": [31], "failed_ids": []},
     )
+    originals.waits.return_value = True
+    waiting = await workflow.execute("10", _request())
+    assert (waiting["stage"], waiting["deferred"]) == ("originals", True)
+    resolver.resolve.assert_not_called()
+
+    originals.waits.return_value = False
     third = await workflow.execute("10", _request())
     assert third["stage"] == "digest"
+    originals.add_to.assert_called_once()
     assert resolver.resolve.call_count == 1
     resolved_query = resolver.resolve.call_args.args[0]
     assert resolved_query.source_types is None

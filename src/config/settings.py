@@ -654,6 +654,9 @@ class Settings(BaseSettings):
     # source's expand_links is on; the rest keep their content_reference only.
     x_bookmarks_max_expanded_links: int = Field(default=50, ge=0, le=1000)
 
+    # Most original articles the pipeline adds for a day of news from roundups; 0 adds none
+    news_originals_per_day: int = Field(default=50, ge=0, le=500)
+
     # Substack RSS Configuration (legacy — use sources.d/ instead)
     # Comma-separated list of RSS feed URLs
     rss_feeds: str = ""

@@ -48,6 +48,7 @@ from src.models.filter_feedback_event import FilterFeedbackEvent
 from src.models.highlight import Highlight, HighlightResponse, HighlightSource, HighlightTargetKind
 from src.models.image import Image, ImageSource
 from src.models.link_destination import LinkDestination
+from src.models.news_original import NewsOriginal
 from src.models.notification import DeviceRegistration, NotificationEvent, NotificationEventType
 from src.models.obsidian_ingest import (
     OBSIDIAN_ERROR_CODES,
@@ -183,6 +184,7 @@ __all__ = [
     "RevisionTurn",
     # Notification
     "LinkDestination",
+    "NewsOriginal",
     "NotificationEvent",
     "NotificationEventType",
     "DeviceRegistration",

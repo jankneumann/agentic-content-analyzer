@@ -317,6 +317,30 @@ def test_alertable_terminal_pipeline_root_suppresses_child(
     assert classified.suppression_reason == "pipeline_root_aggregates"
 
 
+@pytest.mark.parametrize(("fetched", "routed"), [([42], False), ([41], True)])
+def test_an_original_that_cannot_be_read_is_not_an_alert(fetched: list[int], routed: bool) -> None:
+    classified = classify_terminal_event(
+        _operation_event(status="failed"),
+        PersistedTerminalSnapshot(
+            operation_type="ingestion.execute",
+            operation_status="failed",
+            pipeline_root_id=99,
+            pipeline_root_status="completed",
+            pipeline_root_result={
+                "schema_version": 2,
+                "ingestion_summary": {
+                    "outcome": "success",
+                    "sources": [],
+                    "sources_omitted": 0,
+                },
+                "originals": {"operation_ids": fetched},
+            },
+        ),
+    )
+
+    assert classified.external_routed is routed
+
+
 def test_non_ingestion_completed_operation_is_success_telemetry_only() -> None:
     classified = classify_terminal_event(
         _operation_event(),

@@ -11,8 +11,9 @@ import base64
 import binascii
 import hashlib
 import re
+import time
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
@@ -109,7 +110,9 @@ _SHORT_TEXT = 5  # Words; a longer link text is a headline that may contain such
 class Lookups:
     found: dict[str, str]  # Link to the address of its article
     failed: int
-    waiting: int  # Over the limit; the next day continues with them
+    waiting: int  # Over the limit; a later run continues with them
+    # Where to open an article whose address leaves out "www.", which some sites need
+    www: dict[str, str] = field(default_factory=dict)
 
 
 def article_address(url: str) -> str | None:
@@ -120,12 +123,22 @@ def article_address(url: str) -> str | None:
         return f"https://{shared[1].lower()}.substack.com/p/{shared[2]}"
     if post := normalize_substack_url(url):
         return post
+    if video := _video(url):
+        return f"https://youtube.com/watch?v={video}"
     try:
         parts = urlsplit(canonicalize_source_url(url, tracking_query_names=_TRACKING))
     except ObsidianClipError:
         return None
     query = f"?{parts.query}" if parts.query else ""
     return f"https://{parts.netloc.removeprefix('www.')}{parts.path.rstrip('/')}{query}"
+
+
+def _video(url: str) -> str | None:
+    if site(url) == "youtu.be":
+        return urlsplit(url).path.strip("/")
+    if site(url) in ("youtube.com", "m.youtube.com") and urlsplit(url).path == "/watch":
+        return dict(parse_qsl(urlsplit(url).query)).get("v")
+    return None
 
 
 def site(url: str) -> str:
@@ -197,12 +210,26 @@ def _unwrapped(url: str) -> str:
     return url
 
 
-async def find_articles(db: Session, urls: Iterable[str], limit: int = LOOKUPS_PER_DAY) -> Lookups:
+async def find_articles(
+    db: Session,
+    urls: Iterable[str],
+    limit: int = LOOKUPS_PER_DAY,
+    seconds: float | None = None,
+) -> Lookups:
     """The articles behind links, opening at most ``limit`` a day over all runs.
 
-    Links come first that are first in ``urls``. Commits after every few lookups.
+    Opens no more links once ``seconds`` have passed. Links come first that are first in ``urls``. Commits after every few lookups.
     """
     found: dict[str, str] = {}
+    www: dict[str, str] = {}
+
+    def add(links: Iterable[str], destination: str) -> None:
+        if may_open(destination) and (address := article_address(destination)):
+            found.update(dict.fromkeys(links, address))
+            host = urlsplit(address).netloc
+            if (urlsplit(destination).hostname or "").lower() == f"www.{host}":
+                www[address] = address.replace("https://", "https://www.", 1)
+
     hidden: dict[str, list[str]] = {}  # What has to be opened, and the links that lead there
     for url in dict.fromkeys(urls):
         inner = _unwrapped(url)
@@ -210,8 +237,8 @@ async def find_articles(db: Session, urls: Iterable[str], limit: int = LOOKUPS_P
             continue
         if is_redirect(inner):
             hidden.setdefault(inner, []).append(url)
-        elif address := article_address(inner):
-            found[url] = address
+        else:
+            add([url], inner)
 
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     known = _known(db, hidden)
@@ -224,7 +251,8 @@ async def find_articles(db: Session, urls: Iterable[str], limit: int = LOOKUPS_P
     opened_today = db.query(LinkDestination).filter(LinkDestination.looked_up_at >= today).count()
     now = waiting[: max(0, limit - opened_today)]
     destinations = {url: row.destination for url in hidden if (row := known.get(_hash(url)))}
-    destinations.update(await _look_up(db, now))
+    opened = await _look_up(db, now, seconds)
+    destinations.update(opened)
 
     failed = 0
     for url, links in hidden.items():
@@ -233,18 +261,23 @@ async def find_articles(db: Session, urls: Iterable[str], limit: int = LOOKUPS_P
         destination = destinations[url]
         if destination is None:
             failed += 1
-        elif may_open(destination) and (address := article_address(destination)):
-            found.update(dict.fromkeys(links, address))
-    return Lookups(found, failed, len(waiting) - len(now))
+        else:
+            add(links, destination)
+    return Lookups(found, failed, len(waiting) - len(opened), www)
 
 
-async def _look_up(db: Session, urls: list[str]) -> dict[str, str | None]:
+async def _look_up(
+    db: Session, urls: list[str], seconds: float | None = None
+) -> dict[str, str | None]:
     """Open the links and remember where they lead; None for those that fail."""
     destinations: dict[str, str | None] = {}
+    started = time.monotonic()
     async with httpx.AsyncClient(
         timeout=_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (compatible)"}
     ) as client:
         for start in range(0, len(urls), _BATCH):
+            if seconds is not None and time.monotonic() - started >= seconds:
+                break
             results = await _open_all(client, urls[start : start + _BATCH])
             _store(db, results)
             destinations.update(results)

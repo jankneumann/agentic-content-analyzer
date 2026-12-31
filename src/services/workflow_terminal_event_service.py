@@ -579,6 +579,7 @@ def classify_terminal_event(
                 remediation_command=remediation_command,
             ),
             snapshot,
+            operation_id=event.operation_id,
             defer_nonterminal_root=defer_nonterminal_root,
         )
     if lifecycle == "cancelled":
@@ -600,6 +601,7 @@ def classify_terminal_event(
     return _apply_pipeline_routing(
         classification,
         snapshot,
+        operation_id=event.operation_id,
         defer_nonterminal_root=defer_nonterminal_root,
     )
 
@@ -813,6 +815,7 @@ def _apply_pipeline_routing(
     classification: TerminalClassification,
     snapshot: PersistedTerminalSnapshot,
     *,
+    operation_id: int | None,
     defer_nonterminal_root: bool,
 ) -> TerminalClassification:
     if not classification.external_eligible or snapshot.pipeline_root_id is None:
@@ -842,7 +845,7 @@ def _apply_pipeline_routing(
             "zero_items",
             "failed",
             "unknown",
-        }
+        } or _fetches_original(operation_id, snapshot.pipeline_root_result)
     if not suppress:
         return classification
     return replace(
@@ -850,6 +853,15 @@ def _apply_pipeline_routing(
         external_routed=False,
         suppression_reason="pipeline_root_aggregates",
     )
+
+
+def _fetches_original(operation_id: int | None, root_result: object) -> bool:
+    """Whether the pipeline started this only to read news in the original.
+
+    Pages that can't be read are normal there, and the digest does without them.
+    """
+    originals = root_result.get("originals") if isinstance(root_result, dict) else None
+    return isinstance(originals, dict) and operation_id in originals.get("operation_ids", [])
 
 
 def _pipeline_result_outcome(result_value: object) -> WorkflowTerminalOutcome:

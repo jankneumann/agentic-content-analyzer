@@ -27,6 +27,7 @@ from src.services.content_set_resolver import ContentSetResolver
 from src.services.operation_service import OperationService
 from src.storage.database import get_db
 from src.workflows.digest import validate_digest_provenance
+from src.workflows.originals import OriginalsStage
 
 
 def aggregate_pipeline_ingestion_outcome(
@@ -130,12 +131,14 @@ class PipelineWorkflow:
         source_config_loader: Callable[[], SourcesConfig] | None = None,
         resolver: ContentSetResolver | Any | None = None,
         digest_loader: Callable[[int], Digest | Any | None] | None = None,
+        originals: OriginalsStage | Any | None = None,
     ) -> None:
         self.operations = operation_service or OperationService()
         self.registry = registry
         self.source_config_loader = source_config_loader or app_settings.get_sources_config
         self.resolver = resolver or ContentSetResolver()
         self.digest_loader = digest_loader or self._load_digest
+        self.originals = originals or OriginalsStage(self.operations)
 
     async def execute(
         self,
@@ -258,11 +261,20 @@ class PipelineWorkflow:
 
         resolved_data = checkpoint.get("resolved_set")
         if resolved_data is None:
+            if await self.originals.waits(operation_id, request, checkpoint):
+                checkpoint.update({"deferred": True, "stage": "originals"})
+                return await self._defer(
+                    operation_id,
+                    checkpoint,
+                    progress=65,
+                    message="Waiting for original articles",
+                )
             resolved = self.resolver.resolve(self._digest_query(request, checkpoint))
             resolved = self._restrict_resolved(
                 resolved,
                 self._summarized_content_ids(checkpoint),
             )
+            resolved = self.originals.add_to(resolved, request)
             checkpoint["resolved_set"] = resolved.model_dump(mode="json")
             await self.operations.attach_result(operation_id, checkpoint)
         else:
