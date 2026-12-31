@@ -149,7 +149,9 @@ def rank_days(
     all_news: list[News] = []
     by_address: dict[str, News] = {}
     days = []
-    for today in sorted(by_day):
+    # A day without roundups can still choose what is left of the days before
+    asked = per_day if isinstance(per_day, Mapping) else ()
+    for today in sorted({*by_day, *asked}):
         recent = [news for news in all_news if today - news.last_day < WINDOW]
         touched: list[News] = []
         for item, vector, value in by_day[today]:

@@ -1,5 +1,6 @@
 """When the digest waits for original articles, and that it never waits too long."""
 
+import asyncio
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -105,6 +106,20 @@ async def test_a_restart_during_the_choice_keeps_the_deadline(monkeypatch):
         await run.waits()
     run.operations.attach_result.assert_awaited_once_with("10", run.checkpoint)
     assert not await run.waits(minutes=20)
+    assert run.operations.submitted == []
+
+
+@pytest.mark.asyncio
+async def test_a_choice_that_hangs_does_not_hold_up_the_digest(monkeypatch):
+    run = Run(monkeypatch)
+
+    async def hang(*_):
+        await asyncio.sleep(60)
+
+    run.choose.side_effect = hang
+    deadline = START + originals.SUMMARIES + timedelta(milliseconds=50)
+    run.checkpoint["originals"] = {"deadline": deadline.isoformat()}
+    assert not await asyncio.wait_for(run.waits(), timeout=5)
     assert run.operations.submitted == []
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -101,9 +102,10 @@ class OriginalsStage:
             if left <= SUMMARIES:
                 return False
             with self.session_factory() as db:
-                addresses = await news_originals.choose(
-                    db, *period, self.per_day, LOOKUPS.total_seconds()
-                )
+                async with asyncio.timeout((left - SUMMARIES).total_seconds()):
+                    addresses = await news_originals.choose(
+                        db, *period, self.per_day, LOOKUPS.total_seconds()
+                    )
             state["operation_ids"] = [
                 await self._fetch(operation_id, command)
                 for address in addresses

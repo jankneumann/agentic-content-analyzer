@@ -152,3 +152,13 @@ def test_only_given_days_choose_and_earlier_choices_count():
         chosen_before={"https://a.example/1": date(2026, 12, 1)},
     )
     assert [chosen(day) for day in days] == [[], ["left over"]]
+
+
+def test_left_over_news_is_chosen_on_a_day_without_roundups():
+    days, _ = rank(
+        item("first", "Daily", day=1, address="a.example/1"),
+        item("left over", "Daily", day=1, address="a.example/2"),
+        interest={"first": 0.9},
+        per_day={date(2026, 12, 1): 1, date(2026, 12, 2): 1},
+    )
+    assert [chosen(day) for day in days] == [["first"], ["left over"]]
