@@ -24,6 +24,11 @@ case "$origin_host" in
     echo "gx10 public origin host '$origin_host' is internal; the application rejects localhost, .local and .internal" >&2; exit 1 ;;
 esac
 [[ "$PUBLIC_LANGFUSE_URL" == "$PUBLIC_ORIGIN/langfuse" ]] || { echo "gx10 public Langfuse URL must be the public origin plus /langfuse" >&2; exit 1; }
+# Optional, from the same file. The app refuses to start with a value outside this
+# range, so refuse it here, where the message names the setting.
+ORIGINALS_PER_DAY="${NEWS_ORIGINALS_PER_DAY:-}"
+[[ "$ORIGINALS_PER_DAY" =~ ^(|[0-9]|[1-9][0-9]|[1-4][0-9][0-9]|500)$ ]] || {
+  echo "NEWS_ORIGINALS_PER_DAY must be a whole number from 0 to 500: correct it in /etc/aca/gx10-public.env" >&2; exit 1; }
 # Squid bind-mounts the proxy directory itself and runs as the image user 13,
 # so that one directory is root:13 0710; everything else stays 0700 root.
 if [[ "$(id -u)" == 0 ]]; then PROXY_DIR_OWNER=(-o 0 -g 13); PROXY_DIR_MODE=0710; else PROXY_DIR_OWNER=(); PROXY_DIR_MODE=0700; fi
@@ -167,6 +172,8 @@ ALERT_PERSIST_FILE="${GX10_ALERT_PERSIST_FILE:-/etc/aca/gx10/alert.env}"
 if [[ -w "$(dirname "$ALERT_PERSIST_FILE")" ]]; then
   install -m 0600 "$ALERT_TMP" "$ALERT_PERSIST_FILE.new"; mv -f "$ALERT_PERSIST_FILE.new" "$ALERT_PERSIST_FILE"
 fi
+
+[[ -z "$ORIGINALS_PER_DAY" ]] || printf 'NEWS_ORIGINALS_PER_DAY=%s\n' "$ORIGINALS_PER_DAY" >>"$WORKER_TMP"
 
 OPERATOR_GENERATION="$(fetch "$OPERATOR_PATH" rotation_generation)"; PROXY_GENERATION="$(fetch "$PROXY_PATH" rotation_generation)"
 for generation in "$OPERATOR_GENERATION" "$PROXY_GENERATION"; do [[ "$generation" =~ ^[1-9][0-9]*$ ]] || { echo "gx10 rotation generation invalid" >&2; exit 1; }; done
