@@ -18,6 +18,7 @@ from src.models.topic import TopicStatus
 from src.services import theme_matching as tm
 from src.services.decisions import Decisions
 from src.services.settings_service import SettingsService
+from src.services.theme_candidates import ThemeIndex
 from src.services.theme_comparison import THRESHOLDS_KEY
 from src.services.theme_list import ThemeListService
 from tests.factories.content import ContentFactory
@@ -128,6 +129,24 @@ async def test_a_failed_article_is_tried_again_and_the_others_are_kept(db, theme
 
 
 @pytest.mark.asyncio
+async def test_a_failed_theme_search_does_not_stop_the_others(db, themes, monkeypatch):
+    article(db, "Bad", metadata_json={"broken": True})
+    article(db, "Good")
+    search = ThemeIndex.candidates
+
+    async def candidates(self, summary, areas):
+        if (summary.content.metadata_json or {}).get("broken"):
+            raise OSError("no embedding")
+        return await search(self, summary, areas)
+
+    monkeypatch.setattr(ThemeIndex, "candidates", candidates)
+    router = Router(Agents=0.9, Chips=0.1)
+    done = await tm.match_articles(AFTER, BEFORE, router)
+    assert done == tm.Matched(1, 1, "OSError: no embedding")
+    assert router.asked == ["Good"]
+
+
+@pytest.mark.asyncio
 async def test_a_new_summary_replaces_the_judgments(db, themes):
     content = article(db, "Article")
     await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.1))
@@ -219,12 +238,12 @@ async def test_overview(db, themes):
             )
         ]
     )
-    question = ThemeQuestion(content_id=asked.id, topic_id=themes["Agents"].id, similarity=0.5)
-    question.stands_for = 3
-    db.add(question)
+    asked_about = {"content_id": asked.id, "similarity": 0.5}
+    needed = ThemeQuestion(**asked_about, topic_id=themes["Agents"].id, stands_for=3)
+    voluntary = ThemeQuestion(**asked_about, topic_id=themes["Chips"].id)
+    db.add_all([needed, voluntary])
     db.flush()
     await tm.match_articles(AFTER, BEFORE, Router(Agents=0.9, Chips=0.4))
-    proven(db, m={"review": 0.3, "attach": 0.8})
 
     result = tm.overview(db, AFTER, BEFORE)
     assert [a["state"] for a in result["articles"]] == ["matched", "hidden"]
@@ -237,16 +256,27 @@ async def test_overview(db, themes):
         == f"""\
 [{original.id}] Original (lab.example)
     Mentioned by: Daily
-    Themes: Agents 90%
-    To check: Chips 40%
+    Themes: none
+    To check: Agents 90%, Chips 40%
 [{asked.id}] Question (Blog)
-    Hidden until you have answered its Theme Questions
+    Hidden until you have answered all its Theme Questions
 
 Originals by website:
     lab.example: 1 read, 1 not read, 0 left out
     paper.example: 0 read, 1 not read, 0 left out"""
     )
 
-    question.answer = "yes"
-    db.flush()
-    assert tm.overview(db, AFTER, BEFORE)["articles"][1]["state"] == "matched"
+    def state():
+        db.flush()
+        return tm.overview(db, AFTER, BEFORE)["articles"][1]["state"]
+
+    # Voluntary answers count in the comparison too
+    needed.answer = "yes"
+    assert state() == "hidden"
+    voluntary.answer = "no"
+    assert state() == "matched"
+
+    # Once the comparison is done, a question left open doesn't hide the article for good
+    voluntary.answer = None
+    proven(db, m={"review": 0.3, "attach": 0.8})
+    assert state() == "matched"

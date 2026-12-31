@@ -658,8 +658,8 @@ After every summary run, each new article is compared with your approved theme l
 
 - An article can have up to 10 themes, each with a probability.
 - Until `aca kb compare-models --apply` has set the thresholds, every theme that might fit is listed under "To check".
+- Until then, articles with open Theme Questions stay hidden, so that the result doesn't influence your answers. This includes the voluntary questions.
 - An article that couldn't be matched is tried again for three days.
-- Articles you still have to answer Theme Questions about stay hidden, so that the result doesn't influence your answers.
 
 For now, this command shows the result. It also matches earlier articles of the period, which sends their summaries to the matching model:
 

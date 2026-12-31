@@ -34,7 +34,6 @@ from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex
 from src.services.theme_comparison import NEVER, THRESHOLDS_KEY, Thresholds
 from src.services.theme_judge import Theme, article_text, fit_question
-from src.services.theme_labels import drawn
 from src.storage.database import get_db
 from src.utils.logging import get_logger
 
@@ -80,9 +79,7 @@ async def match_articles(
     after: datetime, before: datetime | None = None, router: LLMRouter | None = None
 ) -> Matched:
     """Match the articles summarized in a period, except those whose summary already was."""
-    articles = await _prepare(after, before)
-    if not articles:
-        return Matched(0, 0)
+    articles, errors = await _prepare(after, before)
     config = get_model_config()
     model = config.get_model_for_step(ModelStep.THEME_MATCHING)
     router = router or LLMRouter(config)
@@ -97,12 +94,17 @@ async def match_articles(
                 )
                 _store(article, reply)
             except Exception as error:
-                logger.warning("Article %s not matched", article.content_id, exc_info=True)
-                return f"{type(error).__name__}: {error}"[:300]
+                return _failure(article.content_id, error)
         return None
 
-    errors = [error for error in await asyncio.gather(*map(match, articles)) if error]
-    return Matched(len(articles) - len(errors), len(errors), errors[0] if errors else None)
+    unanswered = [error for error in await asyncio.gather(*map(match, articles)) if error]
+    errors += unanswered
+    return Matched(len(articles) - len(unanswered), len(errors), errors[0] if errors else None)
+
+
+def _failure(content_id: int, error: Exception) -> str:
+    logger.warning("Article %s not matched", content_id, exc_info=error)
+    return f"{type(error).__name__}: {error}"[:300]
 
 
 def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, ArticleThemes]:
@@ -142,14 +144,14 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
     rows = _single_articles(db, after, before)
     ids = [content.id for _, content in rows]
     themes = themes_of(db, ids)
-    # The reader's answers are only a fair test if they don't know the model's
-    unanswered = {
-        question.content_id
-        for question in db.query(ThemeQuestion).filter(
+    unanswered = set()
+    if not _thresholds(db):
+        # The reader's answers are only a fair test of the models if they don't know what
+        # a model said. Voluntary answers count in the comparison too.
+        open_questions = db.query(ThemeQuestion.content_id).filter(
             ThemeQuestion.content_id.in_(ids), ThemeQuestion.answer.is_(None)
         )
-        if drawn(question)
-    }
+        unanswered = {content_id for (content_id,) in open_questions}
     mentioned = _mentioned_by(db, ids)
     articles = []
     for _, content in rows:
@@ -186,7 +188,7 @@ def overview_lines(result: dict[str, Any]) -> list[str]:
         if article["mentioned_by"]:
             lines.append(f"    Mentioned by: {', '.join(article['mentioned_by'])}")
         if article["state"] == "hidden":
-            lines.append("    Hidden until you have answered its Theme Questions")
+            lines.append("    Hidden until you have answered all its Theme Questions")
         elif article["state"] == "open":
             lines.append("    Not matched yet")
         else:
@@ -221,8 +223,10 @@ def _single_articles(
     return [(s, content) for s, content in found if types[content.id] is ArticleType.SINGLE]
 
 
-async def _prepare(after: datetime, before: datetime | None) -> list[_Article]:
-    """The questions about each article that still has to be matched."""
+async def _prepare(after: datetime, before: datetime | None) -> tuple[list[_Article], list[str]]:
+    """The questions about each article that still has to be matched, and the errors."""
+    articles: list[_Article] = []
+    errors: list[str] = []
     with get_db() as db:
         rows = _single_articles(db, after, before)
         done = {
@@ -239,21 +243,19 @@ async def _prepare(after: datetime, before: datetime | None) -> list[_Article]:
             )
         }
         if not waiting or not themes:
-            return []
+            return articles, errors
         index = await ThemeIndex.build(db, include_proposed=False)
         labels = MailLabels.load()
-        return [
-            _Article(
-                content.id,
-                summary.id,
-                article_text(content.title, summary),
-                {
-                    str(c.topic_id): fit_question(themes[c.topic_id])
-                    for c in await index.candidates(summary, labels.areas(content.metadata_json))
-                },
-            )
-            for summary, content in waiting
-        ]
+        for summary, content in waiting:
+            try:
+                found = await index.candidates(summary, labels.areas(content.metadata_json))
+            except Exception as error:
+                errors.append(_failure(content.id, error))
+                continue
+            questions = {str(c.topic_id): fit_question(themes[c.topic_id]) for c in found}
+            text = article_text(content.title, summary)
+            articles.append(_Article(content.id, summary.id, text, questions))
+    return articles, errors
 
 
 def _store(article: _Article, reply: Decisions) -> None:

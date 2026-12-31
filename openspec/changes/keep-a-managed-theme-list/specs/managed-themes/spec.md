@@ -291,8 +291,8 @@ The system SHALL allow the matching model to be set by configuration, and the ch
 - **THEN** no theme is attached, and themes of 0.3 or more are left for the reader to check
 
 #### Scenario: Article with open theme questions
-- **WHEN** an article is matched that the reader still has theme questions about
-- **THEN** its matches are not shown until the questions are answered
+- **WHEN** an article is matched that still has open theme questions, needed or voluntary
+- **THEN** its matches are not shown until all are answered or the comparison has set thresholds
 
 #### Scenario: No clear winner
 - **WHEN** the difference between qualifying models is smaller than the labels can show

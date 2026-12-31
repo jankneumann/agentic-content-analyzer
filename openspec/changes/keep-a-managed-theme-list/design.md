@@ -89,7 +89,7 @@ These are starting values. The comparison sets the final ones.
 - At most 10 themes are attached to an article and at most 5 to a section text, the most probable first. Both are settings and upper limits, not targets.
 - Themes the reader accepted are always attached and take up places first.
 - Until the comparison has stored thresholds, no theme is attached: 0.3 or more goes to the review list.
-- Matches of an article aren't shown while the reader still has theme questions about it to answer. Knowing them would influence the answers that decide about the model.
+- Until then, matches of an article aren't shown either while any theme question about it is open, the voluntary ones included. Knowing them would influence the answers that decide about the model.
 - **Number of articles** for a theme, group or area: each article counts once.
 - **Share of attention** (trends, `ri-06`): an article is divided among its themes by `probability / sum of its attached probabilities`, so eight themes don't make it count eight times.
 
