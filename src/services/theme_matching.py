@@ -196,44 +196,60 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
     """The articles summarized in a period with their themes, and how reading originals went."""
     rows = _single_articles(db, after, before)
     ids = [content.id for _, content in rows]
-    themes = themes_of(db, ids)
-    unanswered = set()
-    if not _thresholds(db):
-        # The reader's answers are only a fair test of the models if they don't know what
-        # a model said. Voluntary answers count in the comparison too.
-        questions = ThemeLabelService(db).questions()
-        unanswered = {question.content_id for question, _ in questions if question.answer is None}
+    shown = _shown(db, ids)
     mentioned = _mentioned_by(db, ids)
-    articles = []
-    for summary, content in rows:
-        found = themes.get(content.id, [])
-        state = "matched" if content.id in themes else "open"
-        if content.id in unanswered:
-            found, state = [], "hidden"
-        articles.append(
+    return {
+        "articles": [
             {
                 "content_id": content.id,
                 "title": content.title,
                 "publication": content.publication,
                 "summary": summary.executive_summary,
                 "mentioned_by": mentioned.get(content.id, []),
-                "state": state,
-                "themes": [
-                    {
-                        "slug": match.theme.slug,
-                        "name": match.theme.name,
-                        "probability": match.probability,
-                        "state": match.state,
-                    }
-                    for match in found
-                ],
+                **shown[content.id],
             }
-        )
-    return {
-        "articles": articles,
+            for summary, content in rows
+        ],
         "websites": _websites(db, after, before),
         "compared": bool(_thresholds(db)),
     }
+
+
+def article_themes(db: Session, content_id: int) -> dict[str, Any] | None:
+    """The themes of one article. None if it is of a kind that isn't matched."""
+    if not _singles(db, _summarized(db).filter(Content.id == content_id)):
+        return None
+    return _shown(db, [content_id])[content_id]
+
+
+def _shown(db: Session, content_ids: Collection[int]) -> dict[int, dict[str, Any]]:
+    """What the reader sees of the matches of these articles."""
+    themes = themes_of(db, content_ids)
+    unanswered = set()
+    if not _thresholds(db):
+        # The reader's answers are only a fair test of the models if they don't know what
+        # a model said. Voluntary answers count in the comparison too.
+        questions = ThemeLabelService(db).questions()
+        unanswered = {question.content_id for question, _ in questions if question.answer is None}
+    shown = {}
+    for content_id in content_ids:
+        found = themes.get(content_id, [])
+        state = "matched" if content_id in themes else "open"
+        if content_id in unanswered:
+            found, state = [], "hidden"
+        shown[content_id] = {
+            "state": state,
+            "themes": [
+                {
+                    "slug": match.theme.slug,
+                    "name": match.theme.name,
+                    "probability": match.probability,
+                    "state": match.state,
+                }
+                for match in found
+            ],
+        }
+    return shown
 
 
 def overview_lines(result: dict[str, Any]) -> list[str]:
@@ -285,11 +301,17 @@ def _naive(moment: datetime) -> datetime:
 def _single_articles(
     db: Session, after: datetime, before: datetime | None
 ) -> list[tuple[Summary, Content]]:
-    rows = latest_summaries(db).filter(
-        Summary.created_at >= _naive(after), Content.status == ContentStatus.COMPLETED
-    )
+    rows = _summarized(db).filter(Summary.created_at >= _naive(after))
     if before:
         rows = rows.filter(Summary.created_at < _naive(before))
+    return _singles(db, rows)
+
+
+def _summarized(db: Session) -> Any:
+    return latest_summaries(db).filter(Content.status == ContentStatus.COMPLETED)
+
+
+def _singles(db: Session, rows: Any) -> list[tuple[Summary, Content]]:
     found = [(summary, content) for summary, content in rows.order_by(Summary.id)]
     types = ArticleTypeService(db).types(content for _, content in found)
     return [(s, content) for s, content in found if types[content.id] is ArticleType.SINGLE]

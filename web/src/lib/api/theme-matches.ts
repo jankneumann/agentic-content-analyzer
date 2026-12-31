@@ -15,17 +15,20 @@ export interface MatchedTheme {
   state: ThemeDecision | "attached" | "unsure"
 }
 
-export interface MatchedArticle {
+export interface ArticleThemes {
+  /** Hidden: it still has open theme questions */
+  state: "matched" | "open" | "hidden"
+  /** The most probable first */
+  themes: MatchedTheme[]
+}
+
+export interface MatchedArticle extends ArticleThemes {
   content_id: number
   title: string
   publication: string | null
   summary: string
   /** Publications whose roundups mention it */
   mentioned_by: string[]
-  /** Hidden: it still has open theme questions */
-  state: "matched" | "open" | "hidden"
-  /** The most probable first */
-  themes: MatchedTheme[]
 }
 
 export interface Website {
@@ -45,6 +48,8 @@ export interface ThemeMatches {
 
 export const themeMatchesApi = {
   read: (days: number) => apiClient.get<ThemeMatches>(BASE, { params: { days } }),
+  /** Null if the article has no summary or is a roundup */
+  readArticle: (id: number) => apiClient.get<ArticleThemes | null>(`${BASE}/${id}`),
   decide: (article: number, themes: string[], decision: ThemeDecision) =>
     apiClient.put(`${BASE}/${article}`, { themes, decision }),
 }

@@ -11,7 +11,7 @@ from src.api.dependencies import verify_admin_key
 from src.api.kb_routes import theme_list_errors
 from src.api.routes.article_type_routes import _period
 from src.api.routes.theme_label_routes import Id, Slug
-from src.services.theme_matching import MatchState, decide, overview
+from src.services.theme_matching import MatchState, article_themes, decide, overview
 from src.storage.database import get_db
 
 router = APIRouter(
@@ -28,14 +28,17 @@ class MatchedTheme(BaseModel):
     state: MatchState
 
 
-class MatchedArticle(BaseModel):
+class ArticleThemes(BaseModel):
+    state: Literal["matched", "open", "hidden"]  # Hidden: has open theme questions
+    themes: list[MatchedTheme]  # The most probable first
+
+
+class MatchedArticle(ArticleThemes):
     content_id: int
     title: str
     publication: str | None
     summary: str
     mentioned_by: list[str]  # Publications whose roundups mention it
-    state: Literal["matched", "open", "hidden"]  # Hidden: has open theme questions
-    themes: list[MatchedTheme]  # The most probable first
 
 
 class Website(BaseModel):
@@ -61,6 +64,14 @@ def read_matches(days: Annotated[int, Query(ge=1, le=30)] = 3) -> MatchesOut:
     """The single articles summarized in the last days."""
     with get_db() as db:
         return MatchesOut.model_validate(overview(db, *_period(days)))
+
+
+@router.get("/{content_id}", response_model=ArticleThemes | None)
+def read_article(content_id: Id) -> ArticleThemes | None:
+    """The themes of one article. Null if it has no summary or isn't a single article."""
+    with get_db() as db:
+        found = article_themes(db, content_id)
+        return ArticleThemes.model_validate(found) if found else None
 
 
 @router.put("/{content_id}", status_code=204)

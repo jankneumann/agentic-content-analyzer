@@ -29,20 +29,15 @@ describe("theme matches", () => {
   })
 
   it("shows a decision without changing the order, and adds a missing theme", () => {
-    const before = {
-      articles: [article(1, [theme("a", "attached"), theme("b", "unsure")]), article(2)],
-      websites: [],
-      compared: true,
-    }
-    const rejected = withDecision(before, 1, [theme("a", "attached")], "rejected")
-    const after = withDecision(rejected, 1, [{ slug: "c", name: "c" }], "accepted")
-    expect(after.articles[0].themes).toEqual([
+    const before = article(1, [theme("a", "attached"), theme("b", "unsure")])
+    const rejected = withDecision(before, [theme("a", "attached")], "rejected")
+    const after = withDecision(rejected, [{ slug: "c", name: "c" }], "accepted")
+    expect(after.themes).toEqual([
       theme("a", "rejected"),
       theme("b", "unsure"),
       theme("c", "accepted", null),
     ])
-    expect(fittingThemes(after.articles[0]).map((t) => t.slug)).toEqual(["c"])
-    expect(after.articles[1]).toBe(before.articles[1])
+    expect(fittingThemes(after).map((t) => t.slug)).toEqual(["c"])
   })
 
   it("says what the model thought", () => {
