@@ -7,6 +7,20 @@
  * @see Backend model: src/models/summary.py
  */
 
+/** How the article is built: one argument, several points, separate ideas, or a news roundup */
+export type SummaryStructure = "article" | "points" | "ideas" | "news"
+
+/** One point, idea or news item of an article */
+export interface SummaryPoint {
+  title: string
+  detail: string
+  /** Whose idea it is */
+  who: string | null
+  themes: string[]
+  /** The source of a news item */
+  url?: string | null
+}
+
 /**
  * Content Summary entity
  *
@@ -30,10 +44,16 @@ export interface Summary {
   source_url?: string | null
 
   /**
-   * Executive summary - 2-3 sentence high-level overview
+   * Executive summary - high-level overview of a few sentences
    * Suitable for leadership or quick scanning
    */
   executive_summary: string
+
+  /** Empty for summaries from before points existed */
+  structure?: SummaryStructure | null
+
+  /** Points, ideas or news items in the order of the article */
+  points?: SummaryPoint[]
 
   /**
    * Key themes identified in the content

@@ -586,6 +586,20 @@ View AI-generated summaries with real-time progress tracking:
 - **Stats**: Total summaries, average processing time, tokens used, models used
 - Each summary includes: executive summary, key themes, strategic insights, technical details, and actionable items
 
+A summary follows how the article is built:
+
+| Article | What the summary keeps |
+|---|---|
+| One argument or report | A short summary |
+| Several points on one subject | Every point, in the order of the article |
+| Separate ideas or predictions, often by several people | Every idea, with who said it and the reason given |
+| News roundup | Every item, with why it matters and a link to its source |
+| Newsletter with its own article and news | A summary of its own article, then every news item |
+
+A decision model recognizes news roundups before the summary is written. If it is wrong, correct the type under **Article Types** and summarize the article again.
+
+Advertising and job offers are left out, and a summary holds at most 40 entries. Older summaries don't have these entries. To get them, summarize the article again with `--force-reprocess` (see [Summarizing Content](#summarizing-content)).
+
 Click "Generate Summaries" to process all pending content.
 
 ### Theme Analysis
@@ -620,7 +634,16 @@ To add the areas Data & Knowledge, Tech Industry, and Media & Telecom to your li
 
 **Theme Questions** asks you which themes fit about 50 recent articles: about 100 yes/no questions, and 40 on which theme a name means. Several models then answer the same questions, and the one closest to your answers files articles from then on. Approve the theme list first, because the questions are about its themes.
 
+Some questions are about unlikely themes on purpose: your "no" shows which model attaches too much. What a theme covers is its definition on the **Theme List**. You can change it there.
+
 Every answer is saved at once, so you can stop and continue later, also on your phone. Once you have answered a question, the set stays as it is.
+
+Below the questions you can go further, if you like:
+
+- **Other suggested themes**: judge every theme the search suggests for the article. Say yes to those that fit, then use "No to the remaining themes". They count in the comparison once all of them are judged. For questions drawn before this existed, click "Show all suggested themes" once; your answers stay.
+- **Themes that fit, most important first**: move themes up or down, remove one, or add one the search missed. The comparison reports how often the search found your themes and how often a model agrees with your order.
+
+The models read the summary, so write new summaries for these articles first if theirs have no list of points or ideas yet. Your answers stay.
 
 When all questions are answered, run the comparison on the server. It sends the summaries of those articles to every model it compares:
 
@@ -628,6 +651,19 @@ When all questions are answered, run the comparison on the server. It sends the 
 aca kb compare-models           # Report only
 aca kb compare-models --apply   # Also use the model it picks
 ```
+
+### News from Roundups
+
+Many roundups report the same news. This report shows which news items would be read in the original, up to 50 a day, before anything is added:
+
+```bash
+aca kb news-report --after 2026-12-10 --before 2026-12-26 > news-report.md
+```
+
+- News that more publications mention comes first, then what is closest to your theme list. News that misses the cut can still be chosen for two more days.
+- Items are joined when they link to the same article or say nearly the same. The report lists the least certain pairs, so you can check this. Change the cutoff with `--same-news 0.9`.
+- It also lists websites that several publications link to and that you haven't added as a source.
+- Newsletters often hide the real address behind a tracking link. The report opens up to 300 of these a day to see where they lead, but not the article itself. The newsletter sees that as a click. Links to unsubscribe, share or log in are never opened.
 
 ### Digests
 
@@ -797,7 +833,12 @@ aca summarize run --content-id 42 --content-id 43 --wait
 
 # Force reprocessing through the durable queue
 aca summarize run --force-reprocess --wait
+
+# Write new summaries for selected articles
+aca summarize run --content-id 42 --content-id 43 --force-reprocess --wait
 ```
+
+With `--force-reprocess`, the old summary stays until the new one is stored. If the model fails, you keep the old one.
 
 ### Creating Digests
 

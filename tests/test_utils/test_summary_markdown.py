@@ -2,11 +2,13 @@
 
 import pytest
 
+from src.models.summary import Summary
 from src.utils.summary_markdown import (
     enrich_summary_data,
     extract_summary_theme_tags,
     generate_summary_markdown,
     parse_markdown_summary,
+    points_section,
 )
 
 
@@ -260,3 +262,47 @@ class TestRoundTrip:
         md = generate_summary_markdown(sample_summary_data)
         parsed = parse_markdown_summary(md)
         assert len(parsed["strategic_insights"]) == len(sample_summary_data["strategic_insights"])
+
+
+POINTS = [
+    {"title": "Agents get budgets", "detail": "They buy.", "who": "Ada, Acme", "themes": []},
+    {"title": "Voice wins", "detail": "", "who": None, "themes": ["Voice"]},
+]
+
+
+class TestPoints:
+    @pytest.mark.parametrize(
+        ("structure", "heading"),
+        [
+            ("ideas", "Ideas"),
+            ("news", "News Items"),
+            ("points", "Main Points"),
+            (None, "Main Points"),
+        ],
+    )
+    def test_points_follow_the_executive_summary(self, sample_summary_data, structure, heading):
+        md = generate_summary_markdown(
+            {**sample_summary_data, "structure": structure, "points": POINTS}
+        )
+        assert (
+            f"## {heading}\n\n- **Agents get budgets** (Ada, Acme) - They buy.\n- **Voice wins**\n"
+        ) in md
+        assert md.index("## Executive Summary") < md.index(heading) < md.index("## Key Themes")
+
+    def test_sources_are_linked_where_wanted(self, sample_summary_data):
+        points = [{"title": "New model", "url": "https://a.example/x"}]
+        news = Summary(structure="news", points=points)
+        linked = "- **New model** ([source](https://a.example/x))"
+        assert linked in generate_summary_markdown({**sample_summary_data, "points": points})
+        assert points_section(news, links=True) == f"**News Items:**\n{linked}"
+        assert points_section(news) == "**News Items:**\n- **New model**"
+
+    def test_other_sections_still_parse(self, sample_summary_data):
+        with_points = {**sample_summary_data, "structure": "ideas", "points": POINTS}
+        assert parse_markdown_summary(generate_summary_markdown(with_points)) == (
+            parse_markdown_summary(generate_summary_markdown(sample_summary_data))
+        )
+
+    def test_old_summaries_have_no_section(self, sample_summary_data):
+        assert points_section(Summary(points=None)) == ""
+        assert "Points" not in generate_summary_markdown({**sample_summary_data, "points": None})

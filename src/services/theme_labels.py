@@ -2,15 +2,20 @@
 
 Two kinds: does a theme fit an article, and which theme means the same as a
 free-text name. No model has answered any of them when the reader does.
+
+About two themes per article are drawn, some of them unlikely on purpose. The reader
+can also judge all themes the search suggests, add others and order those that fit.
 """
 
 from __future__ import annotations
 
 import random
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from src.models.article_type import ArticleType
@@ -71,10 +76,12 @@ class ThemeLabelService:
         mail_labels = MailLabels.load()
         index = await ThemeIndex.build(self.db, include_proposed=False)
         questions: list[ThemeQuestion] = []
+        suggested: list[dict[str, Any]] = []
         unknown: dict[str, tuple[int, str]] = {}
         for number, (summary, content) in enumerate(chosen):
             found = await index.candidates(summary, mail_labels.areas(content.metadata_json))
             questions += _pairs(summary.content_id, found, number, draw)
+            suggested += _suggested(summary.content_id, found)
             for name in free_text_themes(summary):
                 # A name on the list is found by looking it up, which proves nothing.
                 if (key := theme_name_key(name)) not in index.known:
@@ -88,7 +95,33 @@ class ThemeLabelService:
         self.db.query(ThemeQuestion).delete()
         self.db.add_all(questions)
         self.db.flush()
+        self._add(suggested)
         return len(questions)
+
+    async def suggest_all(self) -> int:
+        """Add all themes the search suggests to a set drawn without them. Keeps all answers."""
+        ids = [content_id for (content_id,) in self.db.query(ThemeQuestion.content_id).distinct()]
+        if not ids:
+            return 0
+        mail_labels = MailLabels.load()
+        index = await ThemeIndex.build(self.db, include_proposed=False)
+        suggested: list[dict[str, Any]] = []
+        for summary, content in latest_summaries(self.db).filter(Content.id.in_(ids)).all():
+            found = await index.candidates(summary, mail_labels.areas(content.metadata_json))
+            suggested += _suggested(content.id, found)
+        return self._add(suggested)
+
+    def _add(self, rows: list[dict[str, Any]]) -> int:
+        """Add themes to articles, except where they are asked about already."""
+        if not rows:
+            return 0
+        added = self.db.scalars(
+            insert(ThemeQuestion)
+            .values(rows)
+            .on_conflict_do_nothing(constraint="uq_theme_questions_pair")
+            .returning(ThemeQuestion.id)
+        )
+        return len(added.all())
 
     def questions(self) -> list[tuple[ThemeQuestion, Topic | None]]:
         """The questions that still make sense, each with the theme it asks about."""
@@ -114,30 +147,43 @@ class ThemeLabelService:
             by_article[question.content_id].append(
                 {
                     "id": question.id,
-                    "theme": theme and {"name": theme.name, "definition": theme.definition},
+                    "theme": theme
+                    and {"slug": theme.slug, "name": theme.name, "definition": theme.definition},
                     "name": question.name,
+                    "drawn": drawn(question),
                     "answer": question.answer,
                     "answer_theme": slugs.get(question.answer_topic_id),
                 }
             )
+        for questions in by_article.values():
+            # Drawn ones first, in their random order; the others by name. Neither
+            # may give away how likely the search thinks a theme is.
+            questions.sort(
+                key=lambda q: (not q["drawn"], "" if q["drawn"] else q["theme"]["name"].lower())
+            )
+        fitting = _fitting(question for question, _ in rows)
         articles = [
             {
                 "content_id": content.id,
                 "title": content.title,
                 "publication": content.publication,
                 "executive_summary": summary.executive_summary,
+                "structure": summary.structure,
+                "points": summary.points or [],
                 "insights": [i for i in summary.strategic_insights or [] if isinstance(i, str)],
                 "questions": by_article[content.id],
+                "fitting": [question.id for question in fitting[content.id]],
             }
             for summary, content in latest_summaries(self.db)
             .filter(Content.id.in_(by_article))
             .order_by(Content.id)
         ]
-        shown = [question for article in articles for question in article["questions"]]
+        needed = [q for article in articles for q in article["questions"] if q["drawn"]]
         return {
             "articles": articles,
-            "total": len(shown),
-            "answered": sum(question["answer"] is not None for question in shown),
+            "total": len(needed),
+            "answered": sum(question["answer"] is not None for question in needed),
+            "all_suggested": any(suggested_only(question) for question, _ in rows),
         }
 
     def answer(self, question_id: int, answer: str, theme_slug: str | None = None) -> None:
@@ -150,10 +196,42 @@ class ThemeLabelService:
         if (answer == "theme") != (theme_slug is not None):
             raise ThemeListError("Name a theme with the answer 'theme', and only then")
         theme = ThemeListService(self.db).get_theme(theme_slug) if theme_slug else None
+        if answer == question.answer == "yes":
+            return  # Keeps its place among the fitting themes
         question.answer = answer
         question.answer_topic_id = theme.id if theme else None
         question.answered_at = datetime.now(UTC)
+        question.position = None
         self.db.flush()
+
+    def add_theme(self, content_id: int, theme_slug: str) -> None:
+        """The reader names a theme that fits an article, whether it was suggested or not."""
+        self._questions_of(content_id)
+        theme = ThemeListService(self.db).get_theme(theme_slug)
+        self._add([{"content_id": content_id, "topic_id": theme.id}])
+        question = self.db.query(ThemeQuestion).filter_by(content_id=content_id, topic_id=theme.id)
+        self.answer(question.one().id, "yes")
+
+    def reject_remaining(self, content_id: int) -> None:
+        """Answer no to all themes of an article that are still open."""
+        for question in self._questions_of(content_id):
+            if question.topic_id and question.answer is None:
+                self.answer(question.id, "no")
+
+    def order(self, content_id: int, question_ids: list[int]) -> None:
+        """Store the order of the fitting themes, the most important first."""
+        fitting = {q.id: q for q in _fitting(self._questions_of(content_id))[content_id]}
+        if len(question_ids) != len(fitting) or set(question_ids) != set(fitting):
+            raise ThemeConflictError("The themes of this article have changed; reload the page")
+        for position, question_id in enumerate(question_ids):
+            fitting[question_id].position = position
+        self.db.flush()
+
+    def _questions_of(self, content_id: int) -> list[ThemeQuestion]:
+        mine = [question for question, _ in self.questions() if question.content_id == content_id]
+        if not mine:
+            raise ThemeNotFoundError("There are no questions about this article")
+        return mine
 
     def _single_articles(self, after: datetime, before: datetime) -> list[tuple[Summary, Content]]:
         rows = summarized_articles(self.db, after, before)
@@ -169,6 +247,44 @@ class ThemeLabelService:
         if not single:
             raise ThemeListError("There are no single articles in this period")
         return single
+
+
+def suggested_only(question: ThemeQuestion) -> bool:
+    """A theme the search suggests that wasn't drawn."""
+    return question.similarity is not None and question.stands_for is None
+
+
+def drawn(question: ThemeQuestion) -> bool:
+    """Whether the comparison needs an answer. The others are up to the reader."""
+    return question.name is not None or question.stands_for is not None
+
+
+def fully_judged(questions: Iterable[ThemeQuestion]) -> bool:
+    """Whether the reader judged every theme the search suggests for an article.
+
+    Until then the undrawn answers can't be used: whoever ticks only the themes that
+    fit leaves out the others, and nearly every theme would seem to fit.
+    """
+    suggested = [q for q in questions if q.similarity is not None]
+    return any(suggested_only(q) for q in suggested) and all(q.answer for q in suggested)
+
+
+def _fitting(questions: Iterable[ThemeQuestion]) -> dict[int, list[ThemeQuestion]]:
+    """The themes that fit each article: those the reader ordered, then in order of answering."""
+    fitting: dict[int, list[ThemeQuestion]] = defaultdict(list)
+    for question in questions:
+        if question.topic_id and question.answer == "yes":
+            fitting[question.content_id].append(question)
+    for mine in fitting.values():
+        mine.sort(key=lambda q: (q.position is None, q.position or 0, q.answered_at, q.id))
+    return fitting
+
+
+def _suggested(content_id: int, candidates: list[Candidate]) -> list[dict[str, Any]]:
+    return [
+        {"content_id": content_id, "topic_id": c.topic_id, "similarity": c.similarity}
+        for c in candidates
+    ]
 
 
 def _pairs(

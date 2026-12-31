@@ -4,6 +4,7 @@ import json
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -249,3 +250,25 @@ async def test_recognizing_again_keeps_the_readers_types(db):
     assert types(db, first, second) == [SINGLE, SINGLE]
     assert service.read(*PERIOD)["sure"] == {"checked": 1, "wrong": 0}
     assert Counter(service.read(*PERIOD)["model_types"]) == {"single": 2}
+
+
+@pytest.mark.asyncio
+async def test_types_are_known_before_there_is_a_summary(db):
+    news, down = (
+        ContentFactory(title=title, source_type=ContentSource.GMAIL) for title in ("news", "down")
+    )
+    video = ContentFactory(title="video", source_type=ContentSource.YOUTUBE)
+    router = Router()
+
+    await at.recognize_before_summary([news.id, down.id, video.id], router)
+    assert types(db, news, down, video) == [AGGREGATOR, None, SINGLE]
+    assert {a["title"] for a in router.asked} == {"news", "down"}  # Asked at the same time
+
+    await at.recognize_before_summary([news.id], router)
+    assert len(router.asked) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failing_check_does_not_stop_the_summaries(monkeypatch):
+    monkeypatch.setattr(at, "get_db", MagicMock(side_effect=RuntimeError("no database")))
+    await at.recognize_before_summary([1])

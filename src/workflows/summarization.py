@@ -10,6 +10,7 @@ from src.contracts.workflow_models import SummarizationRequest
 from src.models.content import ContentStatus
 from src.models.jobs import JobStatus, ResourceReference
 from src.models.query import ContentQuery
+from src.services.article_types import recognize_before_summary
 from src.services.content_query import ContentQueryService
 from src.services.operation_service import OperationService
 from src.services.relevance import without_rejected
@@ -17,6 +18,7 @@ from src.workflows.stage_observability import operation_stage
 
 ChildDispatcher = Callable[..., Awaitable[dict[str, Any]]]
 Screen = Callable[[list[int]], Awaitable[list[int]]]
+Recognize = Callable[[list[int]], Awaitable[None]]
 
 
 class SummarizationWorkflow:
@@ -29,11 +31,13 @@ class SummarizationWorkflow:
         child_dispatcher: ChildDispatcher | None = None,
         query_service: ContentQueryService | Any | None = None,
         screen: Screen | None = None,
+        recognize: Recognize | None = None,
     ) -> None:
         self.operations = operation_service or OperationService()
         self.child_dispatcher = child_dispatcher or self._dispatch_children
         self.query_service = query_service or ContentQueryService()
         self.screen = screen or without_rejected
+        self.recognize = recognize or recognize_before_summary
 
     async def execute(
         self,
@@ -75,6 +79,9 @@ class SummarizationWorkflow:
             }
             await self._attach_completion(operation_id, result)
             return result
+
+        if not already_started:
+            await self.recognize(content_ids)
 
         await self.operations.update_progress(operation_id, 10, "Dispatching summary items")
         dispatch_options: dict[str, Any] = {

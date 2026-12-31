@@ -32,6 +32,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import { SummaryPoints } from "@/components/reading/SummaryPoints"
+import { pointsHeading } from "@/lib/summary-points"
 import { ReviewPaneHeader } from "./ReviewLayout"
 import type { Summary } from "@/types"
 
@@ -86,6 +88,18 @@ export function SummaryPane({
               {summary.executive_summary}
             </p>
           </SectionWrapper>
+
+          {summary.points && summary.points.length > 0 && (
+            <CollapsibleSection
+              title={pointsHeading(summary.structure)}
+              count={summary.points.length}
+              defaultOpen
+            >
+              <div className="text-sm">
+                <SummaryPoints points={summary.points} />
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* Key Themes - Always visible */}
           {summary.key_themes.length > 0 && (

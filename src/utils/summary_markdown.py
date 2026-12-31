@@ -12,6 +12,34 @@ from src.utils.markdown import extract_relevance_scores, extract_theme_tags
 # Pre-compiled pattern for markdown links
 LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
+_POINT_HEADINGS = {"ideas": "Ideas", "news": "News Items"}
+
+
+def points_heading(structure: str | None) -> str:
+    return _POINT_HEADINGS.get(structure or "", "Main Points")
+
+
+def point_lines(points: Any, links: bool = False) -> list[str]:
+    """The points of a summary as text, one line each. Old summaries have none.
+
+    ``links`` adds the source of each news item. Such addresses can be very long.
+    """
+    lines = []
+    for point in points if isinstance(points, list) else []:
+        who = f" ({point['who']})" if point.get("who") else ""
+        detail = f" - {point['detail']}" if point.get("detail") else ""
+        source = f" ([source]({point['url']}))" if links and point.get("url") else ""
+        lines.append(f"**{point['title']}**{who}{detail}{source}")
+    return lines
+
+
+def points_section(summary: Any, links: bool = False) -> str:
+    """Heading and points for a prompt, or nothing for a summary without points."""
+    lines = point_lines(getattr(summary, "points", None), links)
+    if not lines:
+        return ""
+    return f"**{points_heading(summary.structure)}:**\n" + "\n".join(f"- {x}" for x in lines)
+
 
 def generate_summary_markdown(summary_data: dict[str, Any]) -> str:
     """Generate markdown content from summary JSON fields.
@@ -23,6 +51,7 @@ def generate_summary_markdown(summary_data: dict[str, Any]) -> str:
     Args:
         summary_data: Dictionary containing summary fields:
             - executive_summary (str)
+            - structure (str) and points (list[dict]), both optional
             - key_themes (list[str])
             - strategic_insights (list[str])
             - technical_details (list[str])
@@ -55,6 +84,12 @@ def generate_summary_markdown(summary_data: dict[str, Any]) -> str:
     if exec_summary := summary_data.get("executive_summary"):
         sections.append("## Executive Summary\n")
         sections.append(f"{exec_summary}\n")
+
+    # Points, ideas or news items
+    if lines := point_lines(summary_data.get("points"), links=True):
+        sections.append(f"## {points_heading(summary_data.get('structure'))}\n")
+        sections.extend(f"- {line}" for line in lines)
+        sections.append("")
 
     # Key Themes
     if themes := summary_data.get("key_themes"):

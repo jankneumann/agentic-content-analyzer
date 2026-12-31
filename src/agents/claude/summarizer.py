@@ -10,20 +10,23 @@ from typing import Any
 
 from src.agents.base import AgentResponse, SummarizationAgent
 from src.config.models import ModelConfig, ModelStep, Provider, ProviderConfig
+from src.models.article_type import COLLECTIONS, ArticleType
 from src.models.content import Content
 from src.services.llm_router import LLMResponse, LLMRouter
 from src.services.prompt_service import PromptService
 from src.utils.logging import get_logger
+from src.utils.numbered_links import number_links
 
 logger = get_logger(__name__)
 
 _MAX_JSON_ATTEMPTS = 2
-_MAX_OUTPUT_TOKENS = 8192
+_MAX_OUTPUT_TOKENS = 16_384  # Thinking counts too, and a collection can have 40 points
 _SHORTEN_REQUEST = (
     "**Your previous reply could not be used.** It was cut off because it reached the length "
-    "limit. Write a shorter summary: keep only the most important points, with at most 8 "
-    "entries in each list (links included) and at most two sentences per entry. Return one "
-    "complete, valid JSON object and nothing else."
+    "limit. Write a shorter summary: keep every entry of `points`, but give each a single "
+    "sentence. In the other lists keep only the most important entries, at most 8 in each "
+    "(links included) with at most two sentences per entry. Return one complete, valid JSON "
+    "object and nothing else."
 )
 
 
@@ -69,12 +72,15 @@ class LLMSummarizationAgent(SummarizationAgent):
 
         logger.info("Initialized LLMSummarizationAgent with model: %s", self.model)
 
-    def summarize_content(self, content: Content) -> AgentResponse:
+    def summarize_content(
+        self, content: Content, article_type: ArticleType | None = None
+    ) -> AgentResponse:
         """
         Summarize content using any configured LLM provider.
 
         Args:
             content: Content to summarize
+            article_type: Decides what the summary keeps; None lets the model decide
 
         Returns:
             AgentResponse with SummaryData
@@ -82,12 +88,16 @@ class LLMSummarizationAgent(SummarizationAgent):
         source_type_str = content.source_type.value if content.source_type else "unknown"
         logger.info("Summarizing content: %s (source: %s)", content.title, source_type_str)
 
-        prompt = self._create_content_prompt(content)
+        text, addresses = content.markdown_content or "", []
+        if article_type in COLLECTIONS:
+            text, addresses = number_links(text)
+        prompt = self._create_content_prompt(content, article_type, text)
         system_prompt = self.prompt_service.get_pipeline_prompt("summarization")
 
         return self._generate_summary(
             system_prompt=system_prompt,
             user_prompt=prompt,
+            addresses=addresses,
             content=content,
             source_type_str=source_type_str,
         )
@@ -127,6 +137,7 @@ class LLMSummarizationAgent(SummarizationAgent):
         user_prompt: str,
         content: Content,
         source_type_str: str,
+        addresses: list[str] | None = None,
     ) -> AgentResponse:
         """Generate a summary via LLMRouter (shared logic for both methods).
 
@@ -135,6 +146,7 @@ class LLMSummarizationAgent(SummarizationAgent):
             user_prompt: User prompt with content
             content: Content being summarized (for metadata)
             source_type_str: Source type string for logging
+            addresses: The links the model is shown by number
 
         Returns:
             AgentResponse with SummaryData
@@ -186,6 +198,7 @@ class LLMSummarizationAgent(SummarizationAgent):
             summary_data = self._validate_summary_data(
                 summary_dict,
                 content_id=content.id,
+                addresses=addresses,
             )
 
             # Add processing metadata
@@ -297,6 +310,7 @@ Please regenerate the summary incorporating this feedback.
         return self.prompt_service.render(
             "pipeline.summarization.feedback_template",
             feedback_section=feedback_section,
+            output_format=self._output_format(),
             title=content.title,
             publication=content.publication or "Unknown",
             source_type=content.source_type.value if content.source_type else "Unknown",

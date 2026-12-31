@@ -3,6 +3,7 @@
  *
  * The reader decides which themes fit an article. The answers are the measure
  * for choosing the model that does this later, so no model opinion is shown.
+ * Two themes per article are needed; judging and ordering all of them is optional.
  *
  * Route: /theme-questions
  */
@@ -16,6 +17,9 @@ import { toast } from "sonner"
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
 import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { SummaryPoints } from "@/components/reading/SummaryPoints"
+import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
+import { ArticleThemes, type ThemeOptions } from "@/components/theme-questions/ArticleThemes"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -26,7 +30,13 @@ import {
   type ThemeQuestion,
   type ThemeQuestions,
 } from "@/lib/api/theme-questions"
-import { nextOpenArticle, withAnswer } from "@/lib/theme-questions"
+import { pointsHeading } from "@/lib/summary-points"
+import {
+  nextOpenArticle,
+  withAnswer,
+  withOrder,
+  withRemainingRejected,
+} from "@/lib/theme-questions"
 
 export const ThemeQuestionsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -36,8 +46,16 @@ export const ThemeQuestionsRoute = createRoute({
 
 const KEY = ["theme-questions"]
 const DAYS = 21
+// One after another, so the last click on a question is the one that stays.
+const SCOPE = { id: "theme-questions" }
 
 type Answer = (question: ThemeQuestion, answer: ThemeAnswer, theme?: string) => void
+
+interface Change {
+  send: () => Promise<unknown>
+  /** Shows the change before the server has replied. Without it the questions are read again. */
+  show?: (old: ThemeQuestions) => ThemeQuestions
+}
 
 function ThemeQuestionsPage() {
   const queryClient = useQueryClient()
@@ -60,25 +78,38 @@ function ThemeQuestionsPage() {
     onError: (failure) => toast.error(failure.message),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   })
-  const save = useMutation({
-    mutationFn: (v: { id: number; answer: ThemeAnswer; theme?: string }) =>
-      themeQuestionsApi.answer(v.id, v.answer, v.theme),
-    // One after another, so the last click on a question is the one that stays.
-    scope: { id: "theme-questions" },
-    onMutate: async (v) => {
+  const suggestAll = useMutation({
+    mutationFn: themeQuestionsApi.suggestAll,
+    scope: SCOPE,
+    onError: (failure) => toast.error(failure.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  })
+  // Reading again before all changes are saved would undo the later ones on the page.
+  const outdated = useRef(false)
+  const { mutate: change } = useMutation({
+    mutationKey: KEY,
+    mutationFn: ({ send }: Change) => send(),
+    scope: SCOPE,
+    onMutate: async ({ show }) => {
+      if (!show || queryClient.isFetching({ queryKey: KEY })) outdated.current = true
       await queryClient.cancelQueries({ queryKey: KEY })
-      queryClient.setQueryData<ThemeQuestions>(
-        KEY,
-        (old) => old && withAnswer(old, v.id, v.answer, v.theme)
-      )
+      if (show) queryClient.setQueryData<ThemeQuestions>(KEY, (old) => old && show(old))
     },
     onError: (failure) => {
       toast.error(`The answer was not saved: ${failure.message}`)
+      outdated.current = true
+    },
+    onSettled: () => {
+      if (!outdated.current || queryClient.isMutating({ mutationKey: KEY }) > 1) return
+      outdated.current = false
       queryClient.invalidateQueries({ queryKey: KEY })
     },
   })
   const answer: Answer = (question, value, theme) =>
-    save.mutate({ id: question.id, answer: value, theme })
+    change({
+      send: () => themeQuestionsApi.answer(question.id, value, theme),
+      show: (old) => withAnswer(old, question.id, value, theme),
+    })
 
   const go = (to: number) => {
     setChosen(to)
@@ -169,6 +200,15 @@ function ThemeQuestionsPage() {
               </p>
               <h2 className="text-xl font-semibold break-words">{article.title}</h2>
               <p className="leading-relaxed whitespace-pre-wrap">{article.executive_summary}</p>
+              {article.points.length > 0 && (
+                <section className="space-y-2">
+                  <h3 className="font-semibold">{pointsHeading(article.structure)}</h3>
+                  <SummaryPoints points={article.points} showThemes={false} />
+                </section>
+              )}
+              {article.points.length > 0 && article.insights.length > 0 && (
+                <h3 className="font-semibold">What follows</h3>
+              )}
               {article.insights.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5">
                   {article.insights.map((insight, i) => (
@@ -188,13 +228,52 @@ function ThemeQuestionsPage() {
 
             <p className="text-sm">
               Say yes when a substantial part of the article is about the theme. Several themes can
-              fit; a passing mention is not enough.
+              fit; a passing mention is not enough. The questions are drawn at random, and unlikely
+              themes are among them on purpose: your no shows which model attaches too much. What a
+              theme covers is defined on the{" "}
+              <Link to="/theme-list" className="underline">theme list</Link>.
             </p>
             {/* While new questions are drawn, these can't be answered any more */}
-            <fieldset disabled={prepare.isPending} className="min-w-0 divide-y border-y">
-              {article.questions.map((question) => (
-                <Question key={question.id} question={question} themes={themes} onAnswer={answer} />
-              ))}
+            <fieldset
+              disabled={prepare.isPending || suggestAll.isPending}
+              className="min-w-0 space-y-8"
+            >
+              <div className="divide-y border-y">
+                {article.questions.filter((question) => question.drawn).map((question) => (
+                  <Question key={question.id} question={question} themes={themes} onAnswer={answer} />
+                ))}
+              </div>
+              {!data.all_suggested && (
+                <div className="space-y-2">
+                  <p className="text-sm">
+                    These are only a sample. You can also judge all themes the search suggests for
+                    each article. Your answers stay.
+                  </p>
+                  <Button variant="outline" onClick={() => suggestAll.mutate()}>
+                    {suggestAll.isPending ? "Looking for themes…" : "Show all suggested themes"}
+                  </Button>
+                </div>
+              )}
+              <ArticleThemes
+                article={article}
+                themes={themes}
+                onAnswer={answer}
+                onAdd={(theme) =>
+                  change({ send: () => themeQuestionsApi.addTheme(article.content_id, theme) })
+                }
+                onRejectRemaining={() =>
+                  change({
+                    send: () => themeQuestionsApi.rejectRemaining(article.content_id),
+                    show: (old) => withRemainingRejected(old, article.content_id),
+                  })
+                }
+                onOrder={(questions) =>
+                  change({
+                    send: () => themeQuestionsApi.order(article.content_id, questions),
+                    show: (old) => withOrder(old, article.content_id, questions),
+                  })
+                }
+              />
             </fieldset>
 
             <div className="flex items-center justify-between gap-2">
@@ -221,8 +300,6 @@ function ThemeQuestionsPage() {
   )
 }
 
-type ThemeOptions = { label: string; options: { value: string; label: string }[] }[]
-
 const hasApproved = (themes: ThemeOptions) => themes.some((group) => group.options.length > 0)
 
 interface QuestionProps {
@@ -232,9 +309,6 @@ interface QuestionProps {
 }
 
 function Question({ question, themes, onAnswer }: QuestionProps) {
-  const choices: [ThemeAnswer, string][] = question.theme
-    ? [["yes", "Yes"], ["no", "No"], ["unsure", "Not sure"]]
-    : [["none", "No theme fits"], ["unsure", "Not sure"]]
   const title = question.theme
     ? `Is a substantial part about “${question.theme.name}”?`
     : `Which theme does “${question.name}” mean?`
@@ -253,18 +327,7 @@ function Question({ question, themes, onAnswer }: QuestionProps) {
           groups={themes}
         />
       )}
-      <div className="flex flex-wrap gap-2">
-        {choices.map(([value, label]) => (
-          <Button
-            key={value}
-            variant={question.answer === value ? "default" : "outline"}
-            aria-pressed={question.answer === value}
-            onClick={() => onAnswer(question, value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <AnswerButtons question={question} onAnswer={onAnswer} />
     </div>
   )
 }

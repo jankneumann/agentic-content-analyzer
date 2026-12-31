@@ -259,3 +259,75 @@ async def test_prepared_questions_can_be_compared(db, answered):
     result = await tc.compare_models(["good"], router=Router())
     assert result["search"] == {"near_the_name": 1, "near_the_article": 1}
     assert result["models"][1]["loss"] == 0
+
+
+@pytest.mark.asyncio
+async def test_other_themes_count_once_all_are_judged(db, answered):
+    """Whoever ticks only what fits must not make it look as if nearly everything did."""
+    agents, chips, robots = answered
+    first = db.query(ThemeQuestion).filter_by(topic_id=agents.id, answer="yes").first()
+    labels = ThemeLabelService(db)
+    await labels.suggest_all()
+    extra = db.query(ThemeQuestion).filter_by(content_id=first.content_id, topic_id=robots.id).one()
+    db.expire_all()
+    labels.answer(extra.id, "yes")
+    before = await tc.load_dataset(db)
+    assert len(before.pairs) == 59 + 1  # Complete: its three themes are all answered
+    assert [p.weight for p in before.pairs if p.content_id == first.content_id] == [1, 1]
+
+    db.query(ThemeQuestion).filter_by(content_id=first.content_id, topic_id=chips.id).update(
+        {"answer": "yes"}
+    )
+    db.expire_all()
+    other = (
+        db.query(ThemeQuestion)
+        .filter(ThemeQuestion.stands_for.is_(None), ThemeQuestion.topic_id.isnot(None))
+        .filter(ThemeQuestion.answer.is_(None))
+        .count()
+    )
+    assert other == 29  # Still open, and no reason to refuse the comparison
+    data = await tc.load_dataset(db)
+    assert {p.weight for p in data.pairs if p.content_id != first.content_id} == {3}
+    assert data.found == [True] * 3
+
+
+@pytest.mark.asyncio
+async def test_a_theme_only_the_reader_found_is_a_miss_of_the_search(db, answered, monkeypatch):
+    agents, *_ = answered
+    row = db.query(ThemeQuestion).filter_by(topic_id=agents.id, answer="yes").first()
+    labels = ThemeLabelService(db)
+    await labels.suggest_all()
+    missed = ThemeListService(db).create_theme("Missed", status=TopicStatus.ACTIVE)
+    db.flush()
+    labels.add_theme(row.content_id, missed.slug)
+    labels.reject_remaining(row.content_id)
+
+    real = tc.ThemeIndex.search
+
+    async def search(self, *args):
+        found = await real(self, *args)
+        found.candidates[:] = [c for c in found.candidates if c.topic_id != missed.id]
+        return found
+
+    monkeypatch.setattr(tc.ThemeIndex, "search", search)
+    router = Router()
+    result = await tc.compare_models(["good"], router=router)
+    assert (result["fitting_themes"], result["fitting_themes_found"]) == (2, 0.5)
+    fit = [q for _, _, asked in router.asked for q in asked.values() if "substantial part" in q]
+    assert fit and not any("Missed" in question for question in fit)
+    assert "it found 50% of the 2 themes" in "\n".join(tc.report_lines(result))
+
+
+def test_order():
+    said = {"a": 0.9, "b": 0.5, "c": 0.7}
+    assert tc._order_right(said, [["a", "b", "c"], ["c", "unknown"]]) == pytest.approx(2 / 3)
+    assert tc._order_right(said, [["a"], []]) is None
+
+
+def test_models_read_the_points_of_an_article(db_session):
+    summary = SummaryFactory(
+        content=ContentFactory(),
+        points=[{"title": "Voice wins", "detail": "It is faster.", "who": "Ada", "themes": []}],
+    )
+    read = json.loads(tc.article_text("Ideas for 2027", summary))
+    assert read["points"] == ["**Voice wins** (Ada) - It is faster."]

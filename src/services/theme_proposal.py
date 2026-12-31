@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-import numpy as np
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -19,6 +18,7 @@ from src.models.summary import Summary
 from src.models.topic import TopicStatus, theme_name_key
 from src.services.llm_router import LLMRouter
 from src.services.prompt_service import PromptService
+from src.services.theme_candidates import embed_texts
 from src.services.theme_list import ThemeListService
 from src.storage.database import get_db
 from src.utils.logging import get_logger
@@ -105,15 +105,7 @@ def collect_names(db: Session, after: datetime, before: datetime) -> list[Cluste
 
 async def group_close_names(entries: list[Cluster]) -> list[Cluster]:
     """Join entries whose names are close in meaning, most frequent first."""
-    from src.services.embedding import get_embedding_provider
-
-    if not entries:
-        return []
-    vectors = np.asarray(
-        await get_embedding_provider().embed_batch([e.label for e in entries]), dtype=float
-    )
-    lengths = np.linalg.norm(vectors, axis=1, keepdims=True)
-    vectors = vectors / np.where(lengths == 0, 1, lengths)
+    vectors = await embed_texts([entry.label for entry in entries])
     clusters: list[Cluster] = []
     centres: list[int] = []
     for i, entry in enumerate(entries):

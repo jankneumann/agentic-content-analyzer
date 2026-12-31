@@ -128,9 +128,9 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 | yes | no | `aggregator` | Its sections or their originals |
 | yes | yes | `mixed` | Its own article, and its sections or their originals |
 
-- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
+- The model step is `article_type`, through the same `LLMRouter.decide`. It runs before each summary (section 12) and before the model comparison, so it starts with a provider already in use: GPT-6 Luna through the Decisions API.
 - An answer of 0.5 or more counts as yes. The reader can correct one issue or set "always" for a publication; both win over the model. The issue wins over the publication.
-- Until `themes.match` exists, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types with the full article at hand, and sees the errors per publication. 30 are drawn weighted by how close the model's answers are to 50%, 10 from the rest across all types. Errors are shown apart for sure (80% or more) and unsure answers, because the sample holds more unclear articles than there are.
+- For articles summarized before, the page **Article Types** starts the recognition, 24 articles per request until none is open. There the reader also checks 40 types with the full article at hand, and sees the errors per publication. 30 are drawn weighted by how close the model's answers are to 50%, 10 from the rest across all types. Errors are shown apart for sure (80% or more) and unsure answers, because the sample holds more unclear articles than there are.
 - Theme questions can't be drawn while more than 10% of the articles have no type.
 - Papers, videos, podcasts and single posts are `single` without a question.
 - An email that only teases one article behind a link is `single` for now. The run counts them, so they can be handled later if there are many.
@@ -150,21 +150,29 @@ A newsletter that collects news has no single theme. Matching the whole issue gi
 - If the original can't be read (paywall, dead link, over the limit) or there is no link, the section text stays and is marked "original not read".
 - If the original is an aggregator itself, it is not split; the section text stays.
 - An original dropped by the ingestion filter drops its sections too.
-- Different articles about the same event stay separate here. Bringing them together is the job of stories (`ri-03`).
+- Of different articles about the same news, one is fetched: from the website the news is about, otherwise the one linked most often. Bringing articles together everywhere is the job of stories (`ri-03`).
 
-**Daily limit.** `theme_matching.max_originals_per_day` and a limit per website bound the fetches. Originals mentioned by the most publications come first. The value is set after measuring the December issues; until then nothing is fetched.
+**Which originals (`news_ranking.py`).** At most 50 a day, set by the reader.
+
+- Items are joined when they lead to the same address, or when their title and text are similar enough (0.85). That value is not measured yet; the report lists the pairs on both sides of it for the reader to check.
+- News mentioned by more publications comes first. Repeats in one publication count once. Ties go to the news closest to a theme on the list.
+- News that misses the cut stays a candidate for two more days, so another mention can move it up.
+- This is a count, not a graph algorithm: links are followed one level deep only, and `content_references` in PostgreSQL holds what is needed. The graph database only knows links whose target is stored, so it can't show what is missing.
+- `aca kb news-report` shows the choice for past days without fetching an article. The same functions choose the originals later.
+
+**Where links lead (`link_lookup.py`).** Newsletters wrap links in tracking addresses. Some contain the real address; the others are opened, at most 300 a day, reading only the redirect and not the article. `link_destinations` remembers the result under a hash of the link, because the link identifies the subscriber. Failures are tried on three days.
 
 **Which links are opened.**
 
 - Only the main link of a section. Never opened: addresses in the `List-Unsubscribe` header, and addresses or link texts for unsubscribing, preferences, referral, sharing and login. This is a list in code and doesn't depend on the model.
 - Feeds, playlists and media files are skipped, with the rule the X bookmarks already use (`expansion_skip_reason`).
-- `validate_url` refuses private addresses but lets 100.64.0.0/10 through, the range Tailscale uses. The gx-10's proxy blocks it, the code doesn't. It is changed to allow public addresses only.
+- `validate_url` allows public addresses only. It used to let 100.64.0.0/10 through, the range Tailscale uses.
 - The gx-10's proxy allows HTTPS only. A plain `http` link is tried as `https`.
 - Requests carry no cookies. Following a tracking link still tells the newsletter that the subscriber clicked; that can't be avoided.
 
-**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest doesn't wait for it, so a slow website can't delay the digest. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
+**Where it runs.** One new operation type, `themes.match`, submitted by the daily pipeline after summarization. The digest waits up to 20 minutes for the originals, so a slow website can't hold it up for long. It recognizes types, splits, matches, submits the originals as normal `url` ingestions and then their summaries, waits for them the way `pipeline.run` waits for its parts, and matches them. Anything unfinished is picked up by the next run. Running it twice for the same day changes nothing.
 
-**Digests stay as they are** until stories (`ri-03`) are built. Originals fetched here don't enter the digest: it uses only what the pipeline's own sources brought in. So nothing is reported twice, and nothing in the digest depends on fetching.
+**Digests use the originals** (the reader's decision), because a roundup no longer has a summary of its own. For an item whose original isn't ready in time, the digest uses the text of the roundup.
 
 **Date.** An original keeps its own publication date if the page states one. Lists by theme sort by the day it was first mentioned.
 
@@ -201,6 +209,23 @@ The reader sorts newsletters with Gmail labels. Each label is one Gmail source, 
 - `aca kb propose-areas` proposes the areas Data & Knowledge, Tech Industry, and Media & Telecom. Names already in use, also by retired themes, are skipped. Nothing counts until the reader approves it.
 
 The older ingestion filter stays off. It compares articles with a description of interests, separately from the theme list, and rejects whole issues for words such as "sponsored content".
+
+### 12. Summaries follow how the article is built
+
+One prompt asked for two or three sentences and about three themes, whatever the article. An article with 25 predictions by different people lost most of them, and the models that match themes read only the summary.
+
+- The decision model recognizes the article type (section 9) first, for the whole batch, before any summary is written. If it fails, the articles are summarized without a type.
+- `single`: the summary model names the structure: `article` (one argument), `points` (one subject, several points) or `ideas` (separate ideas, often by several people). It then lists the points or ideas with title, detail, who said it and one or two themes, at most 40.
+- `aggregator`: not summarized as one text. The summary holds the items, one entry each, and one or two sentences on what they are about.
+- `mixed`: the summary is about the issue's own article; the entries are its news items.
+- A collection of ideas has the type `single`, because its items don't point to a source elsewhere.
+- In collections, links are shown to the summary model by number, and code puts the stored address back. So the model can't invent a link, and long tracking addresses don't fill its input. These links are what following them to the originals (section 9, stage 2) starts from.
+- A type the reader corrects later counts for the next summary of that article. The stored summary stays until it is written again.
+- The summary lists up to eight themes for a collection, but only those a substantial part is about, the same rule as for matching. The themes of a single entry aren't searched or attached: one idea in 25 is a passing mention. They are stored, so they can serve later if ideas should be matched on their own.
+- The page Theme Questions shows the points without their themes, so that the summary model doesn't steer the reader's answers.
+- The points are part of what the matching models read. Thresholds measured on older summaries don't hold, so the articles of the questions are summarized again before the comparison.
+- Summaries from before have neither field and stay as they are.
+- A forced rerun used to delete the summary first, so a failing model left the article with none. It now replaces the summary in the transaction that stores the new one.
 
 ## Starting list
 
@@ -265,6 +290,10 @@ The reader answers about 100 article-theme pairs with yes, no or not sure, on th
 - Likely themes are drawn more often than they occur. Each pair stores how many candidates it stands for, so the report can weight it.
 - "Not sure" answers are left out of the measures.
 - Questions are drawn from single articles only. A set drawn before articles had a type is drawn again, which is possible as long as none is answered. "Not sure" for every aggregator would leave too few fitting pairs for the 5% rule.
+- The page also lists the other suggested themes, by name, so that the order gives nothing away. Judging them is optional. The reader can add a theme the search missed, and order the themes that fit.
+- Undrawn answers count only when all suggested themes of an article are judged; then each pair stands for itself. Whoever ticks only what fits leaves out the others, and nearly every theme would seem to fit.
+- A theme only the reader found counts as a miss of the search, not of a model, because no model would get to see it.
+- The report says how often a model's probabilities agree with the reader's order. This tests whether a probability can serve as a weight (section 4). It doesn't take part in the decision rule, which stays as fixed on 27 December.
 - 40 pairs on section texts are a second set, labelled later (section 9, stage 1). They check the thresholds and don't choose the model.
 - Questions can be drawn again only while none is answered. If a theme is merged or removed, its pairs are dropped, because the definition they were judged by is gone.
 

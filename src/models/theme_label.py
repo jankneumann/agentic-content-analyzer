@@ -17,7 +17,18 @@ from src.models.base import Base
 
 
 class ThemeQuestion(Base):  # type: ignore[valid-type, misc]
-    """Does a theme (``topic_id``) fit the article, or which theme does a ``name`` mean?"""
+    """Does a theme (``topic_id``) fit the article, or which theme does a ``name`` mean?
+
+    A theme is asked about for one of three reasons, told apart by two columns:
+
+    ============================  ============  ==============
+    Reason                        similarity    stands_for
+    ============================  ============  ==============
+    Drawn for the reader          set           set
+    Also suggested by the search  set           empty
+    Added by the reader           empty         empty
+    ============================  ============  ==============
+    """
 
     __tablename__ = "theme_questions"
     __table_args__ = (
@@ -40,4 +51,6 @@ class ThemeQuestion(Base):  # type: ignore[valid-type, misc]
     answer = Column(String(10), nullable=True)  # yes, no, theme, none or unsure
     answer_topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=True)
     answered_at = Column(DateTime, nullable=True)
+    # Importance of a fitting theme for the article, 0 first; empty until the reader orders them
+    position = Column(Integer, nullable=True)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC))

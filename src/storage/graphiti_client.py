@@ -24,6 +24,7 @@ from src.storage.graph_provider import (
     get_graph_provider,
 )
 from src.utils.logging import get_logger
+from src.utils.summary_markdown import points_section
 from src.workflows.stage_observability import operation_stage
 
 if TYPE_CHECKING:
@@ -174,6 +175,9 @@ class GraphitiClient:
             summary.executive_summary or "",
             "",
         ]
+
+        if points := points_section(summary):
+            sections.extend([points, ""])
 
         if summary.key_themes:
             sections.extend(["## Key Themes", ""])

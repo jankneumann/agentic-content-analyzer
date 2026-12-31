@@ -82,6 +82,8 @@ def migrate_summary(
     summary_dict = {
         "executive_summary": summary.executive_summary,
         "key_themes": summary.key_themes or [],
+        "structure": summary.structure,
+        "points": summary.points,
         "strategic_insights": summary.strategic_insights or [],
         "technical_details": summary.technical_details or [],
         "actionable_items": summary.actionable_items or [],

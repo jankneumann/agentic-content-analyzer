@@ -22,8 +22,12 @@ Each numbered part is one pull request, except part 3.
 - [x] 2.5b New question wording ("a substantial part") for models and page; draw questions from single articles only; button to draw them again (depends on 2.5a)
 - [x] 2.5d Migration `content_relevance` and `publication_relevance`; step `relevance`; leave out rejected and non-English articles before summarizing; page Publications (depends on 2.5a)
 - [x] 2.5e Gmail labels: import all enabled labels, note them on emails, use their areas, article type and relevance rule; settings on the page Publications; `aca kb propose-areas` (depends on 2.5d)
+- [x] 2.5f Show all suggested themes on the page Theme Questions; add missing ones and order those that fit; migration `theme_questions.position`; the report measures search misses and the order (depends on 2.5b)
+- [x] 2.5g Summaries follow how the article is built: migration `summaries.structure` and `summaries.points`, new summary prompt, points on the pages and in the models' input; a forced rerun keeps the old summary until the new one is stored (depends on 2.5f)
+- [x] 2.5i Recognize the article type before the summary and let it decide what the summary keeps; items of news collections link to their sources (depends on 2.5g)
+- [ ] 2.5h Summarize the articles of the theme questions again on the gx-10, before the report (depends on 2.5g)
 - [ ] 2.5c Reader checks 40 types, draws the questions again on the gx-10 and labels about 100 pairs and 40 names (depends on 2.5b)
-- [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5c) with the measures, candidate search measured on its own, and the decision by the fixed rule
+- [ ] 2.6 Report (`aca kb compare-models`, built; the decision follows 2.5c and 2.5h) with the measures, candidate search measured on its own, and the decision by the fixed rule
 
 ## 3. Matching in the daily run
 
@@ -32,7 +36,7 @@ Three pull requests, each useful on its own.
 ### 3a. Single articles
 
 - [ ] 3.1 Migration `theme_judgments`, `theme_match_runs`; merge rule; split (depends on 2.6)
-- [ ] 3.2 Operation type `themes.match`, submitted by the pipeline after summarization without holding up the digest; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
+- [ ] 3.2 Operation type `themes.match`, submitted by the pipeline after summarization; one transaction per article, retry in the next run; a second run changes nothing (depends on 3.1)
 - [ ] 3.3 Read matches with thresholds and limits; accept and reject on the article; review list (depends on 3.2)
 - [ ] 3.4 Proposals: other-publication rule, suggested group, expiry, no duplicates within a run (depends on 3.2)
 - [ ] 3.5 Theme analysis and digests use the names on the list, and areas replace the fixed `category` values (depends on 3.2)
@@ -47,10 +51,11 @@ Three pull requests, each useful on its own.
 
 ### 3c. Originals
 
-- [ ] 3.11 `validate_url` allows public addresses only (own small pull request, can come first)
-- [ ] 3.12 Resolve section links: redirects, tracking parameters, canonical address, links never opened, `http` as `https` (depends on 3.8, 3.11)
-- [ ] 3.13 Read-only count for the issues since 10 December: sections, distinct originals per day, already stored; reader sets the daily limit (depends on 3.12)
-- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website (depends on 3.13)
+- [x] 3.11 `validate_url` allows public addresses only
+- [x] 3.12 Resolve the links of roundup items: redirects, tracking parameters, links never opened, `http` as `https`, 300 lookups a day (depends on 2.5i, 3.11)
+- [x] 3.13 Join items about the same news and rank them; read-only report `aca kb news-report` (depends on 3.12)
+- [ ] 3.13b Reader checks the report for the issues since 10 December: joined pairs, order, daily limit of 50 (depends on 3.13)
+- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website; the digest uses them and waits up to 20 minutes (depends on 3.13b)
 - [ ] 3.15 "Mentioned by" on originals and "original not read" on sections; checked in the running app (depends on 3.14)
 - [ ] 3.16 CLI and MCP tools on top of the API (depends on 3.15)
 

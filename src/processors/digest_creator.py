@@ -31,6 +31,7 @@ from src.utils.digest_markdown import (
     generate_digest_markdown,
 )
 from src.utils.logging import get_logger
+from src.utils.summary_markdown import points_section
 from src.utils.token_counter import TokenCounter
 
 logger = get_logger(__name__)
@@ -811,6 +812,8 @@ Output only the JSON object, no additional text.
 
 **Executive Summary:**
 {summary.executive_summary}
+
+{points_section(summary, links=True)}
 
 **Key Themes:** {", ".join(summary.key_themes or [])}
 

@@ -76,7 +76,7 @@ class ThemeIndex:
         entries += [(a.topic_id, a.name) for a in aliases]
         return cls(
             [topic_id for topic_id, _ in entries],
-            await _embed([text for _, text in entries]),
+            await embed_texts([text for _, text in entries]),
             {a.name_key: a.topic_id for a in aliases},
             {t.id: theme_name_key(t.area) for t in themes if t.area},
         )
@@ -95,7 +95,7 @@ class ThemeIndex:
         if not self._topic_ids:
             return Found([], {name: [] for name in names})
         texts = [*names, summary.executive_summary or ""]
-        similarity = await _embed(texts) @ self._vectors.T
+        similarity = await embed_texts(texts) @ self._vectors.T
         nearest = [self._nearest(row) for row in similarity]
         for name, found in zip(names, nearest, strict=False):
             if topic_id := self.known.get(theme_name_key(name)):
@@ -122,6 +122,12 @@ class ThemeIndex:
         """Up to 20 themes, the most similar first. Themes named outright come before all others."""
         return (await self.search(summary, areas=areas)).candidates
 
+    def closeness(self, vectors: Any) -> Any:
+        """For each row, its similarity to the theme it is closest to; 0 without a list."""
+        if not self._topic_ids or not len(vectors):
+            return np.zeros(len(vectors))
+        return (vectors @ self._vectors.T).max(axis=1)
+
     def _nearest(self, similarity: Any, areas: Collection[str] | None = None) -> dict[int, float]:
         nearest: dict[int, float] = {}
         for i in np.argsort(-similarity, kind="stable"):
@@ -138,7 +144,7 @@ def _ranked(similarity: dict[int, float]) -> list[Candidate]:
     return [Candidate(topic_id, value) for topic_id, value in ranked]
 
 
-async def _embed(texts: list[str]) -> Any:
+async def embed_texts(texts: list[str]) -> Any:
     """Embed texts as rows of length one, so that a product is the similarity."""
     from src.services.embedding import get_embedding_provider
 

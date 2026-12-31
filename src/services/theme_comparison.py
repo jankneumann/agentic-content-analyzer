@@ -7,6 +7,7 @@ The rule that picks the model was fixed before the reader answered anything; see
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import random
 import statistics
@@ -26,7 +27,7 @@ from src.services.mail_labels import MailLabels
 from src.services.settings_service import SettingsService
 from src.services.theme_candidates import ThemeIndex, free_text_themes
 from src.services.theme_judge import Theme, article_text, batches, fit_question, same_question
-from src.services.theme_labels import ThemeLabelService
+from src.services.theme_labels import ThemeLabelService, drawn, fully_judged
 from src.storage.database import get_db
 
 THRESHOLDS_KEY = "theme_matching.thresholds"
@@ -83,6 +84,10 @@ class Dataset:
     pairs: list[Pair]
     names: list[NameLabel]
     similarity: dict[str, float]
+    # Of the articles the reader judged completely: whether the search found each fitting theme
+    found: list[bool] = field(default_factory=list)
+    # The questions about the fitting themes of an article, the most important first
+    orders: list[list[str]] = field(default_factory=list)
 
 
 @dataclass
@@ -146,6 +151,8 @@ async def compare_models(
             ),
             "near_the_article": _share(sum(n.is_candidate for n in nearby), nearby),
         },
+        "fitting_themes": len(data.found),
+        "fitting_themes_found": _share(sum(data.found), data.found),
         "models": reports,
         "skipped": skipped,
         "pick": pick,
@@ -164,7 +171,7 @@ async def load_dataset(db: Session) -> Dataset:
     rows = labels.questions()
     if not rows:
         raise ThemeComparisonError("Prepare and answer the questions under Theme Questions first")
-    if still_open := sum(question.answer is None for question, _ in rows):
+    if still_open := sum(question.answer is None and drawn(question) for question, _ in rows):
         raise ThemeComparisonError(f"{still_open} questions under Theme Questions are still open")
 
     themes = {
@@ -184,9 +191,15 @@ async def load_dataset(db: Session) -> Dataset:
         found = await index.search(summary, names, mail_labels.areas(content.metadata_json))
 
         fit = {c.topic_id: c.similarity for c in found.candidates}
-        for question in mine:
-            if question.topic_id:  # Keep it, even if the search finds other themes by now
-                fit.setdefault(question.topic_id, question.similarity or 0.0)
+        complete = fully_judged(mine)
+        if complete:
+            data.found += [q.topic_id in fit for q in mine if q.topic_id and q.answer == "yes"]
+        # A theme only the reader found is a miss of the search. No model gets to see it.
+        judged = [
+            q for q in mine if q.topic_id and q.similarity is not None and (complete or drawn(q))
+        ]
+        for question in judged:  # Keep it, even if the search finds other themes by now
+            fit.setdefault(question.topic_id, question.similarity)
         questions = {}
         for topic_id, similarity in fit.items():
             key = f"{content.id}-{topic_id}"
@@ -202,15 +215,16 @@ async def load_dataset(db: Session) -> Dataset:
                 near[name][key] = candidate.topic_id
         data.articles.append(Article(article_text(content.title, summary), questions))
 
-        for question in mine:
-            if question.answer == "unsure":
-                continue
-            if question.topic_id:
+        for question in judged:
+            if question.answer != "unsure":
                 key = f"{content.id}-{question.topic_id}"
-                data.pairs.append(
-                    Pair(content.id, key, question.answer == "yes", question.stands_for or 1)
-                )
-            else:
+                # With all themes judged, none has to stand for others
+                weight = 1 if complete else question.stands_for
+                data.pairs.append(Pair(content.id, key, question.answer == "yes", weight))
+        ordered = sorted((q for q in mine if q.position is not None), key=lambda q: q.position or 0)
+        data.orders.append([f"{content.id}-{q.topic_id}" for q in ordered])
+        for question in mine:
+            if question.name and question.answer != "unsure":
                 chosen = question.answer_topic_id
                 is_candidate = any(c.topic_id == chosen for c in found.candidates)
                 data.names.append(NameLabel(near[question.name], chosen, is_candidate))
@@ -311,6 +325,7 @@ def measure(model: str, answers: Answers, data: Dataset) -> dict[str, Any]:
         "thresholds": {"review": round(final.review, 3), "attach": round(final.attach, 3)},
         **_name_results(model, answers, data.names),
         "calibration": _calibration(answers.probabilities, data.pairs),
+        "order_right": _order_right(answers.probabilities, data.orders),
         "failed_requests": answers.failed_requests,
         "unanswered": answers.unanswered,
         "error": answers.error,
@@ -388,6 +403,21 @@ def _calibration(
     return rows
 
 
+def _order_right(probabilities: dict[str, float], orders: Sequence[Sequence[str]]) -> float | None:
+    """Of two fitting themes, how often does the more important one get the higher probability?
+
+    Half would be chance. This shows whether a probability can serve as a weight; it
+    doesn't take part in the choice of the model.
+    """
+    right = [
+        probabilities[first] > probabilities[second]
+        for order in orders
+        for first, second in itertools.combinations(order, 2)
+        if first in probabilities and second in probabilities
+    ]
+    return _share(sum(right), right)
+
+
 def _weight(pairs: Any) -> int:
     return sum(pair.weight for pair in pairs)
 
@@ -409,6 +439,9 @@ def report_lines(result: dict[str, Any]) -> list[str]:
         f"Candidate search: of {result['names_with_theme']} names with a theme, it was near the "
         f"name for {percent(search['near_the_name'])} and near the article for "
         f"{percent(search['near_the_article'])}.",
+        f"In the articles you judged completely, it found "
+        f"{percent(result['fitting_themes_found'])} of the {result['fitting_themes']} themes "
+        "that fit.",
         "",
         f"{'':20}{'wrong':>7}{'missed':>8}{'review':>8}{'m+r':>6}{'names':>7}{'none':>6}"
         f"{'sec':>6}{'cents':>8}  thresholds",
@@ -439,7 +472,12 @@ def report_lines(result: dict[str, Any]) -> list[str]:
             if r["unanswered"]
             else ""
         )
-        lines.append(f"{r['model']}: {buckets}{problems}")
+        order = (
+            f"; your order in {percent(r['order_right'])} of the cases"
+            if r["order_right"] is not None
+            else ""
+        )
+        lines.append(f"{r['model']}: {buckets}{order}{problems}")
     lines += [f"{model}: skipped, {error}" for model, error in result["skipped"].items()]
     lines += ["", f"Pick: {result['pick'] or 'none'}. {result['reason']}"]
     if result["applied"]:

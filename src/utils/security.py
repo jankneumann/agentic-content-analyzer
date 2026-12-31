@@ -12,7 +12,7 @@ logger = get_logger(__name__)
 
 async def validate_url(url: str) -> None:
     """
-    Validate that a URL does not point to a private, loopback, or link-local address.
+    Validate that a URL points to a public address.
 
     This helps prevent Server-Side Request Forgery (SSRF) attacks where an attacker
     causes the server to access internal resources.
@@ -34,7 +34,7 @@ async def validate_url(url: str) -> None:
         try:
             ip = ipaddress.ip_address(hostname)
             # If it's already an IP, check it directly
-            if ip.is_private or ip.is_loopback or ip.is_link_local:
+            if not ip.is_global:  # Also refuses 100.64.0.0/10, which Tailscale uses
                 raise ValueError(f"Access to private IP address blocked: {hostname}")
             if ip.is_multicast or ip.is_reserved:
                 raise ValueError(f"Access to restricted IP address blocked: {hostname}")
@@ -64,7 +64,7 @@ async def validate_url(url: str) -> None:
             ip_str = sockaddr[0]
             ip = ipaddress.ip_address(ip_str)
 
-            if ip.is_private or ip.is_loopback or ip.is_link_local:
+            if not ip.is_global:  # Also refuses 100.64.0.0/10, which Tailscale uses
                 logger.warning(f"Blocked SSRF attempt to private IP: {ip_str} ({hostname})")
                 raise ValueError(f"Access to private resource blocked: {hostname} ({ip_str})")
 

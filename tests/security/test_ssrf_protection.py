@@ -78,3 +78,10 @@ async def test_url_extractor_uses_validation():
             await extractor._fetch_url("http://evil.com")
 
         mock_validate.assert_called_once_with("http://evil.com")
+
+
+@pytest.mark.asyncio
+async def test_validate_url_tailnet():
+    """The range Tailscale uses isn't private, but it isn't public either."""
+    with pytest.raises(ValueError, match="blocked"):
+        await validate_url("http://100.101.102.103/")
