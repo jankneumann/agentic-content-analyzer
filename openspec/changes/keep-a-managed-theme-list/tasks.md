@@ -55,8 +55,9 @@ Three pull requests, each useful on its own.
 - [x] 3.12 Resolve the links of roundup items: redirects, tracking parameters, links never opened, `http` as `https`, 300 lookups a day (depends on 2.5i, 3.11)
 - [x] 3.13 Join items about the same news and rank them; read-only report `aca kb news-report` (depends on 3.12)
 - [ ] 3.13b Reader checks the report for the issues since 10 December: joined pairs, order, daily limit of 50 (depends on 3.13)
-- [ ] 3.14 Fetch, summarize and match originals within the limits; originals replace the matches of their sections; states per website; the digest uses them and waits up to 20 minutes (depends on 3.13b)
-- [ ] 3.15 "Mentioned by" on originals and "original not read" on sections; checked in the running app (depends on 3.14)
+- [x] 3.14a Fetch and summarize originals within the limits; the digest uses them and waits up to 20 minutes (depends on 3.13)
+- [ ] 3.14b Match originals; they replace the matches of their sections; states per website (depends on 3.9, 3.13b)
+- [ ] 3.15 "Mentioned by" on originals and "original not read" on sections; checked in the running app (depends on 3.14b)
 - [ ] 3.16 CLI and MCP tools on top of the API (depends on 3.15)
 
 ## 4. Follow-up changes

@@ -406,6 +406,24 @@ def test_build_contents_context(sample_contents, sample_summaries):
     assert "2025-01-01" in context
 
 
+def test_an_original_stands_in_for_the_items_about_it(sample_contents, sample_summaries):
+    roundup, original = sample_contents[0]["id"], sample_contents[1]["id"]
+    summary = next(s for s in sample_summaries if s.content_id == roundup)
+    summary.structure = "news"
+    summary.points = [
+        {"title": "Read", "detail": "Short version"},
+        {"title": "Not read", "detail": "Only here"},
+    ]
+    creator = DigestCreator()
+    creator.mentions = {original: [(roundup, "Read"), (999, "In no article here")]}
+    context = creator._build_contents_context(sample_contents, sample_summaries)
+
+    assert f"- **Read** - see the original article [{original}]" in context
+    assert "Short version" not in context
+    assert "**Not read** - Only here" in context
+    assert f"**Mentioned by:** {sample_contents[0]['publication']}" in context
+
+
 def test_build_digest_prompt():
     """Test digest prompt construction."""
     creator = DigestCreator()

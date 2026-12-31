@@ -132,21 +132,26 @@ def rank_days(
     vectors: Any,
     interest: Any,
     stored: Mapping[str, int],
-    per_day: int = PER_DAY,
+    per_day: int | Mapping[date, int] = PER_DAY,
     same_news: float = SAME_NEWS,
+    chosen_before: Mapping[str, date] | None = None,
 ) -> tuple[list[Day], list[News]]:
     """What each day would choose, knowing only that day and the ones before.
 
-    ``vectors`` has a row of length one for each item, ``interest`` a number.
+    ``vectors`` has a row of length one for each item, ``interest`` a number. Days missing
+    in ``per_day`` choose nothing. ``chosen_before`` has the addresses of earlier runs.
     """
     by_day: dict[date, list[tuple[Item, Any, float]]] = defaultdict(list)
     for item, vector, value in zip(items, vectors, interest, strict=True):
         by_day[item.day].append((item, vector, float(value)))
 
+    chosen_before = chosen_before or {}
     all_news: list[News] = []
     by_address: dict[str, News] = {}
     days = []
-    for today in sorted(by_day):
+    # A day without roundups can still choose what is left of the days before
+    asked = per_day if isinstance(per_day, Mapping) else ()
+    for today in sorted({*by_day, *asked}):
         recent = [news for news in all_news if today - news.last_day < WINDOW]
         touched: list[News] = []
         for item, vector, value in by_day[today]:
@@ -162,11 +167,13 @@ def rank_days(
             if item.address:
                 by_address.setdefault(item.address, news)
                 news.stored_id = news.stored_id or stored.get(item.address)
+                news.chosen_on = news.chosen_on or chosen_before.get(item.address)
             if news not in touched:
                 touched.append(news)
 
         candidates = [n for n in recent if not n.stored_id and not n.chosen_on and n.address]
-        chosen = sorted(candidates, key=lambda n: (-len(n.publications), -n.interest))[:per_day]
+        limit = per_day if isinstance(per_day, int) else per_day.get(today, 0)
+        chosen = sorted(candidates, key=lambda n: (-len(n.publications), -n.interest))[:limit]
         for news in chosen:
             news.chosen_on = today
         days.append(

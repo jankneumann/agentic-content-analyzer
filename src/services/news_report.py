@@ -2,40 +2,25 @@
 
 from __future__ import annotations
 
-import re
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
 from src.config.sources import load_sources_config
-from src.models.article_type import COLLECTIONS
 from src.models.content import Content, ContentSource
-from src.models.summary import Summary, SummaryPoint, SummaryStructure
-from src.services.article_types import ArticleTypeService, summarized_articles
-from src.services.link_lookup import (
-    LOOKUPS_PER_DAY,
-    Lookups,
-    article_address,
-    find_articles,
-    may_open,
-    site,
-)
+from src.services.link_lookup import LOOKUPS_PER_DAY, Lookups, site
 from src.services.news_ranking import (
     PER_DAY,
     SAME_NEWS,
     Day,
-    Item,
     News,
     Website,
     rank_days,
     suggest_websites,
 )
-from src.services.theme_candidates import ThemeIndex, embed_texts
-from src.utils.numbered_links import number_links
+from src.services.roundups import collect, stored_articles
 
-_LINK = re.compile(r"\[([^\]]*)\]\((https?://[^\s<>()\"'\]]+)")
 _SUBSCRIBED = (ContentSource.RSS, ContentSource.GMAIL, ContentSource.SUBSTACK, ContentSource.BLOG)
 _PAIRS = 20
 
@@ -56,74 +41,21 @@ class Report:
 async def build_report(
     db: Session, after: datetime, before: datetime, same_news: float = SAME_NEWS
 ) -> Report:
-    rows = summarized_articles(db, after, before)
-    types = ArticleTypeService(db).types(content for _, content in rows)
-    roundups = [(s, c) for s, c in rows if types[c.id] in COLLECTIONS]
-    outdated = [content.id for summary, content in roundups if _outdated(summary, content)]
-    ready = sorted(
-        ((s, c) for s, c in roundups if c.id not in set(outdated)),
-        key=lambda row: (row[1].published_date or row[1].ingested_at, row[1].id),
-    )
-
-    points = [(point, content) for summary, content in ready for point in _points(summary, content)]
-    links = [point.url for point, _ in points if point.url]
-    lookups = await find_articles(db, links)
-    items = [
-        Item(
-            content_id=content.id,
-            publication=content.publication or content.author or "Unknown",
-            day=(content.published_date or content.ingested_at).date(),
-            title=point.title,
-            detail=point.detail,
-            address=lookups.found.get(point.url) if point.url else None,
-        )
-        for point, content in points
-    ]
-    vectors = await embed_texts([item.text for item in items])
-    themes = await ThemeIndex.build(db)
+    found = await collect(db, after, before)
     days, news = rank_days(
-        items, vectors, themes.closeness(vectors), _stored(db), same_news=same_news
+        found.items, found.vectors, found.interest, stored_articles(db), same_news=same_news
     )
     return Report(
-        roundups=len(roundups),
-        outdated=outdated,
-        without_type=sum(kind is None for kind in types.values()),
-        links=len(set(links)),
-        lookups=lookups,
+        roundups=found.roundups,
+        outdated=found.outdated,
+        without_type=found.without_type,
+        links=found.links,
+        lookups=found.lookups,
         days=days,
         news=news,
-        websites=suggest_websites(items, _sources(db)),
+        websites=suggest_websites(found.items, _sources(db)),
         same_news=same_news,
     )
-
-
-def _outdated(summary: Summary, content: Content) -> bool:
-    if summary.structure != SummaryStructure.NEWS:
-        return True
-    if any(point.get("url") for point in summary.points or []):
-        return False
-    return bool(number_links(content.markdown_content or "")[1])
-
-
-def _points(summary: Summary, content: Content) -> list[SummaryPoint]:
-    """The items of a roundup, without the links that must not be opened."""
-    names: dict[str, list[str]] = defaultdict(list)
-    for text, url in _LINK.findall(content.markdown_content or ""):
-        names[url.rstrip(".,;:")].append(text)
-    points = [SummaryPoint.model_validate(point) for point in summary.points or []]
-    for point in points:
-        if point.url and not may_open(point.url, names[point.url]):
-            point.url = None
-    return points
-
-
-def _stored(db: Session) -> dict[str, int]:
-    rows = db.query(Content.id, Content.source_url).filter(Content.source_url.is_not(None))
-    return {
-        address: content_id
-        for content_id, url in rows.order_by(Content.id.desc())
-        if (address := article_address(url))
-    }
 
 
 def _sources(db: Session) -> set[str]:

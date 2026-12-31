@@ -294,6 +294,8 @@ class URLExtractor:
                 extracted_meta = trafilatura.extract_metadata(downloaded)
                 if extracted_meta and extracted_meta.title:
                     metadata["title"] = extracted_meta.title
+                if extracted_meta and extracted_meta.date:
+                    metadata["page_date"] = extracted_meta.date
 
         except ImportError:
             # Fallback to basic extraction if trafilatura not available

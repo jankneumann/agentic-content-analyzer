@@ -127,8 +127,8 @@ _INVENTORY_OWNERSHIP_SNAPSHOTS: dict[str, tuple[str, int, str]] = {
         _OWNED_HELPERS,
     ),
     "src/workflows/**": (
-        "4000b93f560bbaf5ca9d779a97872aa4e96a5bb6ff1cc8478b59f9ea7225be6a",
-        8,
+        "7f3b3bbf0c3d0a494d8e22cd83621f39d48b508668747c6739fe10ce0937d86d",
+        9,
         _OWNED_HELPERS,
     ),
     "src/delivery/**": (

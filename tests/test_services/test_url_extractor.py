@@ -238,6 +238,7 @@ class TestParseHTML:
             with patch("trafilatura.extract_metadata") as mock_metadata:
                 mock_meta = MagicMock()
                 mock_meta.title = "Test Article"
+                mock_meta.date = "2026-12-09"
                 mock_metadata.return_value = mock_meta
 
                 markdown, metadata = await extractor._parse_html(
@@ -246,6 +247,7 @@ class TestParseHTML:
 
                 assert "Test Article" in markdown
                 assert metadata["title"] == "Test Article"
+                assert metadata["page_date"] == "2026-12-09"
                 assert "word_count" in metadata
                 mock_extract.assert_called_once()
 

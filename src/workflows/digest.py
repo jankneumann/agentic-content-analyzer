@@ -19,6 +19,7 @@ from src.models.jobs import ResourceReference
 from src.models.query import ContentQuery, ResolvedContentSet, SelectionPolicy
 from src.processors.digest_creator import DigestCreator
 from src.services.content_set_resolver import ContentSetResolver
+from src.services.news_originals import mentions
 from src.services.operation_service import OperationService
 from src.storage.database import get_db
 from src.workflows.resource import recover_owned_resource
@@ -160,6 +161,7 @@ class DigestWorkflow:
                 ),
                 resolved,
                 themes=theme_result.themes,
+                mentions=self._mentions(resolved),
             )
             self._validate_provenance(data, resolved)
             with self.session_factory() as db:
@@ -180,6 +182,10 @@ class DigestWorkflow:
             raise
         await self._attach_result(operation_id, record)
         return cast(Digest, record)
+
+    def _mentions(self, resolved: ResolvedContentSet) -> dict[int, list[tuple[int, str]]]:
+        with self.session_factory() as db:
+            return mentions(db, resolved.content_ids)
 
     @staticmethod
     def _validate_provenance(data: Any, resolved: ResolvedContentSet) -> None:

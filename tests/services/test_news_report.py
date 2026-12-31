@@ -8,7 +8,7 @@ import pytest
 from src.models.article_type import ContentType
 from src.models.content import Content, ContentSource
 from src.models.topic import TopicStatus
-from src.services import news_report
+from src.services import roundups
 from src.services.link_lookup import Lookups
 from src.services.news_report import build_report, report_text
 from src.services.theme_list import ThemeListService
@@ -89,7 +89,7 @@ async def test_report(db_session):
 @pytest.mark.asyncio
 async def test_report_says_what_is_missing(db_session, monkeypatch):
     roundup(db_session, "Daily", ("News", "https://click.mail.example/1"))
-    monkeypatch.setattr(news_report, "find_articles", AsyncMock(return_value=Lookups({}, 0, 1)))
+    monkeypatch.setattr(roundups, "find_articles", AsyncMock(return_value=Lookups({}, 0, 1)))
     text = report_text(await build_report(db_session, *PERIOD))
     assert "**1 links are not looked up yet**" in text
 
