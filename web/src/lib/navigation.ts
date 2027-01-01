@@ -23,6 +23,7 @@ import {
   Settings,
   CheckSquare,
   ClipboardList,
+  Link2,
   ListChecks,
   ListTree,
   Newspaper,
@@ -169,6 +170,12 @@ export const navigation: NavGroup[] = [
         href: "/theme-questions",
         icon: ListChecks,
         description: "Your answers for choosing the theme matching model",
+      },
+      {
+        title: "Link Questions",
+        href: "/link-questions",
+        icon: Link2,
+        description: "Your answers on whether models can find links between articles",
       },
       {
         title: "Task History",

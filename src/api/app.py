@@ -47,6 +47,7 @@ from src.api.routes.audit_routes import router as audit_router
 from src.api.routes.graph_routes import router as graph_router
 from src.api.routes.kb_routes import router as kb_lint_router
 from src.api.routes.kb_search_routes import router as kb_search_router
+from src.api.routes.link_question_routes import router as link_question_router
 from src.api.routes.publication_routes import router as publication_router
 from src.api.routes.reference_routes import router as references_router
 from src.api.routes.theme_label_routes import router as theme_label_router
@@ -329,6 +330,7 @@ app.include_router(kb_router)  # Knowledge base compilation, topics, notes, Q&A
 app.include_router(theme_list_router)  # Managed theme list: areas, groups, themes
 app.include_router(article_type_router)  # Single article or collection of items
 app.include_router(publication_router)  # Which publications are left out
+app.include_router(link_question_router)  # Pairs for comparing models that find links
 app.include_router(theme_label_router)  # Questions for comparing theme matching models
 app.include_router(theme_match_router)  # Which themes articles have
 app.include_router(theme_map_router)  # When and where the themes are written about

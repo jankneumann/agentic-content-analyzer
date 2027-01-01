@@ -14,6 +14,7 @@ profile by ``guard_remote_backend``.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -589,6 +590,61 @@ def compare_theme_models(
         output_result(result)
         return
     typer.echo("\n".join(report_lines(result)))
+
+
+# ---------------------------------------------------------------------------
+# export-links, compare-link-models
+# ---------------------------------------------------------------------------
+
+
+@app.command("export-links")
+def export_links() -> None:
+    """Write the articles under Link Questions as JSON, for scripts/weave_links.py.
+
+    The output has their titles and summaries, but not your answers.
+    """
+    guard_remote_backend("kb export-links")
+    from src.services.link_comparison import weave_input
+    from src.services.theme_comparison import ThemeComparisonError
+
+    try:
+        with _get_db() as db:
+            typer.echo(json.dumps(weave_input(db)))
+    except ThemeComparisonError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+
+@app.command("compare-link-models")
+def compare_link_models_command(
+    weave: Annotated[
+        typer.FileText | None,
+        typer.Option("--weave", help="Answers of scripts/weave_links.py; - reads them from stdin."),
+    ] = None,
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", help="Only this model; can be repeated. Default: all candidates."),
+    ] = None,
+) -> None:
+    """Compare the models that could find links between articles with your answers.
+
+    Sends the summaries of the articles under Link Questions to every connected model it
+    compares. Weave runs on its own, see scripts/weave_links.py. Changes nothing.
+    """
+    guard_remote_backend("kb compare-link-models")
+    from src.services.link_comparison import compare_link_models, link_report_lines
+    from src.services.theme_comparison import ThemeComparisonError
+
+    try:
+        result = asyncio.run(compare_link_models(model, json.load(weave) if weave else None))
+    except ThemeComparisonError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    if is_json_mode():
+        output_result(result)
+        return
+    typer.echo("\n".join(link_report_lines(result)))
 
 
 # ---------------------------------------------------------------------------

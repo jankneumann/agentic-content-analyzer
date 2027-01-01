@@ -286,6 +286,8 @@ aca kb propose-themes --after 2026-12-10 --before 2026-12-26  # Propose the them
 aca kb propose-areas                    # Propose areas for data, tech industry and media
 aca kb compare-models                   # Compare theme matching models with your Theme Questions answers
 aca kb compare-models --apply           # The same, and use the model it picks
+aca kb export-links > pairs.json        # Articles under Link Questions, for scripts/weave_links.py
+aca kb compare-link-models --weave weave.json  # Compare models that find links between articles
 aca kb news-report --after 2026-12-10 --before 2026-12-26  # Which news from roundups would be read in the original
 aca kb list                             # List all active topics
 aca kb list --category ml_ai --trend emerging

@@ -675,6 +675,24 @@ aca kb compare-models           # Report only
 aca kb compare-models --apply   # Also use the model it picks
 ```
 
+### Link Questions
+
+**Path**: `/link-questions`
+
+Tests whether a model can find links between articles: **same news**, **the newer builds on the older**, and **they contradict each other**. Nothing is linked yet; your answers show whether it is worth building.
+
+"Prepare pairs" draws up to 60 pairs of single articles from the last 30 days. Half of them are among the most similar pairs, where most links are. Choose the links you see, or "No link". Being about the same subject is not a link. Every answer is saved at once.
+
+When all pairs are answered, compare the models. Weave-8B runs apart from the app, on a computer with a GPU with at least 24 GB or a Mac with at least 32 GB, and needs `uv`. Its first run downloads 14 GB. Its license allows only non-commercial use. On the gx-10:
+
+```bash
+sudo podman exec aca-gx10_worker_1 aca kb export-links > pairs.json
+uv run /opt/aca/scripts/weave_links.py < pairs.json > weave.json
+sudo podman exec -i aca-gx10_worker_1 aca kb compare-link-models --weave - < weave.json
+```
+
+The last command sends the summaries of the pairs to the connected models and prints a report for each kind of link. Without `--weave` it compares only the connected models. Weave sends nothing anywhere. A kind with fewer than 10 links gets no comparison, because single answers would decide it.
+
 ### Matching Articles to Themes
 
 After every summary run, each new article is compared with your approved theme list, including the originals behind the news of roundups. Roundups themselves get no themes, because their news belongs to different ones. Digests don't wait for this.

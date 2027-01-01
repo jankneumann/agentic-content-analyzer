@@ -324,6 +324,22 @@ The page Themes SHALL show, for a period, how many articles each theme on the li
 - **WHEN** an article has open theme questions and no model is chosen yet
 - **THEN** its themes aren't shown, only that articles are hidden
 
+### Requirement: Links between articles are tested before they are built
+
+The reader SHALL judge pairs of articles without seeing a model's opinion, and a report SHALL compare the models with these answers for each kind of link.
+
+#### Scenario: Judging a pair
+- **WHEN** the reader judges a pair
+- **THEN** the chosen links, "no link" or "not sure" are stored, and the next open pair is shown
+
+#### Scenario: Too few links
+- **WHEN** fewer than 10 pairs have a kind of link
+- **THEN** the report says so and picks no model for it
+
+#### Scenario: Model outside of the app
+- **WHEN** the answers of Weave are given to the report
+- **THEN** it is measured like the others, and wins only if it is clearly better
+
 ### Requirement: Matching failures are isolated
 
 The system SHALL finish summaries and digests when theme matching fails, and SHALL retry failed articles in the next run.

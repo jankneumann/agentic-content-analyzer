@@ -12,7 +12,7 @@ import json
 import random
 import statistics
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,7 +60,7 @@ class Pair:
     content_id: int
     question: str
     fits: bool
-    weight: int  # How many candidates it stands for
+    weight: float  # How many candidates it stands for
 
 
 @dataclass(frozen=True)
@@ -295,7 +295,7 @@ def measure(model: str, answers: Answers, data: Dataset) -> dict[str, Any]:
     articles = sorted({pair.content_id for pair in data.pairs})
     random.Random(0).shuffle(articles)  # noqa: S311 - splitting a sample, not a secret
     fold = {content_id: i % FOLDS for i, content_id in enumerate(articles)}
-    attached = wrong = missed = review = 0
+    attached = wrong = missed = review = 0.0
     for number in range(FOLDS):
         thresholds = find_thresholds(
             [p for p in data.pairs if fold[p.content_id] != number], answers.probabilities
@@ -334,23 +334,26 @@ def measure(model: str, answers: Answers, data: Dataset) -> dict[str, Any]:
     }
 
 
-def choose(reports: Sequence[dict[str, Any]]) -> tuple[str | None, str]:
-    """Apply the fixed rule."""
+def choose(
+    reports: Sequence[dict[str, Any]], rank: Callable[[dict[str, Any]], int] | None = None
+) -> tuple[str | None, str]:
+    """Apply the fixed rule. Of models about as good, the one with the lowest rank wins."""
+    rank = rank or preference
     good = [r for r in reports if r["wrong"] is not None and r["wrong"] <= MAX_WRONG]
     if not good:
-        return None, f"No candidate keeps wrong themes at or below {MAX_WRONG:.0%}."
+        return None, f"No candidate keeps wrong answers at or below {MAX_WRONG:.0%}."
     best = min(good, key=lambda r: r["loss"])
     close = [r for r in good if r["loss"] - best["loss"] < CLEAR_DIFFERENCE]
-    pick = min(close, key=lambda r: (_preference(r), r["loss"]))
+    pick = min(close, key=lambda r: (rank(r), r["loss"]))
     if len(close) == 1:
-        return pick["model"], "It clearly has the fewest missed themes and review cases."
+        return pick["model"], "It clearly has the fewest missed and review cases."
     others = ", ".join(r["model"] for r in close if r is not pick)
     return pick["model"], (
         f"The difference to {others} is too small to be sure, so the simpler choice wins."
     )
 
 
-def _preference(report: dict[str, Any]) -> int:
+def preference(report: dict[str, Any]) -> int:
     """No model, then Haiku, then providers already in use, then new ones."""
     if report["model"] == SIMILARITY:
         return 0
@@ -418,7 +421,7 @@ def _order_right(probabilities: dict[str, float], orders: Sequence[Sequence[str]
     return _share(sum(right), right)
 
 
-def _weight(pairs: Any) -> int:
+def _weight(pairs: Any) -> float:
     return sum(pair.weight for pair in pairs)
 
 
