@@ -59,7 +59,6 @@ export function ArticleThemes({ id, title }: { id: number; title: string }) {
       </div>
       {open && (
         <ThemeEditor
-          id={id}
           title={title}
           article={data}
           options={list ? themeOptions(list) : []}

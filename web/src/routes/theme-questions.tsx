@@ -16,7 +16,7 @@ import { toast } from "sonner"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
-import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { ThemePicker } from "@/components/theme-list/ThemePicker"
 import { SummaryPoints } from "@/components/reading/SummaryPoints"
 import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
 import { ArticleThemes } from "@/components/theme-questions/ArticleThemes"
@@ -310,13 +310,12 @@ function Question({ question, themes, onAnswer }: QuestionProps) {
       <h3 className="font-medium break-words">{title}</h3>
       {question.theme?.definition && <p className="text-sm">{question.theme.definition}</p>}
       {!question.theme && (
-        <NativeSelect
-          id={`theme-for-${question.id}`}
+        <ThemePicker
           label={title}
-          value={question.answer_theme ?? ""}
-          onChange={(theme) => theme && onAnswer(question, "theme", theme)}
-          empty="Choose a theme"
-          groups={themes}
+          placeholder="Choose a theme"
+          value={question.answer_theme}
+          onPick={(theme) => onAnswer(question, "theme", theme)}
+          themes={themes}
         />
       )}
       <AnswerButtons question={question} onAnswer={onAnswer} />

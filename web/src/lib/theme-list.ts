@@ -22,7 +22,14 @@ export function filterThemeList(list: ThemeList, text: string): ThemeList {
   }
 }
 
-export type ThemeOptions = { label: string; options: { value: string; label: string }[] }[]
+export interface ThemeOption {
+  value: string
+  label: string
+  otherNames: string[]
+  definition: string
+}
+
+export type ThemeOptions = { label: string; options: ThemeOption[] }[]
 
 /** The approved themes by group, to choose from. */
 export function themeOptions(list: ThemeList): ThemeOptions {
@@ -31,8 +38,51 @@ export function themeOptions(list: ThemeList): ThemeOptions {
     label: group.name,
     options: group.themes
       .filter((theme) => theme.status !== "proposed")
-      .map((theme) => ({ value: theme.slug, label: theme.name })),
+      .map((theme) => ({
+        value: theme.slug,
+        label: theme.name,
+        otherNames: theme.other_names,
+        definition: theme.definition ?? "",
+      })),
   }))
+}
+
+interface FoundTheme extends ThemeOption {
+  /** Why it was found, or its group */
+  hint?: string
+}
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+/**
+ * The themes that contain all typed words, the closest first: by name, by another
+ * name, then by any part of either or the definition. Without a text, all by group.
+ */
+export function findThemes(
+  groups: ThemeOptions,
+  text: string
+): { label: string; options: FoundTheme[] }[] {
+  const typed = wordsOf(text)
+  if (typed.length === 0) return groups.filter((group) => group.options.length > 0)
+
+  // The reader may have typed only the start of a word
+  const named = (name: string) =>
+    typed.every((part) => wordsOf(name).some((word) => word.startsWith(part)))
+  const byName: FoundTheme[] = []
+  const byOtherName: FoundTheme[] = []
+  const byContent: FoundTheme[] = []
+  for (const group of groups) {
+    for (const option of group.options) {
+      const otherName = option.otherNames.find(named)
+      const all = [option.label, ...option.otherNames, option.definition].join(" ").toLowerCase()
+      if (named(option.label)) byName.push({ ...option, hint: group.label })
+      else if (otherName) byOtherName.push({ ...option, hint: `Also called ${otherName}` })
+      else if (typed.every((part) => all.includes(part)))
+        byContent.push({ ...option, hint: option.definition || group.label })
+    }
+  }
+  const found = [...byName, ...byOtherName, ...byContent]
+  return found.length > 0 ? [{ label: "", options: found }] : []
 }
 
 export interface ThemeForm {

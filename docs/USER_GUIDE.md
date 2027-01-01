@@ -664,7 +664,7 @@ Every answer is saved at once, so you can stop and continue later, also on your 
 Below the questions you can go further, if you like:
 
 - **Other suggested themes**: judge every theme the search suggests for the article. Say yes to those that fit, then use "No to the remaining themes". They count in the comparison once all of them are judged. For questions drawn before this existed, click "Show all suggested themes" once; your answers stay.
-- **Themes that fit, most important first**: move themes up or down, remove one, or add one the search missed. The comparison reports how often the search found your themes and how often a model agrees with your order.
+- **Themes that fit, most important first**: move themes up or down, remove one, or add one the search missed. To find a theme, type any part of its name, its other names or its definition. The comparison reports how often the search found your themes and how often a model agrees with your order.
 
 The models read the summary, so write new summaries for these articles first if theirs have no list of points or ideas yet. Your answers stay.
 
@@ -700,7 +700,7 @@ After every summary run, each new article is compared with your approved theme l
 The page **Theme Matches** shows the result. Under "To check" you decide where the model isn't sure:
 
 - **Fits** or **Doesn't fit** for each theme. "The remaining … don't fit" answers all open ones at once.
-- **Add a missing theme** for one the model didn't suggest.
+- **Add a missing theme** for one the model didn't suggest. Type to find it, as on Theme Questions.
 - Themes the model assigned can be changed too, with "Change themes".
 
 An article's own page shows its themes above the text, however old the article is. There you can check and change them in the same way. Roundups and articles without a summary show none.

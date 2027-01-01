@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, X } from "lucide-react"
 
-import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { ThemePicker } from "@/components/theme-list/ThemePicker"
 import { AnswerButtons } from "@/components/theme-questions/AnswerButtons"
 import { Button } from "@/components/ui/button"
 import type { QuestionArticle, ThemeAnswer, ThemeQuestion } from "@/lib/api/theme-questions"
@@ -97,13 +97,11 @@ export function ArticleThemes({
             )
           })}
         </ol>
-        <NativeSelect
-          id="add-theme"
+        <ThemePicker
           label="Add a theme that is missing"
-          value=""
-          onChange={(theme) => theme && onAdd(theme)}
-          empty="Add a theme that is missing"
-          groups={missing}
+          placeholder="Add a theme that is missing"
+          onPick={onAdd}
+          themes={missing}
         />
       </section>
     </div>
