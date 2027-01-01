@@ -46,6 +46,7 @@ export function ThemePicker({ label, placeholder, value, onPick, themes }: Theme
     list.current?.scrollTo(0, 0)
   }
   const handleKey = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return // The key belongs to the input method
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       if (!open) return setOpen(true)

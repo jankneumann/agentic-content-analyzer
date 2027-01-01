@@ -73,6 +73,9 @@ test("answers which theme a name means, with the keyboard", async ({ page }) => 
   const sent = await openQuestions(page)
   const field = page.getByRole("combobox", { name: "memory layers" })
   await field.fill("mem")
+  // Enter that only confirms the text of an input method
+  await field.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+  await expect(page.getByRole("option")).toHaveCount(1)
   await field.press("Enter")
   await expect(field).toHaveValue("Agent Memory")
   expect(sent).toEqual([{ answer: "theme", theme: "agent-memory" }])
