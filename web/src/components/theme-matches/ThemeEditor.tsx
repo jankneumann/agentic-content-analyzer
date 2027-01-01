@@ -1,4 +1,4 @@
-import { NativeSelect } from "@/components/theme-list/NativeSelect"
+import { ThemePicker } from "@/components/theme-list/ThemePicker"
 import { Button } from "@/components/ui/button"
 import type { ArticleThemes, ThemeDecision } from "@/lib/api/theme-matches"
 import type { ThemeOptions } from "@/lib/theme-list"
@@ -7,8 +7,6 @@ import { describeTheme, unsureThemes, type ChosenTheme } from "@/lib/theme-match
 const DECISIONS: [ThemeDecision, string][] = [["accepted", "Fits"], ["rejected", "Doesn't fit"]]
 
 interface ThemeEditorProps {
-  /** Of the article */
-  id: number
   title: string
   article: ArticleThemes
   /** All themes on the list, to add one that is missing */
@@ -17,7 +15,7 @@ interface ThemeEditorProps {
 }
 
 /** The suggested themes of an article, each with the reader's decision */
-export function ThemeEditor({ id, title, article, options, onDecide }: ThemeEditorProps) {
+export function ThemeEditor({ title, article, options, onDecide }: ThemeEditorProps) {
   const unsure = unsureThemes(article)
   const known = new Set(article.themes.map((theme) => theme.slug))
   const missing = options.map((group) => ({
@@ -68,13 +66,11 @@ export function ThemeEditor({ id, title, article, options, onDecide }: ThemeEdit
           </Button>
         )}
         <div className="min-w-0 sm:w-72">
-          <NativeSelect
-            id={`add-theme-${id}`}
+          <ThemePicker
             label={`Add a missing theme to ${title}`}
-            value=""
-            onChange={add}
-            empty="Add a missing theme"
-            groups={missing}
+            placeholder="Add a missing theme"
+            onPick={add}
+            themes={missing}
           />
         </div>
       </div>

@@ -54,7 +54,6 @@ export function ArticleCard({ article, options, onDecide }: ArticleCardProps) {
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change themes</Button>
       ) : (
         <ThemeEditor
-          id={article.content_id}
           title={article.title}
           article={article}
           options={options}
