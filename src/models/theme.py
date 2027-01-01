@@ -149,6 +149,9 @@ class ThemeData(BaseModel):
 
     name: str = Field(..., description="Theme name (e.g., 'RAG Architecture')")
     description: str = Field(..., description="Brief description of the theme")
+    on_list: bool | None = Field(
+        None, description="Whether the reader's list has it; none if there was no list"
+    )
     slug: str | None = Field(None, description="The theme on the reader's list, if it is one")
     area: str | None = Field(None, description="Its area on the reader's list")
     # The knowledge base still sorts by it. Readers see the area.

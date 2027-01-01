@@ -517,6 +517,7 @@ def _use_list(
         used[name] = (same or theme).model_copy(
             update={
                 "name": name,
+                "on_list": listed is not None if reader.listed else None,
                 "slug": listed and listed.slug,
                 "area": listed and listed.area,
                 "related_themes": [n for n in reader.rename(related) if n != name],

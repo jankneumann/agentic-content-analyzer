@@ -289,8 +289,8 @@ Once a theme list is approved, theme analysis and digests SHALL call a theme by 
 - **THEN** the result has one theme "AI agents" with its area and the articles of both
 
 #### Scenario: Reader decided about an article
-- **WHEN** the reader accepted a theme for one article and rejected it for another
-- **THEN** the theme includes the first article and not the second, whatever the analysis returned
+- **WHEN** the analysis returns a theme that the reader accepted for one article and rejected for another
+- **THEN** the theme includes the first article and not the second, whichever articles the analysis named
 
 #### Scenario: Subject not on the list
 - **WHEN** no theme on the list covers a subject

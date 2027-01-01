@@ -100,6 +100,7 @@ async def test_names_of_one_theme_become_the_name_on_the_list():
 
     (theme,) = found
     assert (theme.name, theme.slug, theme.area) == ("AI agents", "ai-agents", "AI Engineering")
+    assert theme.on_list is True
     assert theme.description == "About ai-agents"  # The more relevant one
     assert theme.key_points == ["a", "b"]
     assert theme.related_themes == ["Chips"]
@@ -123,7 +124,7 @@ async def test_a_subject_not_on_the_list_keeps_its_name():
     found, prompt = await analyze(said("Humanoid robots", [3], category="AI Engineering"))
 
     (theme,) = found
-    assert (theme.name, theme.slug, theme.area) == ("Humanoid robots", None, None)
+    assert (theme.name, theme.on_list, theme.area) == ("Humanoid robots", False, None)
     assert theme.content_ids == [3]
     assert "## AI Engineering\n- AI agents: Software that acts by itself." in prompt
     assert "## Not grouped yet\n- Chips" in prompt
@@ -134,6 +135,7 @@ async def test_without_a_list_the_analysis_names_the_themes():
     found, prompt = await analyze(said("Agentic AI", [1]), reader=ReaderThemes())
 
     assert [(t.name, t.slug, t.category) for t in found] == [("Agentic AI", None, "ml_ai")]
+    assert found[0].on_list is None
     assert NO_LIST in prompt
 
 

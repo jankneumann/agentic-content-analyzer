@@ -28,10 +28,10 @@ export interface ThemeAreas {
 
 /** The areas of an analysis: those of the reader's list, or the categories if it used no list. */
 export function themeAreas(themes: ThemeData[]): ThemeAreas {
-  const usesList = themes.some((theme) => theme.slug)
   const of = (theme: ThemeData) => {
-    if (theme.slug) return theme.area ?? NOT_GROUPED
-    return usesList ? NOT_LISTED : (CATEGORY_LABELS[theme.category] ?? CATEGORY_LABELS.other)
+    if (theme.on_list) return theme.area ?? NOT_GROUPED
+    if (theme.on_list === false) return NOT_LISTED
+    return CATEGORY_LABELS[theme.category] ?? CATEGORY_LABELS.other
   }
   const found = new Set(themes.map(of))
   const named = [...found].filter((name) => !REST.includes(name)).sort()

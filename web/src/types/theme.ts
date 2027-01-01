@@ -260,7 +260,9 @@ export interface ThemeAnalysisFilters {
 export interface ThemeData {
   name: string
   description: string
-  /** The theme on the reader's list; missing if it isn't on it, and in older analyses */
+  /** Whether the reader's list has it; missing in analyses without a list */
+  on_list?: boolean | null
+  /** Its address on the list */
   slug?: string | null
   /** Its area on the list; missing if it isn't grouped yet */
   area?: string | null

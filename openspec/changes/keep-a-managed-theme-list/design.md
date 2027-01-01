@@ -122,7 +122,8 @@ Matching is a job of its own, `match_themes`, that every summary run starts at i
 
 - It should use a name from the list where one fits, and may name a subject itself where none does, because news is often about something the list doesn't have yet. Such a theme has no area and is shown as "Not on your list".
 - Code, not the model, makes the names equal: a name or other name of a theme becomes its name on the list, and themes that turn out to be the same become one.
-- Accepted and attached matches add their article to the theme, rejected ones remove it. A theme that loses all its articles this way is dropped. Unsure ones are left to the analysis; it doesn't store its choice as a match.
+- The analysis picks the most important themes of the period, so it leaves out some that articles have. The digest still gets these with the article.
+- Among the themes it picks, accepted and attached matches add their article, rejected ones remove it. A theme that loses all its articles this way is dropped. Unsure ones are left to the analysis; it doesn't store its choice as a match.
 - Sections of a digest keep only themes on the list or in its analysis.
 - Without an approved list, everything stays as before.
 

@@ -8,10 +8,10 @@ const theme = (values: Partial<ThemeData>) => ({ category: "ml_ai", ...values })
 describe("themeAreas", () => {
   it("uses the areas of the list, and says which themes have none", () => {
     const themes = [
-      theme({ slug: null, area: null }),
-      theme({ slug: "chips", area: null }),
-      theme({ slug: "rag", area: "Data" }),
-      theme({ slug: "agents", area: "AI Engineering" }),
+      theme({ on_list: false }),
+      theme({ on_list: true, area: null }),
+      theme({ on_list: true, area: "Data" }),
+      theme({ on_list: true, area: "AI Engineering" }),
     ]
     const areas = themeAreas(themes)
 
@@ -26,8 +26,12 @@ describe("themeAreas", () => {
     expect(areas.color("Data")).not.toBe(areas.color("AI Engineering"))
   })
 
+  it("doesn't fall back to categories when no theme is on the list", () => {
+    expect(themeAreas([theme({ on_list: false })]).names).toEqual(["Not on your list"])
+  })
+
   it("keeps the categories of analyses without a list", () => {
-    const areas = themeAreas([theme({}), theme({ category: "other" })])
+    const areas = themeAreas([theme({}), theme({ on_list: null, category: "other" })])
     expect(areas.names).toEqual(["ML / AI", "Other"])
   })
 })
