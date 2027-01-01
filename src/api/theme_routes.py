@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 
 from src.models.query import ContentQuery
 from src.models.theme import (
@@ -295,13 +296,16 @@ async def get_analysis_status(analysis_id: int):
 @router.get("/latest")
 async def get_latest_analysis() -> dict:
     """
-    Get the most recent completed theme analysis.
+    Get the most recent completed theme analysis, preferably one that found themes.
     """
     with get_db() as db:
         record = (
             db.query(ThemeAnalysis)
             .filter(ThemeAnalysis.status == AnalysisStatus.COMPLETED)
-            .order_by(ThemeAnalysis.created_at.desc())
+            .order_by(
+                (func.coalesce(ThemeAnalysis.total_themes, 0) > 0).desc(),
+                ThemeAnalysis.created_at.desc(),
+            )
             .first()
         )
 
@@ -334,6 +338,7 @@ async def list_analyses(
                 "status": r.status.value if isinstance(r.status, AnalysisStatus) else r.status,
                 "content_count": r.content_count,
                 "total_themes": r.total_themes,
+                "error_message": r.error_message,
                 "analysis_date": r.analysis_date.isoformat() if r.analysis_date else None,
                 "start_date": r.start_date.isoformat() if r.start_date else None,
                 "end_date": r.end_date.isoformat() if r.end_date else None,

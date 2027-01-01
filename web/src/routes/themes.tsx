@@ -9,7 +9,7 @@
 
 import { useState } from "react"
 import { createRoute } from "@tanstack/react-router"
-import { BarChart3, LayoutGrid, Network, Table2, RefreshCw, Loader2, CheckCircle, History, Clock } from "lucide-react"
+import { AlertTriangle, BarChart3, LayoutGrid, Network, Table2, RefreshCw, Loader2, CheckCircle, History, Clock } from "lucide-react"
 import { toast } from "sonner"
 import { formatDistanceToNow } from "date-fns"
 
@@ -23,7 +23,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import type { AnalysisListItem } from "@/lib/api/themes"
 import { useBackgroundTasks } from "@/contexts/BackgroundTasksContext"
 import { useAnalyzeThemes, useAnalysisById, useAnalysisStatus, useLatestAnalysis, useAnalysesList } from "@/hooks"
 import {
@@ -47,6 +49,24 @@ export const ThemesRoute = createRoute({
   },
   component: ThemesPage,
 })
+
+function analyzedDays(item: AnalysisListItem): string {
+  return item.start_date && item.end_date
+    ? `${formatUtcDay(item.start_date, "MMM d")} – ${formatUtcDay(item.end_date, "MMM d, yyyy")}`
+    : `Analysis #${item.id}`
+}
+
+/** What happened in an analysis without themes, or null if it has some. */
+function whyNoThemes(item?: AnalysisListItem): string | null {
+  if (!item) return null
+  if (item.status === "failed") {
+    return `${analyzedDays(item)} failed: ${item.error_message ?? "no reason was recorded"}.`
+  }
+  if (item.total_themes) return null
+  return item.content_count
+    ? `${analyzedDays(item)}: the model returned no themes for ${item.content_count} articles.`
+    : `${analyzedDays(item)} had no summarized articles.`
+}
 
 function ThemesPage() {
   const [showAnalyzeDialog, setShowAnalyzeDialog] = useState(false)
@@ -72,9 +92,11 @@ function ThemesPage() {
   // Check if we have a valid analysis result
   const hasAnalysis = displayAnalysis && "themes" in displayAnalysis
 
-  // History items: completed analyses excluding the currently displayed one
-  const historyItems = (analysesList ?? []).filter(
-    (a) => a.status === "completed" && (!displayAnalysis || !("id" in displayAnalysis) || a.id !== displayAnalysis.id)
+  const finished = (analysesList ?? []).filter((a) => ["completed", "failed"].includes(a.status))
+  const withoutThemes = selectedHistoryId ? null : whyNoThemes(finished[0])
+
+  const historyItems = finished.filter(
+    (a) => !displayAnalysis || !("id" in displayAnalysis) || a.id !== displayAnalysis.id
   )
 
   const handleAnalyze = (params: ThemeAnalysisParams) => {
@@ -134,6 +156,17 @@ function ThemesPage() {
         </div>
       }
     >
+      {withoutThemes && (
+        <Alert variant={finished[0].status === "failed" ? "destructive" : "default"}>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>The latest analysis has no themes</AlertTitle>
+          <AlertDescription>
+            {withoutThemes}
+            {hasAnalysis && displayAnalysis.themes.length > 0 && " Below is the last one that found some."}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Stats cards - show when we have analysis */}
       {hasAnalysis && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -301,6 +334,8 @@ function ThemesPage() {
               {historyItems.map((item) => (
                 <button
                   key={item.id}
+                  disabled={item.status === "failed"}
+                  title={item.error_message ?? undefined}
                   onClick={() => setSelectedHistoryId(item.id)}
                   className="flex w-full items-center justify-between rounded-lg border p-3 text-left transition-colors hover:bg-muted/50"
                 >
@@ -308,9 +343,7 @@ function ThemesPage() {
                     <Clock className="h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="text-sm font-medium">
-                        {item.start_date && item.end_date
-                          ? `${formatUtcDay(item.start_date, "MMM d")} – ${formatUtcDay(item.end_date, "MMM d, yyyy")}`
-                          : `Analysis #${item.id}`}
+                        {analyzedDays(item)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {item.created_at
@@ -320,7 +353,12 @@ function ThemesPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {item.total_themes != null && (
+                    {item.status === "failed" && (
+                      <Badge variant="destructive" className="text-xs">
+                        Failed
+                      </Badge>
+                    )}
+                    {item.status !== "failed" && item.total_themes != null && (
                       <Badge variant="secondary" className="text-xs">
                         {item.total_themes} themes
                       </Badge>

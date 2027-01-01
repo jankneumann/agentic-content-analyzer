@@ -619,6 +619,8 @@ Once you have approved a [theme list](#theme-list), analyses and digests use its
 - A subject your list doesn't have keeps the name the model gave it, under "Not on your list". If it comes up often, you may want to add it.
 - Analyses and digests from before don't change.
 
+If the latest analysis has no themes, the page says why, for example that no model answered, and shows the last one that found some. A digest whose theme analysis failed is still written, but without analyzed themes.
+
 ### Theme List
 
 **Theme List** holds the themes your articles are filed under: areas contain groups, groups contain themes. Each theme has a definition, which decides what belongs to it, and other names that mean the same.

@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -16,6 +16,7 @@ from src.models.query import (
     compute_selection_fingerprint,
 )
 from src.models.theme import ThemeAnalysisResult
+from src.processors.theme_analyzer import ThemeAnalysisError
 from src.workflows.digest import DigestWorkflow, validate_digest_provenance
 
 
@@ -158,6 +159,30 @@ def test_digest_apply_preserves_reserved_provenance() -> None:
     assert record.selection_policy is trusted_policy
     assert record.selection_fingerprint == "a" * 64
     assert record.newsletter_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_failed_theme_analysis_does_not_stop_the_digest(db_session) -> None:
+    start, end = datetime(2026, 7, 1, tzinfo=UTC), datetime(2026, 7, 2, tzinfo=UTC)
+    policy = SelectionPolicy(start_date=start, end_date=end)
+    resolved = ResolvedContentSet(
+        policy=policy, fingerprint=compute_selection_fingerprint(policy, [], [])
+    )
+    creator = SimpleNamespace(create_digest=AsyncMock(side_effect=RuntimeError("stop here")))
+    workflow = DigestWorkflow(
+        operation_service=AsyncMock(get=AsyncMock(return_value=SimpleNamespace(resource=None))),
+        theme_workflow=SimpleNamespace(
+            analyze_persisted=AsyncMock(side_effect=ThemeAnalysisError("No model answered"))
+        ),
+        creator=creator,
+        session_factory=lambda: nullcontext(db_session),
+    )
+    request = DigestCreateRequest(digest_type="daily", period_start=start, period_end=end)
+
+    with pytest.raises(RuntimeError, match="stop here"):
+        await workflow.execute("63", request, resolved_set=resolved)
+
+    assert creator.create_digest.await_args.kwargs["themes"] == []
 
 
 @pytest.mark.asyncio
