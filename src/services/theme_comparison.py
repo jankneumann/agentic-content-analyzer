@@ -60,7 +60,7 @@ class Pair:
     content_id: int
     question: str
     fits: bool
-    weight: int  # How many candidates it stands for
+    weight: float  # How many candidates it stands for
 
 
 @dataclass(frozen=True)
@@ -295,7 +295,7 @@ def measure(model: str, answers: Answers, data: Dataset) -> dict[str, Any]:
     articles = sorted({pair.content_id for pair in data.pairs})
     random.Random(0).shuffle(articles)  # noqa: S311 - splitting a sample, not a secret
     fold = {content_id: i % FOLDS for i, content_id in enumerate(articles)}
-    attached = wrong = missed = review = 0
+    attached = wrong = missed = review = 0.0
     for number in range(FOLDS):
         thresholds = find_thresholds(
             [p for p in data.pairs if fold[p.content_id] != number], answers.probabilities
@@ -421,7 +421,7 @@ def _order_right(probabilities: dict[str, float], orders: Sequence[Sequence[str]
     return _share(sum(right), right)
 
 
-def _weight(pairs: Any) -> int:
+def _weight(pairs: Any) -> float:
     return sum(pair.weight for pair in pairs)
 
 

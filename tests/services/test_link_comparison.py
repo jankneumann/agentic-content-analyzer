@@ -63,9 +63,15 @@ def test_half_of_the_questions_are_about_the_closest_pairs():
     drawn = lq._draw(candidates)
     close = [q for q in drawn if q.similarity >= 0.75]
     assert len(drawn) == lq.PAIRS and len(close) == lq.PAIRS // 2
-    assert {q.stands_for for q in close} == {3}  # 100 pairs, 30 questions
+    assert {q.stands_for for q in close} == {100 / 30}  # 100 pairs, 30 questions
     assert {q.stands_for for q in drawn if q not in close} == {10}
     assert [q.similarity for q in drawn] != sorted((q.similarity for q in drawn), reverse=True)
+
+
+def test_the_questions_stand_for_all_pairs():
+    drawn = lq._draw([(i, 1000 + i, i / 180) for i in range(180)])
+    assert {q.stands_for for q in drawn} == {1.5, 4.5}  # 45 and 135 pairs, 30 questions each
+    assert sum(q.stands_for for q in drawn) == 180
 
 
 def test_few_candidates_are_all_drawn():

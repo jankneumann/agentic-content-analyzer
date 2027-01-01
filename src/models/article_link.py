@@ -29,7 +29,7 @@ class LinkQuestion(Base):  # type: ignore[valid-type, misc]
     # How the pair was drawn: its similarity, and how many pairs it stands for.
     # Close pairs are drawn more often than they occur, so the report needs both.
     similarity = Column(Float, nullable=False)
-    stands_for = Column(Integer, nullable=False)
+    stands_for = Column(Float, nullable=False)
 
     # The kinds the reader chose, empty for no link. Nothing if the reader isn't sure.
     links = Column(JSON(none_as_null=True), nullable=True)

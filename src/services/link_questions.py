@@ -128,7 +128,7 @@ def _draw(candidates: list[tuple[int, int, float]]) -> list[LinkQuestion]:
                 older_id=older,
                 newer_id=newer,
                 similarity=similarity,
-                stands_for=round(len(group) / len(sample)),
+                stands_for=len(group) / len(sample),
             )
             for older, newer, similarity in sample
         ]

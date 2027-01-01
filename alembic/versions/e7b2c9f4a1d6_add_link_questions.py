@@ -36,7 +36,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("similarity", sa.Float(), nullable=False),
-        sa.Column("stands_for", sa.Integer(), nullable=False),
+        sa.Column("stands_for", sa.Float(), nullable=False),
         sa.Column("links", sa.JSON(), nullable=True),
         sa.Column("answered_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
