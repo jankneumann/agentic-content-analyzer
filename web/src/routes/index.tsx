@@ -10,6 +10,7 @@
  */
 
 import { createRoute, Link } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
 import {
   Newspaper,
   Sparkles,
@@ -34,6 +35,8 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useContentStats, useSummaryStats, useScriptStats, useDigestStats } from "@/hooks"
+import { themeListApi } from "@/lib/api/theme-list"
+import { themeOptions } from "@/lib/theme-list"
 
 /**
  * Route definition for the index page
@@ -116,6 +119,11 @@ function DashboardPage() {
   const { data: scriptStats, isLoading: isLoadingScripts } = useScriptStats()
   const { data: digestStats, isLoading: isLoadingDigests } = useDigestStats()
 
+  const { data: themeList, isLoading: isLoadingThemes } = useQuery({
+    queryKey: ["theme-list"],
+    queryFn: themeListApi.read,
+  })
+
   const isLoading = isLoadingContent || isLoadingSummaries || isLoadingScripts || isLoadingDigests
 
   // Calculate pending counts from content stats
@@ -169,11 +177,12 @@ function DashboardPage() {
           />
           <PipelineCard
             name="Themes"
-            description="Knowledge graph analysis"
+            description="On your theme list"
             icon={BarChart3}
-            count={0}
+            count={themeList ? themeOptions(themeList).flatMap((group) => group.options).length : 0}
             status="idle"
             href="/themes"
+            isLoading={isLoadingThemes}
           />
           <PipelineCard
             name="Digests"

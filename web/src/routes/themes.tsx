@@ -1,20 +1,21 @@
 /**
  * Themes Page
  *
- * Displays theme analysis with knowledge graph visualization.
- * Shows entities, relationships, and theme evolution over time.
+ * The map of the reader's themes: how often, when and where articles are about them.
+ * The analyses behind the digests have their own view.
  *
- * Route: /themes
+ * Route: /themes, /themes?view=analyses
  */
 
 import { useState } from "react"
-import { createRoute } from "@tanstack/react-router"
+import { createRoute, Link } from "@tanstack/react-router"
 import { AlertTriangle, BarChart3, LayoutGrid, Network, Table2, RefreshCw, Loader2, CheckCircle, History, Clock } from "lucide-react"
 import { toast } from "sonner"
 import { formatDistanceToNow } from "date-fns"
 
 import { Route as rootRoute } from "./__root"
 import { PageContainer } from "@/components/layout"
+import { ThemeMapView } from "@/components/theme-map/ThemeMapView"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -33,6 +34,7 @@ import {
   type ThemeAnalysisParams,
 } from "@/components/generation"
 import { ThemeTableView, ThemeGraphView } from "@/components/themes"
+import { publicationKey, themeKey } from "@/lib/theme-map"
 import { formatUtcDay, parseUtc } from "@/lib/dates"
 import { themeAreas } from "@/lib/theme-areas"
 
@@ -42,13 +44,62 @@ type GraphTab = "network" | "timeline"
 export const ThemesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "themes",
-  // A past analysis has its own address: /themes?analysis=12
-  validateSearch: (search: Record<string, unknown>): { analysis?: number } => {
+  // What is shown has its own address, such as /themes?theme=ai-agents or ?analysis=12
+  validateSearch: (search: Record<string, unknown>): ThemesSearch => {
     const analysis = Number(search.analysis)
-    return Number.isInteger(analysis) && analysis > 0 ? { analysis } : {}
+    if (Number.isInteger(analysis) && analysis > 0) return { view: "analyses", analysis }
+    if (search.view === "analyses") return { view: "analyses" }
+    if (search.theme) return { theme: String(search.theme) }
+    return search.publication ? { publication: String(search.publication) } : {}
   },
   component: ThemesPage,
 })
+
+interface ThemesSearch {
+  view?: "analyses"
+  analysis?: number
+  theme?: string
+  publication?: string
+}
+
+function ThemesPage() {
+  const { view, theme, publication } = ThemesRoute.useSearch()
+  const navigate = ThemesRoute.useNavigate()
+  if (view === "analyses") return <AnalysesPage />
+  return (
+    <PageContainer
+      title="Themes"
+      description="How often, when and where your articles are about your themes"
+    >
+      <ThemesViews />
+      <ThemeMapView
+        selected={theme ? themeKey(theme) : publication ? publicationKey(publication) : null}
+        onSelect={(search) => navigate({ search, resetScroll: false })}
+      />
+    </PageContainer>
+  )
+}
+
+function ThemesViews() {
+  const style =
+    "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+  const analyses = ThemesRoute.useSearch().view === "analyses"
+  return (
+    <nav aria-label="Views" className="bg-muted flex w-fit gap-1 rounded-lg p-1">
+      <Link to="/themes" search={{}} className={style} aria-current={analyses ? undefined : "page"}>
+        Map
+      </Link>
+      <Link
+        to="/themes"
+        search={{ view: "analyses" }}
+        className={style}
+        aria-current={analyses ? "page" : undefined}
+      >
+        Analyses
+      </Link>
+    </nav>
+  )
+}
 
 function analyzedDays(item: AnalysisListItem): string {
   return item.start_date && item.end_date
@@ -68,13 +119,13 @@ function whyNoThemes(item?: AnalysisListItem): string | null {
     : `${analyzedDays(item)} had no summarized articles.`
 }
 
-function ThemesPage() {
+function AnalysesPage() {
   const [showAnalyzeDialog, setShowAnalyzeDialog] = useState(false)
   const [currentAnalysisId] = useState<number | null>(null)
   const selectedHistoryId = ThemesRoute.useSearch().analysis ?? null
   const navigate = ThemesRoute.useNavigate()
   const setSelectedHistoryId = (id: number | null) =>
-    navigate({ search: id === null ? {} : { analysis: id } })
+    navigate({ search: { view: "analyses", analysis: id ?? undefined } })
   const [view, setView] = useState<ThemeView>("cards")
   const [graphTab, setGraphTab] = useState<GraphTab>("network")
   const { addOperation } = useBackgroundTasks()
@@ -121,7 +172,7 @@ function ThemesPage() {
   return (
     <PageContainer
       title="Themes"
-      description="Knowledge graph analysis showing themes, entities, and relationships"
+      description="The most important themes of a period, as the digests use them"
       actions={
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => refetchLatest()}>
@@ -156,6 +207,7 @@ function ThemesPage() {
         </div>
       }
     >
+      <ThemesViews />
       {withoutThemes && (
         <Alert variant={finished[0].status === "failed" ? "destructive" : "default"}>
           <AlertTriangle className="h-4 w-4" />

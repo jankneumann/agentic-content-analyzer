@@ -147,7 +147,7 @@ def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, list[Match
         _, answer = themes.get(row.topic_id, (None, None))
         themes[row.topic_id] = (row.probability, row.decision or answer)
     listed = {theme.id: theme for theme in listed_themes(db)}
-    proven = _thresholds(db)
+    proven = model_thresholds(db)
     return {
         run.content_id: _matches(found[run.content_id], listed, proven.get(run.model, UNPROVEN))
         for run in runs
@@ -196,8 +196,8 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
     """The articles summarized in a period with their themes, and how reading originals went."""
     rows = _single_articles(db, after, before)
     ids = [content.id for _, content in rows]
-    shown = _shown(db, ids)
-    mentioned = _mentioned_by(db, ids)
+    shown = shown_themes(db, ids)
+    mentions = mentioned_by(db, ids)
     return {
         "articles": [
             {
@@ -205,28 +205,28 @@ def overview(db: Session, after: datetime, before: datetime) -> dict[str, Any]:
                 "title": content.title,
                 "publication": content.publication,
                 "summary": summary.executive_summary,
-                "mentioned_by": mentioned.get(content.id, []),
+                "mentioned_by": mentions.get(content.id, []),
                 **shown[content.id],
             }
             for summary, content in rows
         ],
         "websites": _websites(db, after, before),
-        "compared": bool(_thresholds(db)),
+        "compared": bool(model_thresholds(db)),
     }
 
 
 def article_themes(db: Session, content_id: int) -> dict[str, Any] | None:
     """The themes of one article. None if it is of a kind that isn't matched."""
-    if not _singles(db, _summarized(db).filter(Content.id == content_id)):
+    if not singles(db, _summarized(db).filter(Content.id == content_id)):
         return None
-    return _shown(db, [content_id])[content_id]
+    return shown_themes(db, [content_id])[content_id]
 
 
-def _shown(db: Session, content_ids: Collection[int]) -> dict[int, dict[str, Any]]:
+def shown_themes(db: Session, content_ids: Collection[int]) -> dict[int, dict[str, Any]]:
     """What the reader sees of the matches of these articles."""
     themes = themes_of(db, content_ids)
     unanswered = set()
-    if not _thresholds(db):
+    if not model_thresholds(db):
         # The reader's answers are only a fair test of the models if they don't know what
         # a model said. Voluntary answers count in the comparison too.
         questions = ThemeLabelService(db).questions()
@@ -304,14 +304,14 @@ def _single_articles(
     rows = _summarized(db).filter(Summary.created_at >= _naive(after))
     if before:
         rows = rows.filter(Summary.created_at < _naive(before))
-    return _singles(db, rows)
+    return singles(db, rows)
 
 
 def _summarized(db: Session) -> Any:
     return latest_summaries(db).filter(Content.status == ContentStatus.COMPLETED)
 
 
-def _singles(db: Session, rows: Any) -> list[tuple[Summary, Content]]:
+def singles(db: Session, rows: Any) -> list[tuple[Summary, Content]]:
     found = [(summary, content) for summary, content in rows.order_by(Summary.id)]
     types = ArticleTypeService(db).types(content for _, content in found)
     return [(s, content) for s, content in found if types[content.id] is ArticleType.SINGLE]
@@ -394,13 +394,13 @@ def listed_themes(db: Session) -> list[Topic]:
     )
 
 
-def _thresholds(db: Session) -> dict[str, Thresholds]:
+def model_thresholds(db: Session) -> dict[str, Thresholds]:
     """By model, as the comparison stored them."""
     stored = SettingsService(db).get(THRESHOLDS_KEY)
     return {model: Thresholds(**values) for model, values in json.loads(stored or "{}").items()}
 
 
-def _mentioned_by(db: Session, content_ids: Collection[int]) -> dict[int, list[str]]:
+def mentioned_by(db: Session, content_ids: Collection[int]) -> dict[int, list[str]]:
     """The publications whose roundups mention an original."""
     originals = db.query(NewsOriginal).filter(NewsOriginal.content_id.in_(content_ids)).all()
     roundups = {m["content_id"] for original in originals for m in original.mentions}

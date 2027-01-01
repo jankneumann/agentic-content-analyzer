@@ -127,6 +127,14 @@ Matching is a job of its own, `match_themes`, that every summary run starts at i
 - Sections of a digest keep only themes on the list or in its analysis.
 - Without an approved list, everything stays as before.
 
+**Theme map** (`src/services/theme_map.py`). The page Themes shows how themes connect and when they come up. It reads matches from PostgreSQL, not the knowledge graph:
+
+- "Which articles have this theme" has an exact answer there, with dates, publications and roundups. The daily pipeline doesn't fill the graph, and filling it costs model calls for every article.
+- The API returns articles with their themes. The page counts weeks and shared articles itself, so filters need no new request.
+- Two themes are as close as the share of articles they have in common. Each keeps at least its three closest connections; with all of them nothing could be read.
+- Before the model comparison, suggestions from 50% count too, marked as such, because nothing else would be there. Articles with open theme questions stay hidden.
+- Links that nobody stored, such as "contradicts", need a model. Task 4.3 tests whether decision models find them well enough. A model that compares a whole set at once, such as Weave-8B, fits this better than one question per pair, but its license excludes commercial use.
+
 ### 8. Same functions everywhere
 
 The API holds the logic (`/api/v1/kb/topics...`, extended with match, review, merge and split). `aca kb` commands and the MCP tools call the API, apart from the one-off command below. Every route needs the admin key or a login, as the existing `/kb` routes do.

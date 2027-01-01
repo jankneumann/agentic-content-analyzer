@@ -602,11 +602,25 @@ Advertising and job offers are left out, and a summary holds at most 40 entries.
 
 Click "Generate Summaries" to process all pending content.
 
-### Theme Analysis
+### Theme Map
 
 **Path**: `/themes`
 
-Discover patterns across your content:
+Shows how the themes on your [theme list](#theme-list) connect and when they come up, for up to the last 52 weeks by publication date:
+
+- **Map**: a larger circle has more articles. Lines connect themes that are often in the same articles; only the strongest are drawn. **Show publications** adds the 15 most frequent ones.
+- **Select** a theme or publication to see its articles, which roundups mention them, and what else they are about. The address of the page then leads back to it.
+- **Articles by week**: how often each theme came up.
+
+It counts the themes you accepted and those the model assigned. Until you have chosen a matching model, the model only suggests themes, so the map also includes suggestions with a probability of at least 50%. You can switch them off. Articles with open theme questions are left out until you have answered them.
+
+Roundups aren't counted themselves, because their news belongs to different themes. The originals behind them are.
+
+### Theme Analysis
+
+**Path**: `/themes?view=analyses`
+
+The most important themes of a period, as digests use them:
 
 - **Theme cards** showing name, area, trend (emerging/growing/stable), description, and relevance score
 - **Configurable analysis**: Set date range, max themes, minimum newsletter count, and relevance threshold

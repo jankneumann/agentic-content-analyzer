@@ -4,7 +4,7 @@ export function operationResourcePath(resource: ResourceReference): string | nul
   switch (resource.type) {
     case "content": return "/contents"
     case "summary_batch": return "/summaries"
-    case "theme_analysis": return "/themes"
+    case "theme_analysis": return "/themes?view=analyses"
     case "digest": return `/review/digest/${resource.id}`
     case "podcast_script": return `/review/script/${resource.id}`
     case "podcast": return "/podcasts"
