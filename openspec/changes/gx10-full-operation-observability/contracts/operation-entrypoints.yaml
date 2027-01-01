@@ -96,6 +96,8 @@ explicit_exclusions:
     reason: "pure repository inventory validator"
   - pattern: "scripts/validate_release_smoke_evidence.py"
     reason: "pure bounded evidence validator"
+  - pattern: "scripts/weave_links.py"
+    reason: "pure transformation of an export by a local model; runs apart from the app"
   - pattern: "scripts/gx10/check_proxy_ready.sh"
     reason: "bounded low-level proxy readiness probe; no domain operation"
   - pattern: "scripts/gx10/check_role_readiness.py"

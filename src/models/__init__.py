@@ -8,6 +8,7 @@ from src.models.agent_insight import AgentInsight, InsightType
 from src.models.agent_memory import AgentMemory, MemoryType
 from src.models.agent_task import AgentTask, AgentTaskSource, AgentTaskStatus
 from src.models.approval_request import ApprovalRequest, ApprovalStatus, RiskLevel
+from src.models.article_link import LinkQuestion
 from src.models.article_type import ContentType, PublicationType
 from src.models.audio_digest import (
     AudioDigest,
@@ -238,6 +239,7 @@ __all__ = [
     "ThemeGroup",
     "TopicAlias",
     "ThemeQuestion",
+    "LinkQuestion",
     "ThemeJudgment",
     "ThemeMatchRun",
     "ContentRelevance",

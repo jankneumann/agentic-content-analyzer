@@ -361,6 +361,31 @@ class TestKBCompareModels:
 
 
 # ---------------------------------------------------------------------------
+# export-links, compare-link-models
+# ---------------------------------------------------------------------------
+
+
+class TestKBLinkModels:
+    def test_the_export_is_plain_json(self, runner):
+        data = {"articles": [{"id": 1, "text": "x" * 300}], "pairs": []}
+        with (
+            patch("src.services.link_comparison.weave_input", return_value=data),
+            patch("src.cli.kb_commands._get_db"),
+        ):
+            result = runner.invoke(app, ["kb", "export-links"])
+        assert json.loads(result.stdout) == data
+
+    def test_reads_the_answers_of_weave_from_stdin(self, runner):
+        compare = AsyncMock(return_value={"pairs": 1})
+        with patch("src.services.link_comparison.compare_link_models", compare):
+            result = runner.invoke(
+                app, ["--json", "kb", "compare-link-models", "--weave", "-"], input='{"model": "w"}'
+            )
+        assert json.loads(result.stdout) == {"pairs": 1}
+        compare.assert_awaited_once_with(None, {"model": "w"})
+
+
+# ---------------------------------------------------------------------------
 # news-report
 # ---------------------------------------------------------------------------
 

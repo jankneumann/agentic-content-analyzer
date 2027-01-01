@@ -12,7 +12,7 @@ import json
 import random
 import statistics
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -334,23 +334,26 @@ def measure(model: str, answers: Answers, data: Dataset) -> dict[str, Any]:
     }
 
 
-def choose(reports: Sequence[dict[str, Any]]) -> tuple[str | None, str]:
-    """Apply the fixed rule."""
+def choose(
+    reports: Sequence[dict[str, Any]], rank: Callable[[dict[str, Any]], int] | None = None
+) -> tuple[str | None, str]:
+    """Apply the fixed rule. Of models about as good, the one with the lowest rank wins."""
+    rank = rank or preference
     good = [r for r in reports if r["wrong"] is not None and r["wrong"] <= MAX_WRONG]
     if not good:
-        return None, f"No candidate keeps wrong themes at or below {MAX_WRONG:.0%}."
+        return None, f"No candidate keeps wrong answers at or below {MAX_WRONG:.0%}."
     best = min(good, key=lambda r: r["loss"])
     close = [r for r in good if r["loss"] - best["loss"] < CLEAR_DIFFERENCE]
-    pick = min(close, key=lambda r: (_preference(r), r["loss"]))
+    pick = min(close, key=lambda r: (rank(r), r["loss"]))
     if len(close) == 1:
-        return pick["model"], "It clearly has the fewest missed themes and review cases."
+        return pick["model"], "It clearly has the fewest missed and review cases."
     others = ", ".join(r["model"] for r in close if r is not pick)
     return pick["model"], (
         f"The difference to {others} is too small to be sure, so the simpler choice wins."
     )
 
 
-def _preference(report: dict[str, Any]) -> int:
+def preference(report: dict[str, Any]) -> int:
     """No model, then Haiku, then providers already in use, then new ones."""
     if report["model"] == SIMILARITY:
         return 0

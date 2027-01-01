@@ -133,7 +133,14 @@ Matching is a job of its own, `match_themes`, that every summary run starts at i
 - The API returns articles with their themes. The page counts weeks and shared articles itself, so filters need no new request.
 - Two themes are as close as the share of articles they have in common. Each keeps at least its three closest connections; with all of them nothing could be read.
 - Before the model comparison, suggestions from 50% count too, marked as such, because nothing else would be there. Articles with open theme questions stay hidden.
-- Links that nobody stored, such as "contradicts", need a model. Task 4.3 tests whether decision models find them well enough. A model that compares a whole set at once, such as Weave-8B, may fit this better than one question per pair, so the test includes it. It needs a GPU with 24 GB, and its license allows only non-commercial use, as here.
+- Links that nobody stored, such as "contradicts", need a model. The next section tests whether one finds them well enough.
+
+**Test for links between articles** (`src/services/link_comparison.py`). Before any link is built, the reader judges up to 60 pairs, and the models answer the same questions.
+
+- Each new article would be compared with its 3 closest older ones, so the pairs are drawn from those. Half come from the closest quarter; each pair counts for as many as it stands for.
+- Each kind of link is one yes/no question. Measures, limits and rule are those of the theme comparison. A kind with fewer than 10 links isn't compared.
+- The connected models read one pair at a time. Weave-8B reads all articles at once, which should make its answers consistent. It needs PyTorch and a GPU with 24 GB, so it runs apart from the app and exchanges JSON files with it. Only if it clearly wins is a service of its own worth it. Its license allows only non-commercial use, as here.
+- "Contradicts" is probably rare among 60 pairs. If too few are found, the next round can draw the pairs that any of the models takes for a contradiction.
 
 ### 8. Same functions everywhere
 
