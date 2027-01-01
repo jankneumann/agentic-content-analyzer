@@ -304,6 +304,26 @@ Once a theme list is approved, theme analysis and digests SHALL call a theme by 
 - **WHEN** a digest is written before an article is matched
 - **THEN** the analysis assigns the article to themes on the list itself, and the digest doesn't wait
 
+#### Scenario: Analysis fails
+- **WHEN** no model answers, or the answer can't be read
+- **THEN** the analysis is stored as failed with the reason, the page shows it, and a digest is written without analyzed themes
+
+### Requirement: The reader sees how themes connect and develop
+
+The page Themes SHALL show, for a period, how many articles each theme on the list has per week, which themes share articles, and which publications write about them.
+
+#### Scenario: Selecting a theme
+- **WHEN** the reader selects a theme
+- **THEN** its articles are listed with date, publication and the roundups that mention them
+
+#### Scenario: Suggested themes
+- **WHEN** the reader hasn't decided on a likely theme of an article
+- **THEN** it counts only while suggestions are included, and the article is marked as suggested
+
+#### Scenario: Open theme questions
+- **WHEN** an article has open theme questions and no model is chosen yet
+- **THEN** its themes aren't shown, only that articles are hidden
+
 ### Requirement: Matching failures are isolated
 
 The system SHALL finish summaries and digests when theme matching fails, and SHALL retry failed articles in the next run.

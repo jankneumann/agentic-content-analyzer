@@ -68,4 +68,6 @@ Three pull requests, each useful on its own.
 ## 4. Follow-up changes
 
 - [ ] 4.1 Update roadmap items to build on this: `ri-06` (matches), `ri-01` (resolved links), `ri-02` (a section can belong to a story), `ri-03` (sections instead of its own splitting) and `ri-05` ("mentioned by" as evidence for the role "repeats")
-- [ ] 4.2 Clickable themes, theme filter as a tree, theme page listing its summaries
+- [x] 4.2a Theme map on the page Themes: connections, weeks, publications, and the articles of a theme; checked in the running app on desktop and phone size (depends on 3.3a)
+- [ ] 4.2b Themes of articles link to the map, theme filter as a tree (depends on 4.2a)
+- [ ] 4.3 Test whether a decision model can find links between articles, such as "same news", "builds on" and "contradicts": the connected models and Weave-8B, on links the reader has judged (depends on 2.6, 4.2a)

@@ -18,12 +18,16 @@ from src.models.digest import Digest, DigestRequest, DigestStatus, DigestType
 from src.models.jobs import ResourceReference
 from src.models.query import ContentQuery, ResolvedContentSet, SelectionPolicy
 from src.processors.digest_creator import DigestCreator
+from src.processors.theme_analyzer import ThemeAnalysisError
 from src.services.content_set_resolver import ContentSetResolver
 from src.services.news_originals import mentions
 from src.services.operation_service import OperationService
 from src.storage.database import get_db
+from src.utils.logging import get_logger
 from src.workflows.resource import recover_owned_resource
 from src.workflows.theme_analysis import ThemeAnalysisWorkflow
+
+logger = get_logger(__name__)
 
 
 def validate_digest_provenance(candidate: Any, resolved: ResolvedContentSet) -> None:
@@ -146,11 +150,17 @@ class DigestWorkflow:
         try:
             await self.operations.update_progress(operation_id, 20, "Analyzing digest themes")
             workflow_query = WorkflowContentQuery.model_validate(query.model_dump(mode="json"))
-            theme_result = await self.theme_workflow.analyze_persisted(
-                WorkflowThemeRequest(query=workflow_query, max_themes=15),
-                resolved_set=resolved,
-                owner_operation_id=int(operation_id),
-            )
+            try:
+                theme_result = await self.theme_workflow.analyze_persisted(
+                    WorkflowThemeRequest(query=workflow_query, max_themes=15),
+                    resolved_set=resolved,
+                    owner_operation_id=int(operation_id),
+                )
+                themes = theme_result.themes
+            except ThemeAnalysisError as exc:
+                # The Themes page shows the reason. The digest is still useful without them.
+                logger.warning("Writing digest %s without analyzed themes: %s", record_id, exc)
+                themes = []
             await self.operations.update_progress(operation_id, 50, "Generating digest")
             data = await self.creator.create_digest(
                 DigestRequest(
@@ -160,7 +170,7 @@ class DigestWorkflow:
                     include_historical_context=request.include_historical_context,
                 ),
                 resolved,
-                themes=theme_result.themes,
+                themes=themes,
                 mentions=self._mentions(resolved),
             )
             self._validate_provenance(data, resolved)

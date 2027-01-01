@@ -33,6 +33,10 @@ _NO_THEMES = ReaderThemes()
 _CATEGORIES = frozenset(ThemeCategory)
 
 
+class ThemeAnalysisError(RuntimeError):
+    """The themes couldn't be analyzed, which is different from finding none."""
+
+
 class ThemeAnalyzer:
     """
     Analyzes themes across multiple content items using knowledge graph and LLM.
@@ -290,7 +294,7 @@ class ThemeAnalyzer:
             )
         except Exception as e:
             logger.error(f"Theme analysis failed: {e}")
-            return []
+            raise ThemeAnalysisError(f"No model answered: {e}") from e
 
         # Track provider and token usage
         self.provider_used = response.provider
@@ -440,44 +444,44 @@ class ThemeAnalyzer:
                 if response_text.startswith("json"):
                     response_text = response_text[4:]
 
-            themes_json = json.loads(response_text)
-
-            themes = []
-            available = {content["id"] for content in contents}
-            for theme_dict in themes_json:
-                requested_ids = theme_dict.get("content_ids", [])
-                content_ids = list(
-                    dict.fromkeys(
-                        content_id for content_id in requested_ids if content_id in available
-                    )
-                )
-                category = theme_dict.get("category")
-
-                theme = ThemeData(
-                    name=theme_dict["name"],
-                    description=theme_dict["description"],
-                    category=ThemeCategory(category if category in _CATEGORIES else "other"),
-                    **_evidence(content_ids, contents),
-                    trend=ThemeTrend(theme_dict["trend"]),
-                    relevance_score=theme_dict["relevance_score"],
-                    strategic_relevance=theme_dict["strategic_relevance"],
-                    tactical_relevance=theme_dict["tactical_relevance"],
-                    novelty_score=theme_dict["novelty_score"],
-                    cross_functional_impact=theme_dict["cross_functional_impact"],
-                    related_themes=theme_dict.get("related_themes", []),
-                    key_points=theme_dict.get("key_points", []),
-                )
-                themes.append(theme)
-
-            return themes
-
+            found = json.loads(response_text)
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse theme response as JSON: {e}")
             logger.debug(f"Response text: {response_text[:500]}")
-            return []
-        except Exception as e:
-            logger.error(f"Error parsing theme response: {e}", exc_info=True)
-            return []
+            raise ThemeAnalysisError("The model's answer wasn't valid JSON") from e
+        if not isinstance(found, list):
+            raise ThemeAnalysisError("The model's answer wasn't a list of themes")
+
+        themes = []
+        for theme_dict in found:
+            try:
+                themes.append(self._parse_theme(theme_dict, contents))
+            except (AttributeError, KeyError, TypeError, ValueError) as e:
+                logger.warning(f"Left out a theme that couldn't be read: {e!r}")
+        if found and not themes:
+            raise ThemeAnalysisError("None of the themes in the model's answer could be read")
+        return themes
+
+    @staticmethod
+    def _parse_theme(theme_dict: dict[str, Any], contents: list[dict]) -> ThemeData:
+        available = {content["id"] for content in contents}
+        requested_ids = theme_dict.get("content_ids", [])
+        content_ids = list(dict.fromkeys(i for i in requested_ids if i in available))
+        category = theme_dict.get("category")
+        return ThemeData(
+            name=theme_dict["name"],
+            description=theme_dict["description"],
+            category=ThemeCategory(category if category in _CATEGORIES else "other"),
+            **_evidence(content_ids, contents),
+            trend=ThemeTrend(theme_dict["trend"]),
+            relevance_score=theme_dict["relevance_score"],
+            strategic_relevance=theme_dict["strategic_relevance"],
+            tactical_relevance=theme_dict["tactical_relevance"],
+            novelty_score=theme_dict["novelty_score"],
+            cross_functional_impact=theme_dict["cross_functional_impact"],
+            related_themes=theme_dict.get("related_themes", []),
+            key_points=theme_dict.get("key_points", []),
+        )
 
 
 def _evidence(content_ids: list[int], contents: list[dict]) -> dict[str, Any]:

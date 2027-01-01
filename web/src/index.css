@@ -107,6 +107,16 @@
  * - destructive: Error and delete actions
  */
 :root {
+  /* Colors of chart series, told apart best in this order */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+
   /* Base colors */
   --background: hsl(0 0% 100%);
   --foreground: hsl(222.2 84% 4.9%);
@@ -169,6 +179,14 @@
  * Applied when .dark class is present on html element.
  */
 .dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   --background: hsl(222.2 84% 4.9%);
   --foreground: hsl(210 40% 98%);
 

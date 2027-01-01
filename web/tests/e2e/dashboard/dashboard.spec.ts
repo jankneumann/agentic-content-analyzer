@@ -61,14 +61,25 @@ test.describe("Dashboard Page", () => {
     ).toBeVisible()
   })
 
-  test("Themes pipeline card renders", async ({ dashboardPage }) => {
+  test("Themes pipeline card counts the approved themes", async ({ dashboardPage, page }) => {
+    const theme = { slug: "agents", name: "AI agents", status: "active" }
+    await page.route("**/api/v1/kb/theme-list", (route) =>
+      route.fulfill({
+        json: {
+          areas: [{ id: 1, name: "AI", groups: [{ id: 1, name: "Agents", themes: [theme] }] }],
+          ungrouped: [...Array(36).fill(theme), { ...theme, status: "proposed" }],
+          proposed_count: 1,
+        },
+      })
+    )
     await dashboardPage.navigate()
 
     const main = dashboardPage.page.locator("main")
     await expect(main.getByText("Themes", { exact: true }).first()).toBeVisible()
     await expect(
-      main.getByText("Knowledge graph analysis")
+      main.getByText("On your theme list")
     ).toBeVisible()
+    await expect(main.getByText("37", { exact: true })).toBeVisible()
   })
 
   test("Digests pipeline card renders", async ({ dashboardPage }) => {

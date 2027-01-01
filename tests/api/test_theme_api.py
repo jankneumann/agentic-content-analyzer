@@ -22,6 +22,29 @@ class TestGetLatestAnalysis:
         data = response.json()
         assert data["message"] == "No completed analyses found"
 
+    def test_latest_prefers_an_analysis_with_themes(self, client, db_session):
+        now = datetime.now(UTC)
+        for age, themes, status, error in (
+            (2, 3, AnalysisStatus.COMPLETED, None),
+            (1, 0, AnalysisStatus.COMPLETED, None),
+            (0, 0, AnalysisStatus.FAILED, "No model answered"),
+        ):
+            db_session.add(
+                ThemeAnalysis(
+                    status=status,
+                    start_date=now,
+                    end_date=now,
+                    total_themes=themes,
+                    error_message=error,
+                    created_at=now - timedelta(days=age),
+                )
+            )
+        db_session.commit()
+
+        assert client.get("/api/v1/themes/latest").json()["total_themes"] == 3
+        newest = client.get("/api/v1/themes").json()[0]
+        assert (newest["status"], newest["error_message"]) == ("failed", "No model answered")
+
 
 class TestListAnalyses:
     """Tests for GET /api/v1/themes endpoint."""

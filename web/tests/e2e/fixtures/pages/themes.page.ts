@@ -18,7 +18,7 @@ export class ThemesPage extends BasePage {
   }
 
   async navigate(): Promise<void> {
-    await this.goto("/themes")
+    await this.goto("/themes?view=analyses")
   }
 
   async openAnalyzeDialog(): Promise<void> {

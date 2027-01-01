@@ -10,7 +10,7 @@ import { test, expect } from "./fixtures"
 test.describe("Theme Analysis Dialog", () => {
   test.beforeEach(async ({ apiMocks, page }) => {
     await apiMocks.mockAllDefaults()
-    await page.goto("/themes")
+    await page.goto("/themes?view=analyses")
   })
 
   test("opens analyze themes dialog", async ({ page }) => {
@@ -344,7 +344,7 @@ test.describe("Background Tasks Indicator", () => {
 
   test("shows background tasks panel when task is running", async ({ page }) => {
     // Go to themes and trigger an analysis
-    await page.goto("/themes")
+    await page.goto("/themes?view=analyses")
     await page.click('button:has-text("Analyze Themes")')
 
     const analyzeButton = page.locator('button:has-text("Analyze Themes")').last()

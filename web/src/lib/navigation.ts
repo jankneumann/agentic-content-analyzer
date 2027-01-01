@@ -103,7 +103,7 @@ export const navigation: NavGroup[] = [
         title: "Themes",
         href: "/themes",
         icon: BarChart3,
-        description: "Theme analysis and knowledge graph",
+        description: "How often, when and where your themes come up",
       },
       {
         title: "Digests",

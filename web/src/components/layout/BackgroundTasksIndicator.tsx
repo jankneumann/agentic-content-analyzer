@@ -100,7 +100,7 @@ function OperationItem({ task }: { task: BackgroundTask }) {
               size="icon"
               variant="ghost"
               aria-label="Open result"
-              onClick={() => void navigate({ to: target })}
+              onClick={() => void navigate({ href: target })}
             >
               <RefreshCw className="h-4 w-4" />
             </Button>

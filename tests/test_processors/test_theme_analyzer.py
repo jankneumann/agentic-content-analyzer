@@ -12,7 +12,7 @@ from src.models.theme import (
     ThemeCategory,
     ThemeTrend,
 )
-from src.processors.theme_analyzer import ThemeAnalyzer
+from src.processors.theme_analyzer import ThemeAnalysisError, ThemeAnalyzer
 from src.services.llm_router import LLMResponse
 
 
@@ -276,6 +276,43 @@ def test_parse_theme_response(sample_newsletters, mock_llm_response_text):
         assert theme1.mention_count == 2
         assert "AI Agents" in theme1.related_themes
         assert len(theme1.key_points) == 3
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ('[{"name": "Cut off', "valid JSON"),
+        ('{"themes": []}', "a list"),
+        ('[{"name": "Incomplete"}]', "could be read"),
+    ],
+)
+def test_an_unreadable_answer_is_not_an_analysis_without_themes(sample_newsletters, answer, reason):
+    with patch("src.processors.theme_analyzer.LLMRouter"):
+        with pytest.raises(ThemeAnalysisError, match=reason):
+            ThemeAnalyzer()._parse_theme_response(answer, sample_newsletters)
+
+
+def test_one_unreadable_theme_does_not_lose_the_others(sample_newsletters, mock_llm_response_text):
+    start, end = mock_llm_response_text.rsplit("]", 1)
+    answer = f'{start}, {{"name": "Incomplete"}}]{end}'
+    with patch("src.processors.theme_analyzer.LLMRouter"):
+        themes = ThemeAnalyzer()._parse_theme_response(answer, sample_newsletters)
+    assert len(themes) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_failed_request_is_not_an_analysis_without_themes(
+    sample_contents, sample_summaries
+):
+    router = MagicMock(generate=AsyncMock(side_effect=RuntimeError("model not found")))
+    with pytest.raises(ThemeAnalysisError, match="model not found"):
+        await ThemeAnalyzer(llm_router=router)._extract_themes_with_llm(
+            contents=sample_contents,
+            summaries=sample_summaries,
+            graphiti_themes=[],
+            max_themes=10,
+            relevance_threshold=0.5,
+        )
 
 
 @pytest.mark.asyncio

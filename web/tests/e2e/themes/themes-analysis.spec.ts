@@ -21,6 +21,21 @@ test.describe("Themes Analysis Page", () => {
     await expect(themesPage.page.getByText("3").first()).toBeVisible()
   })
 
+  test("a failed latest analysis is explained above the last good one", async ({ themesPage }) => {
+    const { page } = themesPage
+    const days = { start_date: "2025-01-16T00:00:00Z", end_date: "2025-01-17T00:00:00Z" }
+    await page.route(/\/api\/v1\/themes\?/, (route) =>
+      route.fulfill({
+        json: [{ id: 2, status: "failed", error_message: "No model answered", content_count: 9, total_themes: 0, ...days }],
+      })
+    )
+    await themesPage.navigate()
+
+    await expect(page.getByRole("alert")).toContainText("Jan 16 – Jan 17, 2025 failed: No model answered.")
+    await expect(page.getByRole("alert")).toContainText("Below is the last one that found some.")
+    await expect(page.getByText("Large Language Models").first()).toBeVisible()
+  })
+
   test("stats cards show emerging themes count", async ({ themesPage }) => {
     await themesPage.navigate()
 

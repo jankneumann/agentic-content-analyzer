@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
 from src.models.topic import ThemeGroup, Topic, TopicAlias, theme_name_key
 from src.services.theme_matching import MatchState, listed_themes, themes_of
@@ -49,26 +49,31 @@ class ReaderThemes:
         return "\n\n".join("\n".join([f"## {area}", *lines]) for area, lines in areas.items())
 
 
+def list_with_areas(db: Session) -> dict[int, ListedTheme]:
+    """The themes on the approved list in its order, by their ID."""
+    topics = {topic.id: topic for topic in listed_themes(db)}
+    area = aliased(ThemeGroup)
+    rows = (
+        db.query(Topic.id, area.name)
+        .outerjoin(ThemeGroup, Topic.group_id == ThemeGroup.id)
+        .outerjoin(area, ThemeGroup.area_id == area.id)
+        .filter(Topic.id.in_(topics))
+        .order_by(area.position, area.id, ThemeGroup.position, ThemeGroup.id, Topic.name)
+    )
+    return {
+        topic_id: ListedTheme(
+            topics[topic_id].slug, topics[topic_id].name, name, topics[topic_id].definition
+        )
+        for topic_id, name in rows
+    }
+
+
 def load_reader_themes(content_ids: Collection[int]) -> ReaderThemes:
     """The list as it is now, with what is decided about these articles."""
     with get_db() as db:
-        topics = {topic.id: topic for topic in listed_themes(db)}
-        if not topics:
+        listed = list_with_areas(db)
+        if not listed:
             return ReaderThemes()
-        area = aliased(ThemeGroup)
-        rows = (
-            db.query(Topic.id, area.name)
-            .outerjoin(ThemeGroup, Topic.group_id == ThemeGroup.id)
-            .outerjoin(area, ThemeGroup.area_id == area.id)
-            .filter(Topic.id.in_(topics))
-            .order_by(area.position, area.id, ThemeGroup.position, ThemeGroup.id, Topic.name)
-        )
-        listed = {
-            topic_id: ListedTheme(
-                topics[topic_id].slug, topics[topic_id].name, name, topics[topic_id].definition
-            )
-            for topic_id, name in rows
-        }
         aliases = db.query(TopicAlias).filter(TopicAlias.topic_id.in_(listed))
         fitting, rejected = {}, {}
         for content_id, matches in themes_of(db, content_ids).items():

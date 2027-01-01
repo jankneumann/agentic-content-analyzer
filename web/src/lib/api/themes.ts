@@ -31,6 +31,8 @@ export interface AnalysisListItem {
   status: string
   content_count: number | null
   total_themes: number | null
+  /** Why it failed */
+  error_message?: string | null
   analysis_date: string | null
   start_date: string | null
   end_date: string | null
