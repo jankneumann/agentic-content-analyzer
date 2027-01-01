@@ -146,7 +146,7 @@ def themes_of(db: Session, content_ids: Collection[int]) -> dict[int, list[Match
         themes = found[row.content_id]
         _, answer = themes.get(row.topic_id, (None, None))
         themes[row.topic_id] = (row.probability, row.decision or answer)
-    listed = {theme.id: theme for theme in _listed(db)}
+    listed = {theme.id: theme for theme in listed_themes(db)}
     proven = _thresholds(db)
     return {
         run.content_id: _matches(found[run.content_id], listed, proven.get(run.model, UNPROVEN))
@@ -187,7 +187,7 @@ def decide(db: Session, content_id: int, slugs: Collection[str], state: MatchSta
         raise ThemeNotFoundError("This article isn't matched yet")
     service = ThemeListService(db)
     themes = {service.get_theme(slug).id for slug in slugs}
-    if themes - {theme.id for theme in _listed(db)}:
+    if themes - {theme.id for theme in listed_themes(db)}:
         raise ThemeListError("Only themes on your approved list can be chosen")
     _upsert(db, [{"content_id": content_id, "topic_id": i, "decision": state} for i in themes])
 
@@ -330,7 +330,7 @@ async def _prepare(after: datetime, before: datetime | None) -> tuple[list[_Arti
             )
         }
         waiting = [(summary, content) for summary, content in rows if summary.id not in done]
-        themes = {t.id: Theme(t.id, t.name, t.definition) for t in _listed(db)}
+        themes = {t.id: Theme(t.id, t.name, t.definition) for t in listed_themes(db)}
         if not waiting or not themes:
             return articles, errors
         index = await ThemeIndex.build(db, include_proposed=False)
@@ -386,7 +386,7 @@ def _upsert(db: Session, rows: list[dict[str, Any]]) -> None:
     db.execute(added.on_conflict_do_update(index_elements=keys, set_=changed))
 
 
-def _listed(db: Session) -> list[Topic]:
+def listed_themes(db: Session) -> list[Topic]:
     return (
         db.query(Topic)
         .filter(Topic.on_theme_list.is_(True), Topic.status.not_in(HIDDEN_TOPIC_STATUSES))

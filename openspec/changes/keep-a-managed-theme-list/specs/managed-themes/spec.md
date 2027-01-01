@@ -280,6 +280,30 @@ The system SHALL record for each new summary how the article is built, and SHALL
 - **WHEN** an article is summarized again and the model fails
 - **THEN** the article keeps its earlier summary
 
+### Requirement: Theme analysis and digests use the theme list
+
+Once a theme list is approved, theme analysis and digests SHALL call a theme by its name on the list, and SHALL follow the matches decided for each article.
+
+#### Scenario: Other name of a theme
+- **WHEN** the analysis returns "Agentic AI" and "LLM agents", and both are names of the theme "AI agents"
+- **THEN** the result has one theme "AI agents" with its area and the articles of both
+
+#### Scenario: Reader decided about an article
+- **WHEN** the analysis returns a theme that the reader accepted for one article and rejected for another
+- **THEN** the theme includes the first article and not the second, whichever articles the analysis named
+
+#### Scenario: Subject not on the list
+- **WHEN** no theme on the list covers a subject
+- **THEN** the analysis keeps its own name for it, shown as "Not on your list"
+
+#### Scenario: Name made up in a digest
+- **WHEN** a section of a digest names a theme that is neither on the list nor in the analysis
+- **THEN** the name is left out
+
+#### Scenario: Article not matched yet
+- **WHEN** a digest is written before an article is matched
+- **THEN** the analysis assigns the article to themes on the list itself, and the digest doesn't wait
+
 ### Requirement: Matching failures are isolated
 
 The system SHALL finish summaries and digests when theme matching fails, and SHALL retry failed articles in the next run.

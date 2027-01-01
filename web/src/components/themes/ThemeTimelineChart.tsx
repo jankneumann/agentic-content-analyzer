@@ -8,30 +8,8 @@ import {
   ResponsiveContainer,
 } from "recharts"
 import { format } from "date-fns"
-import type { ThemeData } from "@/types/theme"
-import type { ThemeCategory, ThemeTrend } from "@/types/theme"
-
-const CATEGORY_COLORS: Record<ThemeCategory, string> = {
-  ml_ai: "#3b82f6",
-  devops_infra: "#22c55e",
-  data_engineering: "#f97316",
-  business_strategy: "#a855f7",
-  tools_products: "#14b8a6",
-  research_academia: "#ef4444",
-  security: "#eab308",
-  other: "#6b7280",
-}
-
-const CATEGORY_LABELS: Record<ThemeCategory, string> = {
-  ml_ai: "ML / AI",
-  devops_infra: "DevOps & Infra",
-  data_engineering: "Data Engineering",
-  business_strategy: "Business Strategy",
-  tools_products: "Tools & Products",
-  research_academia: "Research & Academia",
-  security: "Security",
-  other: "Other",
-}
+import { themeAreas } from "@/lib/theme-areas"
+import type { ThemeData, ThemeTrend } from "@/types/theme"
 
 const TREND_LABELS: Record<ThemeTrend, string> = {
   emerging: "Emerging",
@@ -51,7 +29,8 @@ const TREND_ARROWS: Record<ThemeTrend, string> = {
 
 interface ChartDataItem {
   name: string
-  category: ThemeCategory
+  area: string
+  color: string
   trend: ThemeTrend
   relevance: number
   timeRange: [number, number]
@@ -74,7 +53,6 @@ interface CustomBarProps {
 function CustomBar({ x = 0, y = 0, width = 0, height = 0, payload }: CustomBarProps) {
   if (!payload) return null
 
-  const color = CATEGORY_COLORS[payload.category] || CATEGORY_COLORS.other
   const opacity = 0.4 + payload.relevance * 0.6
   const barWidth = Math.max(width, 4)
   const trendText = TREND_ARROWS[payload.trend] || ""
@@ -87,7 +65,7 @@ function CustomBar({ x = 0, y = 0, width = 0, height = 0, payload }: CustomBarPr
         y={y}
         width={barWidth}
         height={height}
-        fill={color}
+        fill={payload.color}
         fillOpacity={opacity}
         rx={3}
         ry={3}
@@ -117,7 +95,6 @@ function CustomTooltip({
   if (!active || !payload || !payload[0]) return null
 
   const data = payload[0].payload as ChartDataItem
-  const color = CATEGORY_COLORS[data.category] || CATEGORY_COLORS.other
 
   return (
     <div
@@ -142,10 +119,10 @@ function CustomTooltip({
             width: 10,
             height: 10,
             borderRadius: "50%",
-            background: color,
+            background: data.color,
           }}
         />
-        <span>{CATEGORY_LABELS[data.category]}</span>
+        <span>{data.area}</span>
       </div>
       <div>
         Trend: {TREND_LABELS[data.trend]} {TREND_ARROWS[data.trend]}
@@ -164,6 +141,8 @@ interface ThemeTimelineChartProps {
 }
 
 export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
+  const areas = useMemo(() => themeAreas(themes), [themes])
+
   const chartData = useMemo<ChartDataItem[]>(() => {
     const sorted = [...themes].sort(
       (a, b) =>
@@ -177,7 +156,8 @@ export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
       if (end <= start) end = start + ONE_DAY_MS
       return {
         name: theme.name,
-        category: theme.category,
+        area: areas.of(theme),
+        color: areas.color(areas.of(theme)),
         trend: theme.trend,
         relevance: theme.relevance_score,
         timeRange: [start, end] as [number, number],
@@ -185,14 +165,7 @@ export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
         last_seen: theme.last_seen,
       }
     })
-  }, [themes])
-
-  const activeCategories = useMemo(() => {
-    const cats = new Set(themes.map((t) => t.category))
-    return (Object.keys(CATEGORY_COLORS) as ThemeCategory[]).filter((c) =>
-      cats.has(c)
-    )
-  }, [themes])
+  }, [themes, areas])
 
   if (themes.length === 0) {
     return (
@@ -246,7 +219,7 @@ export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
         </BarChart>
       </ResponsiveContainer>
 
-      {/* Category legend */}
+      {/* Area legend */}
       <div
         style={{
           display: "flex",
@@ -256,9 +229,9 @@ export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
           paddingTop: 12,
         }}
       >
-        {activeCategories.map((category) => (
+        {areas.names.map((area) => (
           <div
-            key={category}
+            key={area}
             style={{
               display: "flex",
               alignItems: "center",
@@ -273,10 +246,10 @@ export function ThemeTimelineChart({ themes }: ThemeTimelineChartProps) {
                 width: 10,
                 height: 10,
                 borderRadius: "50%",
-                background: CATEGORY_COLORS[category],
+                background: areas.color(area),
               }}
             />
-            {CATEGORY_LABELS[category]}
+            {area}
           </div>
         ))}
       </div>

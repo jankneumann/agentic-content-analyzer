@@ -54,7 +54,7 @@ A table for matches instead of the JSON lists because filtering, counting and me
 - Each theme has one parent. A theme that fits two groups goes where the reader would look first.
 - Areas and groups change only by the reader's decision. A proposed theme comes with a suggested group, which the reader can change. If no group fits, it is shown under "Not grouped yet" rather than forced into one.
 - The numbers are targets for the starting list, not limits. "As appropriate" wins: an area with a single group is fine.
-- The existing `category` column holds eight fixed values (`ml_ai`, `security`, ...). It stays for theme analysis until that uses the areas, then it is removed.
+- The existing `category` column holds eight fixed values (`ml_ai`, `security`, ...). Theme analysis shows the areas instead. The knowledge base still sorts by the column, and so do the folders of the Obsidian export; once they use the areas, it is removed.
 
 In the web app, filters and the Themes view show the levels as a tree. Choosing a group or an area includes everything below it.
 
@@ -117,6 +117,15 @@ Matching is a job of its own, `match_themes`, that every summary run starts at i
 - It is an internal job like `resolve_references`, not an operation type: nobody submits it, and a ninth public type would change the contract with every client.
 - A failure is logged and raises no alert.
 - `aca kb match-themes` does the same for a past period and shows the result.
+
+**Theme analysis and digests** (`src/services/reader_themes.py`) don't depend on finished matches. The model gets the approved list with areas and definitions, and for each article the themes decided so far.
+
+- It should use a name from the list where one fits, and may name a subject itself where none does, because news is often about something the list doesn't have yet. Such a theme has no area and is shown as "Not on your list".
+- Code, not the model, makes the names equal: a name or other name of a theme becomes its name on the list, and themes that turn out to be the same become one.
+- The analysis picks the most important themes of the period, so it leaves out some that articles have. The digest still gets these with the article.
+- Among the themes it picks, accepted and attached matches add their article, rejected ones remove it. A theme that loses all its articles this way is dropped. Unsure ones are left to the analysis; it doesn't store its choice as a match.
+- Sections of a digest keep only themes on the list or in its analysis.
+- Without an approved list, everything stays as before.
 
 ### 8. Same functions everywhere
 

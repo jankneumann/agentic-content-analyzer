@@ -216,11 +216,15 @@ pipeline:
 
       # {graphiti_context}
 
+      # The Reader's Theme List
+
+      {theme_list}
+
       # Your Task
 
       Extract up to {max_themes} distinct themes from this content. For each theme:
 
-      1. **Identify the theme** - What is the core topic or trend?
+      1. **Identify the theme** - What is the core topic or trend? If a theme on the reader's list covers it, use that theme with exactly its name. Name a theme yourself only if nothing on the list covers it.
       2. **Categorize it** - Choose from: ml_ai, devops_infra, data_engineering, business_strategy, tools_products, research_academia, security, other
       3. **Assess the trend** - Is it: emerging (new, recent), growing (increasing mentions), established (consistent), declining, or one_off?
       4. **Score its relevance** (0-1 scale):
@@ -231,7 +235,7 @@ pipeline:
          - Cross-functional impact (affects multiple teams)
       5. **Find related themes** - What other themes connect to this one?
       6. **Extract key points** - 2-4 bullet points about what the content says about this theme
-      7. **Attribute exact sources** - Include `content_ids` using only Content IDs shown in the summaries. Do not infer or invent IDs.
+      7. **Attribute exact sources** - Include `content_ids` using only Content IDs shown in the summaries. Do not infer or invent IDs. "Themes on the list" and "Doesn't belong to" of an item are already decided: follow them.
 
       # Output Format
 
@@ -269,7 +273,7 @@ pipeline:
       - Look for cross-cutting themes that appear in multiple content items
       - Identify emerging trends that leaders should know about
       - Only include themes with relevance_score >= {relevance_threshold}
-      - Be specific - "RAG Architecture Evolution" not just "AI"
+      - Be specific in descriptions and key points, and in names that aren't on the list - "RAG Architecture Evolution" not just "AI"
       - Limit to {max_themes} most important themes
 
       Provide ONLY the JSON array, no other text.
@@ -444,6 +448,7 @@ pipeline:
       - Be specific - avoid generic statements
       - Include continuity text from themes to show evolution
       - Cross-reference themes where relevant
+      - In `themes`, use only names from "Analyzed Themes" or from the "Key Themes" of a content item, exactly as written
       - Focus on what's actionable and decision-worthy
 
       Provide ONLY the JSON, no other text.

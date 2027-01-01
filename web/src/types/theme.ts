@@ -260,6 +260,12 @@ export interface ThemeAnalysisFilters {
 export interface ThemeData {
   name: string
   description: string
+  /** Whether the reader's list has it; missing in analyses without a list */
+  on_list?: boolean | null
+  /** Its address on the list */
+  slug?: string | null
+  /** Its area on the list; missing if it isn't grouped yet */
+  area?: string | null
   category: ThemeCategory
   mention_count: number
   content_ids: number[]
