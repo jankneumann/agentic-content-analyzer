@@ -25,6 +25,12 @@ pytest tests/unit/test_factories.py -v
 pytest tests/api/test_digest_api.py -v
 ```
 
+## Coding agent setup checks
+
+Use the [agent verification commands](AGENT_SETUP.md#verification) for skill
+links, OpenSpec assets, startup hooks, MCP registration and workflow contracts.
+The installer tests use temporary homes and never edit your client configuration.
+
 ## Test Categories
 
 Tests are organized by category using pytest markers:

@@ -42,3 +42,21 @@ def test_bootstrap_exit_audit_runs_without_project_or_venv_dependencies(tmp_path
     exit_function = script.read_text(encoding="utf-8").split("trap bootstrap_audit_exit", 1)[0]
     assert "src.clients.operational_observability" not in exit_function
     assert ".venv/bin/python" not in exit_function
+
+
+def test_session_start_only_bootstraps_remote_workspaces(tmp_path: Path) -> None:
+    config = json.loads((ROOT / ".claude/settings.json").read_text())
+    hook = config["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    script = tmp_path / "scripts/bootstrap-cloud.sh"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\necho bootstrap\n")
+    script.chmod(0o700)
+    for remote, output in [("", ""), ("false", ""), ("true", "bootstrap\n")]:
+        result = subprocess.run(
+            ["/bin/sh", "-c", hook],
+            env={"CLAUDE_PROJECT_DIR": str(tmp_path), "CLAUDE_CODE_REMOTE": remote},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert result.stdout == output

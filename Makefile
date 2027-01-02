@@ -838,143 +838,30 @@ verify-staging:  ## Verify staging profile connectivity (health + readiness)
 # MCP Server Installation
 # =============================================================================
 
-# The newsletter aggregator MCP server config for stdio transport
-define MCP_CONFIG
-{"mcpServers":{"newsletter-aggregator":{"command":".venv/bin/aca-mcp","args":[]}}}
-endef
+# Project registrations are opt-in. Desktop targets write user-wide settings.
+mcp-install:  ## Register ACA in this checkout for Claude Code and Codex
+	@$(PYTHON) scripts/configure_mcp.py install claude codex
 
-mcp-install-claude:  ## Install MCP server definition in .claude/settings.json
-	@echo "Installing MCP server in .claude/settings.json..."
-	@mkdir -p .claude
-	@if [ -f .claude/settings.json ]; then \
-		jq --argjson mcp '$(MCP_CONFIG)' '. * $$mcp' .claude/settings.json > .claude/settings.json.tmp && \
-		mv .claude/settings.json.tmp .claude/settings.json; \
-		echo "✓ Merged MCP server into existing .claude/settings.json"; \
-	else \
-		echo '$(MCP_CONFIG)' | jq . > .claude/settings.json; \
-		echo "✓ Created .claude/settings.json with MCP server"; \
-	fi
+mcp-uninstall:  ## Remove this checkout's project registrations
+	@$(PYTHON) scripts/configure_mcp.py uninstall claude codex
 
-mcp-install-codex:  ## Install MCP server definition in .codex/settings.json
-	@echo "Installing MCP server in .codex/settings.json..."
-	@mkdir -p .codex
-	@if [ -f .codex/settings.json ]; then \
-		jq --argjson mcp '$(MCP_CONFIG)' '. * $$mcp' .codex/settings.json > .codex/settings.json.tmp && \
-		mv .codex/settings.json.tmp .codex/settings.json; \
-		echo "✓ Merged MCP server into existing .codex/settings.json"; \
-	else \
-		echo '$(MCP_CONFIG)' | jq . > .codex/settings.json; \
-		echo "✓ Created .codex/settings.json with MCP server"; \
-	fi
+mcp-install-claude:  ## Register ACA in .mcp.json
+	@$(PYTHON) scripts/configure_mcp.py install claude
 
-mcp-install: mcp-install-claude mcp-install-codex  ## Install MCP server in both .claude and .codex
-	@echo ""
-	@echo "Newsletter Aggregator MCP server registered!"
-	@echo ""
-	@echo "  Transport: stdio (via .venv/bin/aca-mcp)"
-	@echo "  Tools:     30+ (ingest, summarize, digest, search, ...)"
-	@echo ""
-	@echo "Restart Claude Code or Codex to pick up the new server."
-	@echo ""
-	@echo "For Claude Desktop app, also run: make mcp-install-desktop"
+mcp-install-codex:  ## Register ACA in .codex/config.toml
+	@$(PYTHON) scripts/configure_mcp.py install codex
 
-CLAUDE_DESKTOP_CONFIG = $(HOME)/Library/Application Support/Claude/claude_desktop_config.json
-CODEX_DESKTOP_CONFIG = $(HOME)/.codex/config.toml
-PROJECT_DIR = $(shell pwd)
+mcp-install-desktop:  ## Register ACA for Claude Desktop (macOS) and Codex user-wide
+	@$(PYTHON) scripts/configure_mcp.py install claude-desktop codex-desktop
 
-mcp-install-desktop: mcp-install-claude-desktop mcp-install-codex-desktop  ## Install MCP server in Claude and Codex Desktop apps
+mcp-uninstall-desktop:  ## Remove both user-wide ACA registrations
+	@$(PYTHON) scripts/configure_mcp.py uninstall claude-desktop codex-desktop
 
-mcp-install-claude-desktop:  ## Install MCP server in Claude Desktop app
-	@echo "Installing MCP server in Claude Desktop config..."
-	@if [ ! -d "$$(dirname '$(CLAUDE_DESKTOP_CONFIG)')" ]; then \
-		echo "✗ Claude Desktop config directory not found"; \
-		echo "  Expected: $(CLAUDE_DESKTOP_CONFIG)"; \
-		echo "  Is Claude Desktop installed?"; \
-		exit 1; \
-	fi
-	@MCP_DESKTOP='{"mcpServers":{"newsletter-aggregator":{"command":"$(PROJECT_DIR)/.venv/bin/aca-mcp","args":[],"cwd":"$(PROJECT_DIR)"}}}'; \
-	if [ -f '$(CLAUDE_DESKTOP_CONFIG)' ]; then \
-		jq --argjson mcp "$$MCP_DESKTOP" '. * $$mcp' '$(CLAUDE_DESKTOP_CONFIG)' > '$(CLAUDE_DESKTOP_CONFIG).tmp' && \
-		mv '$(CLAUDE_DESKTOP_CONFIG).tmp' '$(CLAUDE_DESKTOP_CONFIG)'; \
-		echo "✓ Merged MCP server into Claude Desktop config"; \
-	else \
-		echo "$$MCP_DESKTOP" | jq . > '$(CLAUDE_DESKTOP_CONFIG)'; \
-		echo "✓ Created Claude Desktop config with MCP server"; \
-	fi
-	@echo ""
-	@echo "  Command: $(PROJECT_DIR)/.venv/bin/aca-mcp"
-	@echo "  CWD:     $(PROJECT_DIR)"
-	@echo ""
-	@echo "Restart Claude Desktop to pick up the new server."
+mcp-install-claude-desktop mcp-install-codex-desktop:  ## Register ACA for one desktop client
+	@$(PYTHON) scripts/configure_mcp.py install $(@:mcp-install-%=%)
 
-mcp-uninstall:  ## Remove MCP server definition from .claude and .codex
-	@echo "Removing MCP server from settings..."
-	@for dir in .claude .codex; do \
-		if [ -f "$$dir/settings.json" ]; then \
-			if jq -e '.mcpServers."newsletter-aggregator"' "$$dir/settings.json" >/dev/null 2>&1; then \
-				jq 'del(.mcpServers."newsletter-aggregator") | if .mcpServers == {} then del(.mcpServers) else . end' \
-					"$$dir/settings.json" > "$$dir/settings.json.tmp" && \
-				mv "$$dir/settings.json.tmp" "$$dir/settings.json"; \
-				echo "✓ Removed from $$dir/settings.json"; \
-			else \
-				echo "  ($$dir/settings.json: no newsletter-aggregator MCP server found)"; \
-			fi; \
-		fi; \
-	done
-
-mcp-install-codex-desktop:  ## Install MCP server in Codex Desktop app
-	@echo "Installing MCP server in Codex Desktop config..."
-	@if [ ! -f '$(CODEX_DESKTOP_CONFIG)' ]; then \
-		echo "✗ Codex config not found at $(CODEX_DESKTOP_CONFIG)"; \
-		echo "  Is Codex Desktop installed?"; \
-		exit 1; \
-	fi
-	@if grep -q '^\[mcp_servers\.newsletter-aggregator\]' '$(CODEX_DESKTOP_CONFIG)' 2>/dev/null; then \
-		echo "  (newsletter-aggregator already present in Codex config — skipping)"; \
-	else \
-		printf '\n[mcp_servers.newsletter-aggregator]\ncommand = "%s/.venv/bin/aca-mcp"\nargs = []\ncwd = "%s"\n' \
-			"$(PROJECT_DIR)" "$(PROJECT_DIR)" >> '$(CODEX_DESKTOP_CONFIG)'; \
-		echo "✓ Appended MCP server to Codex Desktop config"; \
-	fi
-	@echo ""
-	@echo "  Command: $(PROJECT_DIR)/.venv/bin/aca-mcp"
-	@echo "  CWD:     $(PROJECT_DIR)"
-	@echo ""
-	@echo "Restart Codex Desktop to pick up the new server."
-
-mcp-uninstall-desktop: mcp-uninstall-claude-desktop mcp-uninstall-codex-desktop  ## Remove MCP server from Claude and Codex Desktop apps
-
-mcp-uninstall-claude-desktop:  ## Remove MCP server from Claude Desktop app
-	@echo "Removing MCP server from Claude Desktop config..."
-	@if [ -f '$(CLAUDE_DESKTOP_CONFIG)' ]; then \
-		if jq -e '.mcpServers."newsletter-aggregator"' '$(CLAUDE_DESKTOP_CONFIG)' >/dev/null 2>&1; then \
-			jq 'del(.mcpServers."newsletter-aggregator") | if .mcpServers == {} then del(.mcpServers) else . end' \
-				'$(CLAUDE_DESKTOP_CONFIG)' > '$(CLAUDE_DESKTOP_CONFIG).tmp' && \
-			mv '$(CLAUDE_DESKTOP_CONFIG).tmp' '$(CLAUDE_DESKTOP_CONFIG)'; \
-			echo "✓ Removed from Claude Desktop config"; \
-			echo "  Restart Claude Desktop to apply."; \
-		else \
-			echo "  (No newsletter-aggregator MCP server found in Claude Desktop config)"; \
-		fi; \
-	else \
-		echo "  (Claude Desktop config not found)"; \
-	fi
-
-mcp-uninstall-codex-desktop:  ## Remove MCP server from Codex Desktop app
-	@echo "Removing MCP server from Codex Desktop config..."
-	@if [ -f '$(CODEX_DESKTOP_CONFIG)' ]; then \
-		if grep -q '^\[mcp_servers\.newsletter-aggregator\]' '$(CODEX_DESKTOP_CONFIG)' 2>/dev/null; then \
-			sed '/^\[mcp_servers\.newsletter-aggregator\]/,/^$$\|^\[/{/^\[mcp_servers\.newsletter-aggregator\]/d;/^\[/!d;}' \
-				'$(CODEX_DESKTOP_CONFIG)' > '$(CODEX_DESKTOP_CONFIG).tmp' && \
-			mv '$(CODEX_DESKTOP_CONFIG).tmp' '$(CODEX_DESKTOP_CONFIG)'; \
-			echo "✓ Removed from Codex Desktop config"; \
-			echo "  Restart Codex Desktop to apply."; \
-		else \
-			echo "  (No newsletter-aggregator MCP server found in Codex Desktop config)"; \
-		fi; \
-	else \
-		echo "  (Codex Desktop config not found)"; \
-	fi
+mcp-uninstall-claude-desktop mcp-uninstall-codex-desktop:  ## Remove one desktop registration
+	@$(PYTHON) scripts/configure_mcp.py uninstall $(@:mcp-uninstall-%=%)
 
 # ---------------------------------------------------------------------------
 # Project context: derived-artifact refresh and drift gate
@@ -995,7 +882,7 @@ mcp-uninstall-codex-desktop:  ## Remove MCP server from Codex Desktop app
 #     commit as an OpenSpec archive move.
 # ---------------------------------------------------------------------------
 
-SKILLS_DIR ?= .claude/skills
+SKILLS_DIR ?= .agents/skills
 PYTHON ?= python3
 
 architecture-refresh:  ## Refresh architecture artifacts via the STAGED, provenance-writing path

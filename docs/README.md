@@ -4,6 +4,7 @@
 
 ## Quick Links
 
+- **[Coding agents and MCP](AGENT_SETUP.md)** - Skills, client setup and verification
 - **[Setup Guide](SETUP.md)** - Get started with local development
 - **[Architecture](ARCHITECTURE.md)** - Tech stack, system design, and key workflows
 - **[Model Configuration](MODEL_CONFIGURATION.md)** - LLM model selection, providers, and cost optimization
@@ -31,7 +32,7 @@
 
 ## Getting Started
 
-1. **[Setup your development environment](SETUP.md#local-development)**
+1. **[Setup your development environment](SETUP.md#local-development-recommended)**
 2. **[Configure your models and providers](MODEL_CONFIGURATION.md#configuration-methods)**
 3. **[Run your first newsletter processing](DEVELOPMENT.md#development-commands)**
 4. **[Review the content guidelines](CONTENT_GUIDELINES.md)** for digest quality standards
@@ -46,7 +47,7 @@ src/
   storage/          # Data persistence (PostgreSQL, Graphiti)
   processors/       # Core processing (summarization, theme analysis, digest creation)
   delivery/         # Output channels (email, web)
-  tasks/            # Celery background tasks
+  queue/            # PostgreSQL workers and durable workflows
   api/              # FastAPI app
 ```
 

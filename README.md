@@ -40,8 +40,8 @@ source .venv/bin/activate  # macOS/Linux
 
 3. **Install dependencies**:
 ```bash
-# Install all dependencies including dev tools (pytest, ruff, mypy, pre-commit)
-uv sync --all-extras
+# Install the locked project and dev tools (pytest, ruff, mypy, pre-commit)
+uv sync --frozen --extra dev
 ```
 
 4. **Set up environment**:
@@ -50,17 +50,14 @@ cp .env.example .env
 # Edit .env and add your API keys
 ```
 
-5. **Start local services** (PostgreSQL, Redis, Neo4j):
+5. **Start local services** (PostgreSQL and Neo4j):
 ```bash
 docker compose up -d
 ```
 
 6. **Initialize database**:
 ```bash
-# Create initial migration
-alembic revision --autogenerate -m "initial schema"
-
-# Apply migration
+# Apply the existing migrations
 alembic upgrade head
 ```
 
@@ -69,7 +66,7 @@ alembic upgrade head
 # Check that all services are running
 docker compose ps
 
-# Should show postgres, redis, and neo4j as healthy
+# Should show postgres and neo4j as healthy
 ```
 
 ### Using the CLI
@@ -83,16 +80,12 @@ aca --help
 # Verify services are connected
 aca manage verify-setup
 
-# Example: ingest content, summarize, and create a digest
-aca ingest gmail
-aca summarize pending
-aca create-digest daily
-
-# Or run the full pipeline in one command
-aca pipeline daily
+# Discover the available commands and sources
+aca capabilities --json
 ```
 
-See the [Workflow](#workflow) section below for detailed usage.
+See [Workflow](#workflow) for the API and worker requirements, or
+[coding agents and MCP](docs/AGENT_SETUP.md) to connect an assistant.
 
 ## Project Structure
 
@@ -114,7 +107,7 @@ src/
     revision.py     # Revision context models
   storage/          # Data persistence
     database.py     # PostgreSQL connection
-    graphiti_client.py  # Graphiti MCP integration
+    graphiti_client.py  # graphiti-core integration
   processors/       # Core processing
     summarizer.py
     theme_analyzer.py
@@ -125,7 +118,8 @@ src/
   delivery/         # Output channels
     email.py
     web.py
-  tasks/            # Celery tasks
+  queue/            # PostgreSQL workers
+  mcp_server.py     # ACA tool server
   api/              # FastAPI app
 
 scripts/
@@ -136,55 +130,19 @@ scripts/
 
 ## Workflow
 
-### 1. Content Ingestion
+Start the API and a worker as described in the [development guide](docs/DEVELOPMENT.md).
+Use configured sources and wait for ingestion jobs to finish before summarizing.
+
 ```bash
-# Fetch from Gmail newsletters
 aca ingest gmail
-
-# Fetch from RSS feeds (Substack, etc.)
 aca ingest rss
-
-# Fetch from YouTube playlists
-aca ingest youtube
-
-# Fetch from podcast feeds
-aca ingest podcast
-
-# Ingest local files
-aca ingest files <path...>
-```
-
-### 2. Summarization & Digest Generation
-```bash
-# Summarize all pending content
-aca summarize pending
-
-# Generate daily digest
-aca create-digest daily
-
-# Generate weekly digest
-aca create-digest weekly
-
-# Or run the full pipeline (ingest → summarize → digest)
-aca pipeline daily
-```
-
-### 3. Review & Delivery
-```bash
-# List all digests pending review
+aca summarize run --wait
+aca operations list
 aca review list
-
-# View digest content
-aca review view <id>
-
-# Analyze themes across content
-aca analyze themes
-
-# Generate podcast script from a digest
-aca podcast generate --digest-id <id>
 ```
 
-See [docs/REVIEW_SYSTEM.md](docs/REVIEW_SYSTEM.md) for detailed documentation.
+See the [pipeline guide](docs/USER_GUIDE.md#the-pipeline) and
+[review system](docs/REVIEW_SYSTEM.md) for digest creation and delivery.
 
 ## Development
 
@@ -215,7 +173,7 @@ pytest
 pytest --cov=src --cov-report=html
 
 # Run specific test file
-pytest tests/test_processors/test_summarizer.py
+pytest tests/processors/test_processor_workflow_provenance.py
 
 # Run specific test
 pytest -k "test_newsletter_parsing"
@@ -287,10 +245,7 @@ docker compose down -v
 
 ```bash
 # PostgreSQL
-docker exec -it newsletter-postgres psql -U newsletter_user -d newsletters
-
-# Redis CLI
-docker exec -it newsletter-redis redis-cli
+docker compose exec postgres psql -U newsletter_user -d newsletters
 
 # Neo4j Browser
 # Open http://localhost:7474
@@ -307,7 +262,7 @@ docker exec -it newsletter-redis redis-cli
 5. Download credentials and save as `credentials.json` in project root
 6. Run the initial authentication:
 ```bash
-python scripts/setup_gmail.py  # TODO: create this script
+aca auth gmail
 ```
 
 ## Environment Variables
@@ -320,7 +275,6 @@ ANTHROPIC_API_KEY=sk-ant-xxx
 
 # Database (defaults work with docker-compose)
 DATABASE_URL=postgresql://newsletter_user:newsletter_password@localhost:5432/newsletters
-REDIS_URL=redis://localhost:6379/0
 NEO4J_URI=bolt://localhost:7687
 
 # Optional (for framework comparison)
@@ -328,21 +282,12 @@ OPENAI_API_KEY=sk-xxx
 GEMINI_API_KEY=xxx
 ```
 
-## Next Steps
-
-See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full development roadmap.
-
-**Immediate tasks:**
-1. Set up Gmail API access
-2. Implement newsletter ingestion from Gmail
-3. Implement Substack RSS ingestion
-4. Set up Graphiti MCP server
-5. Build first newsletter summarization with Claude SDK
-
 ## Documentation
 
-- [CLAUDE.md](CLAUDE.md) - Guidance for Claude Code working in this repository
-- [PROJECT_PLAN.md](PROJECT_PLAN.md) - Complete project plan and roadmap
+- [AGENTS.md](AGENTS.md) - Shared repository instructions
+- [Coding agents and MCP](docs/AGENT_SETUP.md) - Skills, tool registration and verification
+- [CLAUDE.md](CLAUDE.md) - Command reference and project documentation
+- [Setup](docs/SETUP.md) - Development environment and providers
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) - Development guide and commands
 - [docs/REVIEW_SYSTEM.md](docs/REVIEW_SYSTEM.md) - Human review system documentation
 - [docs/MODEL_CONFIGURATION.md](docs/MODEL_CONFIGURATION.md) - Model selection and configuration

@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- **Python**: 3.11 or higher
-- **Docker**: For running local databases (PostgreSQL, Redis, Neo4j)
+- **Python**: 3.12 or higher
+- **Docker**: For running local databases (PostgreSQL and Neo4j)
 - **uv**: Python package manager (`pip install uv`)
 
 ## Local Development (Recommended)
@@ -12,11 +12,10 @@
 
 ```bash
 # Clone repository
-git clone <repository-url>
+git clone https://github.com/jankneumann/agentic-content-analyzer.git
 cd agentic-content-analyzer
 
 # Create virtual environment
-uv init
 uv venv
 source .venv/bin/activate  # or .venv\Scripts\activate on Windows
 ```
@@ -24,7 +23,7 @@ source .venv/bin/activate  # or .venv\Scripts\activate on Windows
 ### 2. Start Local Dependencies
 
 ```bash
-# Start PostgreSQL, Redis, and Neo4j
+# Start PostgreSQL and Neo4j
 docker compose up -d
 
 # Verify services are running
@@ -33,13 +32,13 @@ docker ps
 
 **Services**:
 - PostgreSQL: `localhost:5432` (newsletters database)
-- Redis: `localhost:6379` (task queue)
+- Durable jobs use the PostgreSQL queue
 - Neo4j: `localhost:7687` (knowledge graph)
 
 ### 3. Install Dependencies
 
 ```bash
-uv sync --all-extras
+uv sync --frozen --extra dev
 ```
 
 ### 4. Configure Environment
@@ -92,26 +91,22 @@ See [Environment Configuration](#environment-configuration) below for all variab
 alembic upgrade head
 
 # Verify database schema
-psql postgresql://localhost/newsletters -c "\dt"
+docker compose exec postgres psql -U newsletter_user -d newsletters -c "\dt"
 ```
 
-### 6. Start Graphiti MCP Server (Optional)
-
-For knowledge graph features:
+### 6. Verify setup
 
 ```bash
-# Follow Graphiti MCP setup guide
-# See: https://github.com/getzep/graphiti/blob/main/mcp_server/README.md
+aca --help
+python -m pytest tests/config/test_config_registry.py --no-cov
 ```
 
-### 7. Verify Setup
+### 7. Optional coding-agent setup
 
-```bash
-# Run tests to verify everything works
-pytest tests/test_config/
-
-# Should see: "29 passed"
-```
+ACA uses `graphiti-core` with the configured graph driver. Knowledge graph
+features require no separate Graphiti MCP installation. To expose ACA tools
+to an assistant, follow [Coding agents and MCP](AGENT_SETUP.md). The default
+development install provides `.venv/bin/aca-mcp` without registering a client.
 
 ## Local Supabase Development
 
@@ -945,11 +940,10 @@ RAILWAY_MAX_OVERFLOW=1
 ```bash
 # Databases - DATABASE_URL is the primary connection URL
 # Provider-specific URLs (LOCAL_DATABASE_URL, NEON_DATABASE_URL) override DATABASE_URL when set
-DATABASE_URL=postgresql://localhost/newsletters  # Default connection URL
-REDIS_URL=redis://localhost:6379
-NEO4J_URL=bolt://localhost:7687
+DATABASE_URL=postgresql://newsletter_user:newsletter_password@localhost:5432/newsletters  # Local Compose only
+NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
-NEO4J_PASSWORD=password
+NEO4J_PASSWORD=newsletter_password
 
 # Graph Database Provider (default: neo4j)
 GRAPHDB_PROVIDER=neo4j               # neo4j or falkordb
@@ -1906,7 +1900,7 @@ alembic upgrade head
 source .venv/bin/activate
 
 # Reinstall dependencies
-uv sync --all-extras
+uv sync --frozen --extra dev
 ```
 
 ### API Key Issues

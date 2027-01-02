@@ -56,7 +56,7 @@ Karpathy's approach uses a **directory of .md files** navigated directly by an L
 |-----------|------------|
 | **LLM navigation** | LLM uses hybrid search, tree indices, and graph queries (already built) |
 | **Schema** | Typed Topic model with category, trend, confidence, relationships |
-| **Obsidian** | Export layer generates vault; edits written back via MCP tools |
+| **Obsidian** | Export layer generates the vault. MCP write-back is a proposal. |
 | **Version control** | Topic versioning in DB; Obsidian vault is derived (can be regenerated) |
 | **Scalability** | PostgreSQL + pgvector + knowledge graph handle 100K+ topics |
 | **Search** | Hybrid BM25 + vector search across all KB content (already built) |
@@ -74,7 +74,7 @@ The database is the canonical representation. Obsidian is one of several interfa
 - Index files (`_index.md`, `_by_category.md`, etc.) generated from DB queries
 - Images and diagrams referenced via relative paths
 
-Edits made in Obsidian can be synced back via:
+Proposed ways to sync Obsidian edits back include the following.
 - MCP tools (`update_topic`, `add_topic_note`)
 - CLI (`aca kb import --from-obsidian <vault-path>`)
 - File watcher (future: detect changes and sync)
@@ -333,6 +333,12 @@ GET    /api/v1/kb/export/obsidian        # Export as Obsidian vault (zip)
 ```
 
 ### MCP Tools
+
+The [current MCP manifest](../src/mcp_tools/toolsets.py) exposes graph search
+and reference operations. The following KB functions are design sketches.
+Use the CLI or HTTP API for supported topic operations and check
+`get_capabilities` before calling MCP tools.
+
 
 ```python
 @mcp.tool()

@@ -1,12 +1,13 @@
 # CLAUDE.md
 
-Quick reference for Claude Code. Detailed docs in `/docs` directory.
+Follow [AGENTS.md](AGENTS.md) for the shared workflow, issue tracking and session completion. Use this page for ACA commands and project details.
 
 ## Documentation Index
 
 | Doc | Purpose |
 |-----|---------|
 | [**User Guide**](docs/USER_GUIDE.md) | End-user documentation: setup, features, workflows, deployment |
+| [Coding agents and MCP](docs/AGENT_SETUP.md) | Shared skills, client registration, workflow selection and verification |
 | [Setup](docs/SETUP.md) | Environment setup, providers, configuration, browser-session capture, X bookmarks |
 | [Profiles](docs/PROFILES.md) | Profile-based configuration, inheritance, secrets |
 | [Architecture](docs/ARCHITECTURE.md) | System design, ingestion, parsers, data models |
@@ -36,7 +37,7 @@ Quick reference for Claude Code. Detailed docs in `/docs` directory.
 | [OpenBao](docs/OPENBAO.md) | OpenBao secrets management: setup, AppRole, seeding, audit events |
 | [Improvement Roadmap](docs/IMPROVEMENT_ROADMAP.md) | Ingestion-reliability diagnosis + phased engineering roadmap (2026-07) |
 
-**Always use Context7 MCP** for library/API documentation, code generation, or setup steps for external libraries.
+Check version-specific library behavior in official documentation. Context7 is optional when available.
 
 ## Project Overview
 
@@ -124,8 +125,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full command reference in
 
 **Traditional .env** (still supported):
 ```bash
-DATABASE_URL=postgresql://localhost/newsletters
-NEO4J_URL=bolt://localhost:7687
+DATABASE_URL=postgresql://newsletter_user:newsletter_password@localhost:5432/newsletters
+NEO4J_URI=bolt://localhost:7687
 GRAPHDB_PROVIDER=neo4j|falkordb
 GRAPHDB_MODE=local|cloud|embedded
 ANTHROPIC_API_KEY=sk-ant-...
@@ -167,7 +168,7 @@ Phase 0 supports inline requests below 18 MiB only. See
 
 **Canonical workflows** — CLI, HTTP, MCP, and frontend mutations submit the same eight operation types to `OperationService`; none may execute ingestion, summarization, digest, pipeline, or audio work inline. Extend ingestion only through `src/ingestion/registry.py`, then update the generated contracts and the exact-key fixture registry in `tests/fixtures/sources/`. Digest and podcast code must consume the immutable `ResolvedContentSet` and persisted content/summary IDs rather than re-querying a period.
 
-## Critical Gotchas (Top 10)
+## Critical Gotchas
 
 The full list is in [docs/GOTCHAS.md](docs/GOTCHAS.md). These are the ones that waste the most time:
 
@@ -180,15 +181,14 @@ The full list is in [docs/GOTCHAS.md](docs/GOTCHAS.md). These are the ones that 
 | Prompt API auth header | `X-Admin-Key` (NOT `X-Admin-API-Key` or `Authorization`) |
 | `.secrets.yaml` uses YAML syntax | Must use `:` not `=`; `KEY=value` silently fails |
 | Playwright strict mode | Use `.first()`, `{ exact: true }`, or scope to parent when multiple matches |
-| Railway PORT is dynamic | Use `${PORT:-8000}` in CMD; never hardcode in Dockerfile |
 | pgvector not in ORM | `DocumentChunk.embedding` is raw SQL only; `embedding_provider`/`embedding_model` ARE mapped |
 | Mock patch lazy imports | Patch at SOURCE module (`src.X.Y`), not consumer — lazy `from X import Y` creates local vars |
 | `content_references` dual uniqueness | Refs with `external_id` use `uq_content_reference` constraint; URL-only refs use partial index `uq_content_reference_url` — `store_references()` handles both paths |
 | `neo4j_provider` deprecated | Use `graphdb_provider` + `graphdb_mode` instead — old field auto-mapped with deprecation warning |
 | Middleware order is LIFO (outer-first-call) | `app.add_middleware(X)` PREPENDS X to the outer stack. Order-in-code = trace, audit, auth, CORS ⇒ runtime outer→inner = trace → audit → auth → CORS. Getting this wrong means 401/403 audit-log rows go missing. See `src/api/app.py` + `tests/api/test_audit_ordering.py`. |
-| pg_cron + Railway managed PG | `current_setting('app.*')` GUC variables are restricted. For values that must persist across restarts (e.g., retention days), interpolate the value into the SQL at Alembic migration time — see `alembic/versions/b7a1c9d5e2f0_add_audit_log_table.py` for the pattern. |
+| Historical Railway managed PG | `current_setting('app.*')` GUC variables are restricted. For values that must persist across restarts (e.g., retention days), interpolate the value into the SQL at Alembic migration time — see `alembic/versions/b7a1c9d5e2f0_add_audit_log_table.py` for the pattern. |
 | `admin_key_fp` is always-fingerprint | Compute SHA-256 last-8 from the raw `X-Admin-Key` header whenever present, including invalid keys. NULL only when the header is absent. Lets you correlate credential-probing attempts from a single attacker. |
-| MCP tools use canonical structured contracts | All MCP toolsets select one transport mode for the process, return native OpenAPI-aligned objects, and raise typed protocol errors. HTTP mode must never fall back to local persistence. External consumers (only `agentic-assistant`) must migrate from legacy response shapes — see `openspec/changes/cloud-db-source-of-truth/MIGRATION.md`. |
+| MCP tools use canonical structured contracts | All MCP toolsets select one transport mode for the process, return native OpenAPI-aligned objects, and raise typed protocol errors. HTTP mode must never fall back to local persistence. External consumers (only `agentic-assistant`) must migrate from legacy response shapes — see the [migration notes](openspec/changes/archive/2026-04-25-cloud-db-source-of-truth/MIGRATION.md). |
 | Workflow mutations are always durable | Use `OperationService` or the canonical `/api/v1/*` submission routes. Do not restore direct CLI execution, `BackgroundTasks`, legacy `/contents/*` mutations, or transport-owned source maps. |
 | Optional query parameters at HTTP boundaries | `httpx` serializes `None` values as empty query values. Build cursor-page params so absent values are omitted; keep strict server cursor validation and assert the actual serialized URL in transport tests. |
 | CLI JSON output purity | Stdout contains one JSON document; logging and diagnostics belong on stderr. Tests for auto-selected external transports must pass the transport flag explicitly (for example `--via-rss`) so local credentials cannot trigger live calls. |
@@ -224,4 +224,4 @@ The full list is in [docs/GOTCHAS.md](docs/GOTCHAS.md). These are the ones that 
 - Config: `settings/personas/` (persona YAML), `settings/schedule.yaml` (cron), `settings/approval.yaml` (risk levels)
 
 ### Review & Delivery
-- [Digest review](docs/REVIEW_SYSTEM.md) | [Podcast generation](docs/REVIEW_SYSTEM.md#podcast-scripts) | [Audio digests](docs/REVIEW_SYSTEM.md#audio-digests)
+- [Digest review](docs/REVIEW_SYSTEM.md) | [Podcast generation](docs/USER_GUIDE.md#podcast-scripts) | [Audio digests](docs/REVIEW_SYSTEM.md#audio-digests)

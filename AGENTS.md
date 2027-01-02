@@ -1,59 +1,54 @@
+# Working on Agentic Content Analyzer
 
-## Key Documentation
+Start with `git status --short --branch`. Work on a focused branch, preserve
+unrelated changes and check the relevant guide before significant edits.
+[CLAUDE.md](CLAUDE.md) has the command reference and the wider documentation index.
 
-Before making significant changes, review the relevant documentation:
+## Where to start
 
-| Document | Purpose |
-|----------|---------|
-| [CLAUDE.md](CLAUDE.md) | Primary agent instructions, quick reference, gotchas |
-| [Setup Guide](docs/SETUP.md) | Environment setup, database/storage providers, configuration |
-| [Architecture](docs/ARCHITECTURE.md) | System design, tech stack, data flows |
-| [Development Guide](docs/DEVELOPMENT.md) | Commands, patterns, testing best practices |
-| [Markdown Pipeline](docs/MARKDOWN_PIPELINE_DESIGN.md) | End-to-end markdown flow from ingestion to rendering |
-| [Case Studies](docs/CASE_STUDIES.md) | Refactoring lessons, migration patterns, design decisions |
-| [OpenSpec Schemas](openspec/schemas/) | Stable local reference for OpenSpec workflow schemas and templates |
+| Task | Read first |
+|---|---|
+| Install or configure a checkout | [Setup](docs/SETUP.md), [profiles](docs/PROFILES.md) and [file storage](docs/SETUP.md#file-storage-variables-optional) |
+| Develop a feature | [Architecture](docs/ARCHITECTURE.md), [development](docs/DEVELOPMENT.md) and the relevant [OpenSpec specs](openspec/specs/) |
+| Change ingestion or workflows | [Canonical workflow boundary](docs/ARCHITECTURE.md#canonical-workflow-boundary), [source matrix](docs/TESTING.md#canonical-source-workflow-matrix) and [API consumers](docs/API_CONSUMERS.md) |
+| Change markdown or refactor models | [Markdown pipeline](docs/MARKDOWN_PIPELINE_DESIGN.md) and [case studies](docs/CASE_STUDIES.md) |
+| Write tests or debug failures | [Testing](docs/TESTING.md) and [gotchas](docs/GOTCHAS.md) |
+| Maintain coding skills or MCP clients | [Agent setup](docs/AGENT_SETUP.md) and [skill manifest](.agents/skills/install-manifest.json) |
+| Work on ACA's analysis agents | [Application agents](docs/ACA-AGENTS.md) |
+| Check production | [GX-10 handoff](docs/GX10_HANDOFF.md), [update runbook](docs/runbooks/gx10-update.md) and [OpenBao](docs/OPENBAO.md) |
 
-### Quick Reference by Task
+## Repository conventions
 
-| Task | Start Here |
-|------|-----------|
-| Database/storage setup | [CLAUDE.md#database-providers](CLAUDE.md#database-providers), [CLAUDE.md#image-storage-providers](CLAUDE.md#image-storage-providers) |
-| Adding new features | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
-| Writing tests | [docs/DEVELOPMENT.md#testing](docs/DEVELOPMENT.md#testing) |
-| Debugging issues | [CLAUDE.md#critical-gotchas](CLAUDE.md#critical-gotchas) |
+- Use Python 3.12+ and the project `.venv`. For a new checkout run
+  `uv sync --frozen --extra dev`. Keep local credentials and generated client
+  settings out of commits and logs.
+- For workflow changes, keep CLI, HTTP, MCP and web contracts aligned.
+  Submit durable jobs through `OperationService` or the canonical API.
+  Register ingestion sources in `src/ingestion/registry.py` and update fixtures.
+- Use GitHub Issues for follow-up work. Skills that mention a coordinator can
+  run standalone where supported. ACA has no mandatory coordinator, Linear,
+  Beads or documentation MCP dependency.
+- For an OpenSpec change, inspect `openspec list` and the relevant proposal,
+  specs and tasks. Keep `openspec/schemas/` tracked as the stable local schema
+  and template reference. When archiving changes, run `make decisions` and
+  include the updated index in the archive commit.
+- GX-10 is the only production target. Production changes require an explicit
+  deployment request. The Railway profiles are historical.
 
-## Landing the Plane (Session Completion)
+## Finish a change
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
-
-**MANDATORY WORKFLOW:**
-
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
-   ```bash
-   git pull --rebase
-   git push
-   git status  # MUST show "up to date with origin"
-   ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
-
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
-
-## Issue Tracking
-
-Use GitHub Issues for follow-up work. Before ending a session, create issues for
-unfinished work and close or update issues completed during the session.
-
-## OpenSpec Schema Reference
-
-Keep `openspec/schemas/` tracked as the stable local reference for OpenSpec
-workflow schemas and templates. Do not treat this directory as disposable
-generated output or remove it during cleanup.
+1. Run focused tests and the applicable lint and build checks. Use `make lint-ci`
+   for Python, `openspec validate --strict --all` for specs and
+   [the setup checks](docs/AGENT_SETUP.md#verification) for agent tooling.
+2. File GitHub issues for remaining work. Update or close related issues.
+3. Review `git diff --cached` and commit only the intended changes. Keep
+   `.git-context/` untracked. Preserve the commit sequence by default.
+4. Fetch and rebase on the intended upstream. For a new branch, run
+   `git fetch --prune origin`, `git rebase origin/main`, then
+   `git push -u origin HEAD`. For an existing tracking branch, use
+   `git pull --rebase` and `git push`. Resolve failures and retry.
+5. Verify the push succeeded and `git status --short --branch` shows the
+   branch in sync with its upstream. Remove only temporary state created
+   for this task. Preserve other worktrees and stashes.
+6. Hand off the branch or PR, checks run and any remaining issues. A change
+   is complete once it is committed, pushed and verified.

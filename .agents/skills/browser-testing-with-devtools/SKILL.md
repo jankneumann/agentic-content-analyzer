@@ -45,22 +45,10 @@ This skill is **infrastructure**: it is loaded as `related:` from `test-driven-d
 
 ## Setting Up Chrome DevTools MCP
 
-### Installation
-
-```bash
-# Add Chrome DevTools MCP server to your Claude Code config
-# In your project's .mcp.json or Claude Code settings:
-{
-  "mcpServers": {
-    "chrome-devtools": {
-      "command": "npx",
-      "args": ["@anthropic/chrome-devtools-mcp@latest"]
-    }
-  }
-}
-```
-
-For Python-based harnesses that drive the same MCP server, the install is identical — the MCP transport is language-agnostic. The agent connects to the same `chrome-devtools` server regardless of whether the parent skill is shelling out to `npm test` or `pytest`.
+Use an existing Chrome DevTools connection when available. To set one up,
+follow the [official instructions](https://github.com/ChromeDevTools/chrome-devtools-mcp)
+for the `chrome-devtools-mcp` package. Use a separate test profile. For ACA
+browser flows without this optional server, see `docs/TESTING.md` for Playwright.
 
 ### Available Tools
 

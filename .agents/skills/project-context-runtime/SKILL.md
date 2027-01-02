@@ -55,4 +55,4 @@ from scripts import (
   `succeeded` (with `indexed_revision == requested_revision`) requires an
   explicit fallback.
 
-See `docs/project-context-refresh.md` for the full consumer contract.
+See [project context refresh](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/project-context-refresh.md) for the full consumer contract.

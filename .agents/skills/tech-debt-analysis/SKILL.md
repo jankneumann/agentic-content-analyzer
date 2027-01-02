@@ -39,8 +39,8 @@ Valid analyzers: `complexity`, `coupling`, `duplication`, `imports`
 
 Scripts live in `<agent-skills-dir>/tech-debt-analysis/scripts/`. Each agent runtime substitutes `<agent-skills-dir>` with its config directory:
 - **Claude**: `.claude/skills`
-- **Codex**: `.codex/skills`
-- **Gemini**: `.gemini/skills`
+- **Codex**: `.agents/skills`
+- **Gemini**: `.agents/skills`
 
 Installed skill copies are expected to include these scripts. If they are missing,
 reinstall the skill from its canonical distribution rather than invoking a repo-local path.

@@ -1,6 +1,6 @@
 ---
 name: archive-roadmap
-description: "Archive a completed roadmap workspace to openspec/roadmaps/archive/<date>-<id>/"
+description: "Archive a completed roadmap workspace under openspec/roadmaps/archive/"
 category: Maintenance
 tags: [roadmap, archive, openspec]
 triggers:

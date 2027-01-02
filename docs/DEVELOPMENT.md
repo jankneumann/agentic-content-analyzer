@@ -1,5 +1,7 @@
 # Development Guide
 
+See [coding agents and MCP](AGENT_SETUP.md) for skills, setup and verification.
+
 ## Development Commands
 
 ### Quick Start
@@ -520,9 +522,9 @@ uvicorn src.api.app:app --reload
 pytest
 
 # Run specific test suite
-pytest tests/agents/claude/           # Test Claude SDK agents
-pytest tests/test_config/             # Test configuration system
-pytest tests/integration/             # Integration tests
+pytest tests/agents/                  # Application agents
+pytest tests/config/                  # Configuration
+pytest tests/integration/ -m integration  # Requires test services
 
 # Run tests matching pattern
 pytest -k "test_summarization"        # All summarization tests
@@ -532,7 +534,7 @@ pytest -k "test_cost"                 # All cost calculation tests
 pytest --cov=src --cov-report=html
 
 # Run specific test file
-pytest tests/test_config/test_models.py -v
+pytest tests/config/test_config_registry.py -v
 ```
 
 #### Testing Best Practices
@@ -773,87 +775,22 @@ alembic history
 
 ### Git Workflow
 
-**CRITICAL**: Commit after every major feature implementation:
-- Makes recovery from errors easy (e.g., reverting problematic changes)
-- Provides clear checkpoints for progress tracking
-- Use descriptive commit messages that explain the "why"
-- Commit frequency: After completing each major task/feature
-
-**Example workflow**:
-```bash
-# After completing feature/fix
-git add .
-git commit -m "Add integration tests for theme analysis workflow
-
-- Created test fixtures for sample newsletters
-- Added assertions for theme detection accuracy
-- Verified historical context integration"
-```
-
-**Commit Message Best Practices**:
-- Use imperative mood ("Add feature" not "Added feature")
-- First line: concise summary (50 chars or less)
-- Blank line, then detailed explanation if needed
-- Reference issues: "Fixes #123" or "Relates to #456"
+Start with [the shared instructions](../AGENTS.md#finish-a-change). Commit
+focused changes with an imperative summary and enough context to explain why.
+Link related GitHub Issues in the PR.
 
 ### Branch Management
 
-**One Branch = One Purpose**:
-- Each branch should focus on a single feature, fix, or proposal
-- Branch names should match the work being done (e.g., `openspec/add-mobile-capture`)
-- If scope creeps, consider splitting into separate PRs
-
-**What happens when branches drift**:
-```
-❌ Bad: Branch "add-test-infrastructure" contains:
-   - Test infrastructure commits (correct)
-   - Mobile capture commits (wrong branch!)
-   - Random cleanup commits
-
-✅ Good: Each branch has focused commits:
-   - openspec/add-test-infrastructure → only test setup
-   - openspec/mobile-cloud-deployment → only mobile capture
-```
-
-**Recovery options when scope creeps**:
-1. **Squash merge and start fresh** (recommended for mixed branches)
-   ```bash
-   # Merge current work with squash
-   gh pr merge --squash --delete-branch
-
-   # Create new focused branch
-   git checkout main && git pull
-   git checkout -b openspec/new-focused-feature
-   ```
-
-2. **Cherry-pick specific commits** (for salvaging good commits)
-   ```bash
-   git checkout -b new-branch main
-   git cherry-pick <commit-hash>
-   ```
-
-3. **Interactive rebase** (for reordering/splitting commits)
-   ```bash
-   git rebase -i main  # Careful: rewrites history
-   ```
+Use one branch per change. If a branch contains unrelated work, preserve it
+and split the commits onto focused branches before review. Rebase is the
+default merge strategy for every origin. Squash requires an explicit choice.
+Opening a draft PR leaves the merge decision to the reviewer.
 
 ### Pre-Commit Hooks and Staging
 
-**Critical**: Pre-commit hooks modify the **working directory**, not staged files.
-
-```bash
-# This workflow can fail silently:
-git add .
-git commit -m "..."   # Hook runs, modifies files
-                      # Commit uses STALE staged versions!
-
-# Correct workflow after hook modifications:
-git add .
-git commit -m "..."   # Hook modifies files
-# If hook fails with "files were modified":
-git add .             # Re-stage the auto-fixed files
-git commit -m "..."   # Now commit includes hook fixes
-```
+Stage the intended paths explicitly. If a hook edits them, inspect `git diff`,
+stage the relevant fixes and review `git diff --cached` before retrying.
+Keep runtime files, credentials and unrelated edits out of the index.
 
 **Common hook scenarios**:
 
@@ -870,44 +807,14 @@ git commit -m "..."   # Now commit includes hook fixes
 
 ### Feature Planning & Plan Archival
 
-For significant features, use Claude Code's plan mode to create implementation plans before coding. These plans serve as valuable documentation for future reference.
+For an OpenSpec change, use the proposal, design and tasks under
+`openspec/changes/<change-id>/`. Reference the plan from the PR. Archive
+completed changes with the project workflow, run `make decisions` and include
+the refreshed index in the archive commit. Preserve [the schemas](../openspec/schemas/).
 
-**Planning Workflow**:
-
-1. **Create Plan**: Use plan mode to design the implementation approach
-   - Plans are created in `.claude/plans/` during development
-   - Include component architecture, API changes, and implementation steps
-
-2. **Archive Plan After PR Merge**: Move completed plans to `docs/plans/` for reference
-   ```bash
-   # After PR is merged, archive the plan
-   mv .claude/plans/feature-name.md docs/plans/YYYY-MM-DD-feature-name.md
-   git add docs/plans/
-   git commit -m "Archive implementation plan for feature-name"
-   ```
-
-3. **Reference Plans in PRs**: Include a link to the plan in the PR description
-   ```markdown
-   ## Implementation Plan
-   See [docs/plans/2025-01-08-revision-chat-panel.md](docs/plans/2025-01-08-revision-chat-panel.md)
-   ```
-
-**Plan Naming Convention**:
-- Format: `YYYY-MM-DD-feature-name.md`
-- Example: `2025-01-08-revision-chat-panel.md`
-
-**What to Include in Archived Plans**:
-- Original requirements and goals
-- Component architecture decisions
-- API design choices
-- Implementation steps taken
-- Any deviations from the original plan
-
-**Benefits**:
-- **Historical context**: Understand why decisions were made
-- **Onboarding**: New contributors can learn from past implementations
-- **Pattern reference**: Reuse successful approaches for similar features
-- **PR documentation**: Clear link between planning and implementation
+For standalone plans use `docs/plans/YYYY-MM-DD-feature-name.md` and include
+requirements, design decisions, implementation steps and any departures from
+the plan. See [an earlier example](plans/2025-01-08-revision-chat-panel.md).
 
 ### Tool Usage Best Practices
 

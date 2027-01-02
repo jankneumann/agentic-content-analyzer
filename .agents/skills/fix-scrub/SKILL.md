@@ -28,8 +28,8 @@ Consume the bug-scrub report and apply fixes with clean separation from the diag
 
 Scripts live in `<agent-skills-dir>/fix-scrub/scripts/`. Each agent runtime substitutes `<agent-skills-dir>` with its config directory:
 - **Claude**: `.claude/skills`
-- **Codex**: `.codex/skills`
-- **Gemini**: `.gemini/skills`
+- **Codex**: `.agents/skills`
+- **Gemini**: `.agents/skills`
 
 Installed skill copies are expected to include these scripts. If they are missing,
 reinstall the skill from its canonical distribution rather than invoking a repo-local path.
@@ -143,7 +143,7 @@ with open("docs/bug-scrub/agent-fix-prompts.json") as f:
 for entry in prompts:
     Task(
         subagent_type="general-purpose",
-        model=resolved_model,  # archetype: implementer (sonnet, or opus if escalated)
+        model=resolved_model,  # archetype: implementer (standard tier; frontier/premium on escalation)
         description=f"Fix issues in {entry['file']}",
         prompt=entry["prompt"],
         run_in_background=True,

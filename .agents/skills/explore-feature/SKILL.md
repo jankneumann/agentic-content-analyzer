@@ -26,13 +26,13 @@ Analyze the current codebase and workflow state to recommend what to build next.
 
 Use OpenSpec-generated runtime assets first, then CLI fallback:
 - Claude: `.claude/commands/opsx/*.md` or `.claude/skills/openspec-*/SKILL.md`
-- Codex: `.codex/skills/openspec-*/SKILL.md`
-- Gemini: `.gemini/commands/opsx/*.toml` or `.gemini/skills/openspec-*/SKILL.md`
+- Codex: `.agents/skills/openspec-*/SKILL.md`
+- Gemini: `.gemini/commands/opsx/*.toml` or `.agents/skills/openspec-*/SKILL.md`
 - Fallback: direct `openspec` CLI commands
 
 ## Coordinator Integration (Optional)
 
-Use `docs/coordination-detection-template.md` as the shared detection preamble.
+Use the shared `coordination-bridge` skill for optional capability detection.
 
 - Detect transport and capability flags at skill start
 - Execute hooks only when the matching `CAN_*` flag is `true`
@@ -311,6 +311,8 @@ For the top recommendation, include:
 Write/update machine-readable discovery artifacts:
 - `docs/feature-discovery/opportunities.json` (current ranked opportunities)
 - `docs/feature-discovery/history.json` (recent top recommendations with timestamps/status)
+
+After persisting `opportunities.json`, run `python3 <agent-skills-dir>/explore-feature/scripts/candidate_projection.py docs/feature-discovery/opportunities.json`. This writes the adjacent `explore-feature-candidate-work.json` sidecar; pass `--output <path>` to override it. Existing or scaffolded opportunities are skipped, and a successful empty shortlist replaces stale owned output with `[]`.
 
 Rules:
 - If an opportunity from recent history is still deferred and unchanged, lower its default priority unless new evidence justifies reranking

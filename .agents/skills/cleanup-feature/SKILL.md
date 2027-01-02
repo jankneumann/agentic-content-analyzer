@@ -39,13 +39,13 @@ Optional flags:
 
 Use OpenSpec-generated runtime assets first, then CLI fallback:
 - Claude: `.claude/commands/opsx/*.md` or `.claude/skills/openspec-*/SKILL.md`
-- Codex: `.codex/skills/openspec-*/SKILL.md`
-- Gemini: `.gemini/commands/opsx/*.toml` or `.gemini/skills/openspec-*/SKILL.md`
+- Codex: `.agents/skills/openspec-*/SKILL.md`
+- Gemini: `.gemini/commands/opsx/*.toml` or `.agents/skills/openspec-*/SKILL.md`
 - Fallback: direct `openspec` CLI commands
 
 ## Coordinator Integration (Optional)
 
-Use `docs/coordination-detection-template.md` as the shared detection preamble.
+Use the shared `coordination-bridge` skill for optional capability detection.
 
 - Detect transport and capability flags at skill start
 - Execute hooks only when the matching `CAN_*` flag is `true`
@@ -229,7 +229,8 @@ If any phase **fails**, present findings and let the operator decide: fix, re-va
 
 ```bash
 python3 "<skill-base-dir>/../validate-feature/scripts/gate_logic.py" \
-  openspec/changes/<change-id>/validation-report.md
+  openspec/changes/<change-id>/validation-report.md \
+  --change-dir openspec/changes/<change-id>
 ```
 
 This checks **all required phases** (smoke tests, security scan, E2E tests) in `validation-report.md`:
@@ -244,7 +245,8 @@ If the gate halts:
 ```bash
 # Explicit user override (must be requested by user, never autonomous)
 python3 "<skill-base-dir>/../validate-feature/scripts/gate_logic.py" \
-  openspec/changes/<change-id>/validation-report.md --force
+  openspec/changes/<change-id>/validation-report.md \
+  --change-dir openspec/changes/<change-id> --force
 ```
 
 This is a **hard gate** — merge is blocked until all required phases pass or the user explicitly overrides.
@@ -296,7 +298,7 @@ python3 "<skill-base-dir>/../merge-pull-requests/scripts/merge_pr.py" merge <pr_
   --origin openspec \
   --validation-report openspec/changes/<change-id>/validation-report.md
 
-# Direct gh merge (only if gate already passed in step 2.5a)
+# Direct gh merge: only if 2.5a passed AND loop-state has no verified_head (references/verified-head-merge.md)
 # Uses the resolved FEATURE_BRANCH, which honors OPENSPEC_BRANCH_OVERRIDE
 gh pr merge "$FEATURE_BRANCH" --rebase --delete-branch
 ```
@@ -309,7 +311,7 @@ python3 "<skill-base-dir>/../merge-pull-requests/scripts/merge_pr.py" merge <pr_
   --force
 ```
 
-**Strategy rationale**: OpenSpec PRs use rebase-merge by default because agent-authored commits follow conventional format and encode design intent (interface → implementation → tests). Preserving this history improves `git blame` and `git bisect` for future agents. Use squash only if the PR has noisy WIP commits.
+**Strategy rationale**: every PR uses rebase-merge by default — commit history is documentation. Agent-authored commits follow conventional format and encode design intent (interface → implementation → tests), and preserving that ordering is what makes `git blame` and `git bisect` useful to whoever comes next. Use squash only when a branch's history is genuinely noise: `wip:` save points, or conflict-resolution sequences with broken intermediate commits that would break `bisect` if landed individually.
 
 ### 3.5. Mark Merged in Registry [coordinated only]
 
@@ -389,7 +391,7 @@ Before archiving, check for incomplete tasks in the proposal. Open tasks must no
 
 Read `openspec/changes/<change-id>/tasks.md` and scan for unchecked items (`- [ ]`).
 
-If **all tasks are checked** (`- [x]`), skip to Step 6.
+If **all tasks are checked** (`- [x]`), skip to Step 5.5.
 
 If there are **open tasks**, collect them with their context:
 - Task number and description (e.g., `3.2 Add retry logic for failed requests`)
@@ -550,6 +552,36 @@ Promote the change through fixed traffic stages with a monitoring window between
 
 On rollback: flip the flag to **0%**, capture the rollout-state snapshot (metrics, logs, traces from the failure window), file an issue tagged `rollback-postmortem`, and DO NOT re-promote until root cause is identified.
 
+### 5.5. Surface open needs-user choices
+
+Before archiving, surface any open `needs-user` entries from the change's choices ledger, if it has one. This is presentation only — it introduces no new gate; archive proceeds on the existing confirmation exactly as before, and the ledger (if any) archives unchanged with the change directory.
+
+```bash
+CHOICES_JSON="openspec/changes/$CHANGE_ID/choices.json"
+if [ ! -f "$CHOICES_JSON" ]; then
+  echo "no choices ledger"
+else
+  CHOICES_LINES=$(python3 "<skill-base-dir>/../audit-choices/scripts/needs_user.py" \
+    --change-id "$CHANGE_ID")
+  if [ -n "$CHOICES_LINES" ]; then
+    echo "$CHOICES_LINES"
+  else
+    echo "no open choices"
+  fi
+fi
+```
+
+Invoke the reader through the skill-relative path above
+(`<skill-base-dir>/../audit-choices/scripts/needs_user.py`) — like every
+other sibling-skill call in this repo, so it resolves inside the
+`.claude/skills/` and `.agents/skills/` runtime mirrors too, never a bare
+`needs_user.py` command or a repo-root `skills/audit-choices/...` path.
+The two empty cases stay distinguishable, per scenario `skill-workflow.11`:
+`no choices ledger` when `choices.json` is absent, `no open choices` when
+it exists but the reader (silent by design for both cases, F3) returns
+nothing. When there are open entries, print them and proceed to archive —
+no prompt, no migration, no new gate.
+
 ### 6. Archive OpenSpec Proposal
 
 Preferred path:
@@ -636,7 +668,7 @@ cd "$(git rev-parse --git-common-dir | sed 's|/.git$||')"
 # Remove cleanup worktree
 python3 "<skill-base-dir>/../worktree/scripts/worktree.py" teardown "${CHANGE_ID}" --agent-id cleanup
 
-# Remove implementation worktree (if exists from linear-implement-feature)
+# Remove implementation worktree (if exists from implement-feature)
 AGENT_FLAG=""
 if [[ -n "${AGENT_ID:-}" ]]; then
   AGENT_FLAG="--agent-id ${AGENT_ID}"

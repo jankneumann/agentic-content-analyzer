@@ -1,16 +1,6 @@
 ---
 name: source-driven-development
-description: |
-  Grounds every framework-specific implementation decision in official documentation.
-  Loaded by orchestrator skills (plan-feature, implement-feature, parallel-review-*)
-  when a worker is about to write code that depends on a specific library or framework
-  version. Encodes the DETECT -> FETCH -> IMPLEMENT -> CITE flow, the 4-tier source
-  hierarchy (official docs > official blog/changelog > MDN/web standards > caniuse),
-  stack-detection from dependency files (package.json, pyproject.toml, requirements.txt,
-  go.mod, Cargo.toml, Gemfile), and the mandatory full-URL citation rule. Defers to the
-  vendor-specific authority skills (langfuse, neon-postgres, use-railway,
-  supabase-postgres-best-practices, claimable-postgres) when the code touches their
-  domain.
+description: Verify library and framework decisions against version-specific official documentation and vendor guides during planning, implementation and review.
 category: Methodology
 tags: [methodology, documentation, citation, framework, versions, authority]
 triggers:
@@ -23,9 +13,7 @@ user_invocable: false
 related:
   - langfuse
   - neon-postgres
-  - use-railway
   - supabase-postgres-best-practices
-  - claimable-postgres
 ---
 
 # Source-Driven Development
@@ -47,9 +35,7 @@ authority skill before fetching general docs:
 |---|---|---|
 | Langfuse SDK / API | `langfuse` | Tracing, prompts, datasets, scores, sessions |
 | Neon Serverless Postgres | `neon-postgres` | Connection strings, branching, autoscaling, Neon CLI |
-| Railway infrastructure | `use-railway` | Project/service/env management, deploys, domains |
 | Supabase / general Postgres patterns | `supabase-postgres-best-practices` | Query design, indexing, RLS, schema |
-| Claimable Postgres (neon.new) | `claimable-postgres` | Throwaway DBs, no-signup provisioning |
 
 If the task falls in one of those domains, the related skill is the authority — its
 SKILL.md and references are the FETCH step. For everything else, follow the flow below.

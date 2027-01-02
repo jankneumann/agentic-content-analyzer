@@ -1,5 +1,7 @@
 # Project Context
 
+Use [AGENTS.md](../AGENTS.md) for repository instructions and [agent setup](../docs/AGENT_SETUP.md) for skills and MCP.
+
 ## Purpose
 
 An agentic AI solution for aggregating and summarizing AI newsletters into daily and weekly digests.
@@ -12,17 +14,17 @@ An agentic AI solution for aggregating and summarizing AI newsletters into daily
 ## Tech Stack
 
 ### Core
-- **Language**: Python 3.11+
+- **Language**: Python 3.12+
 - **Package Manager**: uv
 - **Web Framework**: FastAPI (APIs, web UI)
-- **Task Queue**: Celery + Redis (scheduling, async processing)
+- **Task Queue**: PostgreSQL queue with dedicated workers
 - **Testing**: pytest + pytest-asyncio
 - **Linting**: ruff
 - **Type Checking**: mypy
 
 ### Databases
-- **PostgreSQL + SQLAlchemy**: Structured data (newsletters, summaries, digests)
-- **Graphiti + Neo4j**: Knowledge graph (concepts, themes, temporal relationships)
+- **PostgreSQL + SQLAlchemy**: Structured data (content, summaries, digests)
+- **Graphiti + Neo4j or FalkorDB**: Knowledge graph (concepts, themes, temporal relationships)
 
 ### Agent Frameworks (Multi-Framework Comparison)
 - Claude SDK (Anthropic) - Primary
@@ -38,7 +40,7 @@ An agentic AI solution for aggregating and summarizing AI newsletters into daily
 ## Project Conventions
 
 ### Code Style
-- Modern Python syntax (3.11+): Use `str | None` over `Optional[str]`, `list[str]` over `List[str]`
+- Modern Python syntax (3.12+): Use `str | None` over `Optional[str]`, `list[str]` over `List[str]`
 - Import organization: stdlib → third-party → local (enforced by ruff I rules)
 - Line length: 100 characters
 - Formatting: ruff format (Black-compatible)
@@ -51,16 +53,8 @@ An agentic AI solution for aggregating and summarizing AI newsletters into daily
 - **Client Layer**: Fetches/parses data from external sources, returns Pydantic models, no DB
 - **Service Layer**: Business logic + database persistence, uses Client for fetching
 
-Example:
-```python
-# Client - data fetching only
-client = SubstackRSSClient()
-newsletters = client.fetch_feed(url)
-
-# Service - business logic + persistence
-service = SubstackIngestionService()
-count = service.ingest_newsletters(feed_urls)
-```
+Register sources in `src/ingestion/registry.py`. Route CLI, MCP, HTTP and web
+workflow submissions through the [canonical boundary](../docs/ARCHITECTURE.md#canonical-workflow-boundary).
 
 #### Parser Abstraction (Documents)
 - `DocumentParser` interface in `src/parsers/base.py`
@@ -73,7 +67,7 @@ count = service.ingest_newsletters(feed_urls)
 - Convert to dicts/Pydantic models for API responses within session
 
 ### Testing Strategy
-- Unit tests mirror source structure: `src/utils/` → `tests/test_utils/`
+- Unit tests mirror source structure: `src/api/` → `tests/api/`
 - Use pytest fixtures for reusable test data
 - Prefer unit tests over one-off scripts
 - Run `pytest` before committing
@@ -146,7 +140,7 @@ Configure models per pipeline step using family-based IDs:
 - Follow OWASP top 10 guidelines
 
 ### Performance
-- Async processing for long-running tasks via Celery
+- Async processing for long-running tasks via durable operations
 - File size limits for document uploads (MAX_UPLOAD_SIZE_MB)
 - Lazy loading for heavy dependencies (e.g., Docling converter)
 - Timeout configuration for external API calls
@@ -172,23 +166,11 @@ Configure models per pipeline step using family-based IDs:
 
 ### Infrastructure (Docker Compose)
 - PostgreSQL 17
-- Redis 7
 - Neo4j 5
 
-### Environment Variables (Minimum)
+### Local configuration
 
-```bash
-# Databases
-DATABASE_URL=postgresql://localhost/newsletters
-REDIS_URL=redis://localhost:6379
-NEO4J_URL=bolt://localhost:7687
-
-# LLM API
-ANTHROPIC_API_KEY=sk-ant-...
-
-# Environment
-ENVIRONMENT=development
-```
+See [setup](../docs/SETUP.md) for the Compose settings and [profiles](../docs/PROFILES.md) for environment selection.
 
 ## Project Structure
 
@@ -198,7 +180,9 @@ src/
   ingestion/        # Content fetching (Gmail, RSS, YouTube, file uploads)
   parsers/          # Document parsing (Docling, MarkItDown, YouTube)
   processors/       # Core processing (summarize, analyze, create digests)
-  storage/          # PostgreSQL + Graphiti/Neo4j
+  storage/          # PostgreSQL and Graphiti drivers
+  mcp_tools/        # ACA workflow tools and transport selection
+  workflows/        # Durable workflow handlers
   config/           # Model registry and configuration
   delivery/         # Email and web output
   api/              # FastAPI application

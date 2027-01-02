@@ -10,6 +10,10 @@ triggers:
 
 # Session Log — Infrastructure Skill
 
+## Durable state artifact authority
+
+Shared holder, writer, authority, fallback, and rehydration semantics live in [state artifacts](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/state-artifacts.md). The procedures below retain this skill's phase-specific commands and gates.
+
 Provides utilities for appending structured decision records to `session-log.md` (per-change) and `docs/merge-logs/YYYY-MM-DD.md` (per-merge-session). Each workflow skill calls these at phase boundaries to build a living decision record.
 
 ## Scripts
@@ -148,9 +152,11 @@ Each workflow phase appends a section following this structure:
 
 The five added sections (Capability Gaps Observed, Completed Work, In Progress, Next Steps, Relevant Files) are **optional** — omit them when empty. They mirror the structured `PhaseRecord` fields written to the coordinator handoff (see `<skill-base-dir>/scripts/phase_record.py`), so a skill using `PhaseRecord(...).write_both()` produces matching content in both `session-log.md` and `handoff_documents`.
 
-**Capability Gaps Observed** captures gaps the agent noticed during the phase. Each entry uses the D4 shared tag schema (`failure_type`, `capability_gap`, `affected_skill`, `severity`). On `write_both()`, each gap is also emitted to episodic memory with `source:session-log`. See `docs/guides/memory-conventions.md` for the full tag schema.
+**Capability Gaps Observed** captures gaps the agent noticed during the phase. Each entry uses the D4 shared tag schema (`failure_type`, `capability_gap`, `affected_skill`, `severity`). On `write_both()`, each gap is also emitted to episodic memory with `source:session-log`. See [memory conventions](https://github.com/jankneumann/agentic-coding-tools/blob/3891e973dc79e0a20336ff4688ad0d90e236c033/docs/guides/memory-conventions.md) for the full tag schema.
 
 **When no decisions were made** (e.g., validation passed cleanly): include Context, write "No significant decisions required" in Decisions, omit other sections.
+
+**Every decision stated in the session belongs in Decisions.** When a session says it decided, chose, or is going with something, that decision MUST appear as a Decisions bullet in this phase entry. `audit-choices` compares the Decisions bullets with the session transcript and reports a decision stated in the transcript but absent here as a `missing-from-trail` finding, pointing at the transcript event it was stated in. A recorded decision the transcript never discusses is reported the other way, as `missing-from-transcript`.
 
 ### Tagging decisions for the per-capability index
 
@@ -179,6 +185,8 @@ Decisions that shape how a capability behaves across multiple changes SHOULD car
 The decision index then renders bidirectional **Supersedes** / **Superseded by** links between the two entries. `#D<n>` is the decision's 1-indexed position within its phase entry (e.g., `#D1` for the first bullet in Decisions).
 
 If the target change has multiple phases that both carry a D<n> at the same bullet position (e.g., `Plan` D1 AND `Implementation` D1), use the phased form ``` `supersedes: <change-id>#<phase-slug>/D<n>` ``` — e.g., `` `supersedes: 2026-02-10-example#plan/D1` `` — to disambiguate. The phase slug is the phase name lowercased with spaces replaced by hyphens. The bare form is accepted when unambiguous (target change has only one phase at that bullet index); when ambiguous, the emitter emits a warning and skips the link rather than silently marking every matching phase as superseded.
+
+**Principle citations** — a decision that applied a principle from `docs/principles/` may carry one ``` `principle: <id>` ``` span per principle, after the other tags (`Decision.principles` in `phase_record.py`). Cite a principle only after reading its file in the same session. `python scripts/principle_files.py citations <session-log.md>` rejects ids with no principle file; add `--transcript <session.jsonl>` to also reject ids whose file the session never read.
 
 ## Append-Sanitize-Verify Flow
 
